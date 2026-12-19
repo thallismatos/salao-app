@@ -1,0 +1,21 @@
+# Nada disto deve ir para o contexto de build (nem para um construtor remoto).
+.env
+.env.*
+*.env
+data/
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+exportacao-salao-*.json
+undefined/
+node_modules/
+.git/
+.github/
+tests/
+docs/
+*.zip
+*.log
+*.md
+!README.md

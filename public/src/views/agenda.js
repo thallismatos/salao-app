@@ -1,0 +1,372 @@
+import { h, formulario, janela, icone, aviso } from '../ui.js';
+import * as db from '../db.js';
+import { st, app, hoje, clientePorId, porNome, ehDona, linkHorario } from '../estado.js';
+import { resumoPreferencias } from './ficha.js';
+import { abrirEspera, avisarVaga, sairDaEspera } from './espera.js';
+import {
+  SERVICOS, agendaDoDia, conflito, minutos, horaDe, somarDias, diaSemana, fmtBRL, parseValor, novoId, linkWhatsApp,
+  mensagemConfirmacao, mensagemCancelamento, mensagemProximo, quando, fmtData, proximoAgendamento, inicioSemana, resumoAgenda, aConfirmar, aceitaMensagens, telefoneWhatsApp, tokenSeguro,
+  bloqueiosDoDia, choqueBloqueio, calendarioMes, feriadosNacionais, moduloAtivo,
+} from '../domain.js';
+
+let diaSel = null;
+const visiveis = () => (profSel ? st.agendamentos.filter((a) => a.profissionalId === profSel) : st.agendamentos);
+let modo = 'dia'; // 'dia' | 'semana'
+let profSel = ''; // filtro por profissional ('' = todas)
+let deslocamento = 0; // dias a partir de hoje no início da faixa
+
+const profissionais = () => (moduloAtivo(st.regras, 'profissionais') ? st.regras.profissionais || [] : []);
+const nomeProf = (id) => profissionais().find((p) => p.id === id)?.nome || '';
+const DURACOES = [30, 45, 60, 90, 120, 150, 180].map((m) => ({ valor: String(m), rotulo: m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}min` : ''}` : `${m} min` }));
+const classeStatus = { Solicitado: 'apagar', Agendado: 'apagar', Confirmado: 'pago', 'Concluído': 'ativa', Faltou: 'sumida', Cancelado: '' };
+
+export function abrirAgendamento({ clienteId = '', data = null, ag = null, servico = '', valor = 0, hora = '' } = {}) {
+  if (!st.clientes.length) { alert('Cadastre uma cliente antes de agendar.'); return; }
+  const edicao = !!ag;
+  formulario({
+    titulo: edicao ? 'Editar horário' : 'Novo horário',
+    campos: [
+      { nome: 'clienteId', rotulo: 'Cliente', tipo: 'select', opcoes: [{ valor: '', rotulo: 'Escolha a cliente' }, ...st.clientes.slice().sort(porNome).map((c) => ({ valor: c.id, rotulo: c.nome }))], valor: ag?.clienteId || clienteId, obrigatorio: true },
+      { nome: 'data', rotulo: 'Dia', tipo: 'data', valor: ag?.data || data || diaSel || hoje(), obrigatorio: true },
+      { nome: 'hora', rotulo: 'Horário', tipo: 'hora', valor: ag?.hora || hora || '09:00', obrigatorio: true },
+      { nome: 'duracao', rotulo: 'Duração', tipo: 'select', opcoes: DURACOES, valor: String(ag?.duracao || 60) },
+      { nome: 'servico', rotulo: 'Serviço', tipo: 'select', opcoes: SERVICOS, valor: ag?.servico || (SERVICOS.includes(servico) ? servico : SERVICOS[0]) },
+      { nome: 'valor', rotulo: 'Valor previsto (R$)', tipo: 'valor', valor: (ag?.valor || valor) ? String(ag?.valor || valor).replace('.', ',') : '' },
+      ...(profissionais().length ? [{ nome: 'profissionalId', rotulo: 'Profissional', tipo: 'select', opcoes: [{ valor: '', rotulo: 'Sem profissional definida' }, ...profissionais().map((p) => ({ valor: p.id, rotulo: p.nome }))], valor: ag?.profissionalId || profSel }] : []),
+      { nome: 'obs', rotulo: 'Observações', tipo: 'area', valor: ag?.obs },
+    ],
+    aoSalvar: async (v) => {
+      const valor = v.valor ? parseValor(v.valor) : 0;
+      if (Number.isNaN(valor)) throw new Error('Valor inválido');
+      const novo = { ...(ag || { id: novoId(), status: 'Agendado' }), ...v, duracao: Number(v.duracao), valor };
+      const bloq = choqueBloqueio(st.regras, novo.data, novo.hora, novo.duracao);
+      if (bloq && !confirm(`Esse horário cai em um bloqueio (${bloq.motivo}, ${bloq.diaInteiro ? 'dia inteiro' : `${bloq.inicio} às ${bloq.fim}`}). Agendar mesmo assim?`)) throw new Error('Escolha outro horário.');
+      const choque = conflito(novo, st.agendamentos);
+      if (choque) {
+        if (!confirm(`Esse horário já tem ${clientePorId(choque.clienteId)?.nome || 'outro agendamento'} às ${choque.hora}. Agendar mesmo assim?`)) throw new Error('Escolha outro horário.');
+        // Sinal de autorização pontual, validado no servidor durante a sincronização.
+        novo.conflitoAutorizado = true;
+      }
+      await db.salvar('agendamentos', novo);
+      if (!edicao && novo.clienteId) await sairDaEspera(novo.clienteId);
+      diaSel = novo.data;
+      deslocamento = Math.max(-30, Math.min(60, Math.floor((new Date(novo.data) - new Date(hoje())) / 86400000)) - 1);
+      app.ir('#/agenda');
+    },
+    aoExcluir: edicao ? async () => { await db.apagar('agendamentos', ag.id); app.render(); } : null,
+  });
+}
+
+/** Pedido feito pela cliente no link do salão: aprova (cria a cliente se for nova) ou recusa, e já prepara o aviso por WhatsApp. */
+async function responderPedido(ag, aprovar) {
+  const s = ag.solicitante || {};
+  const tel = telefoneWhatsApp(s.telefone);
+  let c = st.clientes.find((x) => telefoneWhatsApp(x.telefone) === tel);
+  if (aprovar && !c) {
+    c = { id: novoId(), nome: s.nome, telefone: s.telefone, origem: 'Agendamento online', cadastro: hoje(), token: tokenSeguro(16), ref: tokenSeguro(6), obs: '', ...(ag.consentimento ? { consentimento: ag.consentimento } : {}) };
+    await db.salvar('clientes', c);
+  }
+  const { solicitante, consentimento, criadoPor, ...resto } = ag;
+  await db.salvar('agendamentos', { ...resto, clienteId: aprovar ? c.id : '', status: aprovar ? 'Confirmado' : 'Cancelado' });
+  const primeiro = (s.nome || '').split(' ')[0];
+  const quandoTxt = quando(ag, hoje());
+  const texto = aprovar
+    ? `Oi ${primeiro}! Seu horário no ${st.regras.salao} está confirmado: ${ag.servico}, ${quandoTxt}. Te espero!`
+    : `Oi ${primeiro}! Não consegui o horário que você pediu (${quandoTxt}) no ${st.regras.salao}. Quer escolher outro? Me diga qual dia e hora ficam bons.`;
+  const link = linkWhatsApp(s.telefone, texto);
+  const dlg = janela(aprovar ? 'Horário confirmado' : 'Pedido recusado', h('div', { class: 'coluna' },
+    h('p', { class: 'muted' }, aprovar ? `${s.nome} já está na agenda. Avise por WhatsApp:` : `Avise ${s.nome} por WhatsApp:`),
+    h('div', { class: 'acoes' },
+      link && h('a', { class: 'botao', href: link, target: '_blank', rel: 'noopener', onclick: () => dlg.close() }, icone('chat', 18), 'Avisar no WhatsApp'),
+      h('button', { class: 'sec', onclick: () => dlg.close() }, 'Fechar'))));
+  dlg.addEventListener('close', () => app.render());
+}
+
+const marcarPedido = (ag) => db.salvar('agendamentos', { ...ag, confirmacaoPedidaEm: Date.now() });
+
+async function mudarStatus(ag, status) {
+  await db.salvar('agendamentos', { ...ag, status, ...(status === 'Cancelado' ? { canceladoPor: 'salao', canceladoEm: Date.now() } : {}) });
+  if (['Cancelado', 'Faltou'].includes(status) && ag.data >= hoje() && moduloAtivo(st.regras, 'espera')) avisarVaga(ag);
+}
+
+const blocoSinal = (ag, aoMudar) => ag.sinal > 0 && h('div', { class: 'cartao destaque-suave', id: 'bloco-sinal' },
+  h('p', {}, h('strong', {}, `Sinal combinado: ${fmtBRL(ag.sinal)}`), ' · ', ag.sinalRecebidoEm ? 'recebido ✓' : 'ainda não recebido'),
+  ag.sinalRecebidoEm && ['Cancelado', 'Faltou'].includes(ag.status) && h('p', { class: 'muted pequeno' }, 'Horário não realizado: devolva ou mantenha o sinal conforme a sua política de cancelamento.'),
+  h('button', { class: 'sec pequeno', id: 'btn-sinal', onclick: async () => { await db.salvar('agendamentos', { ...ag, sinalRecebidoEm: ag.sinalRecebidoEm ? null : Date.now() }); aoMudar(); } }, ag.sinalRecebidoEm ? 'Desfazer "sinal recebido"' : 'Marcar sinal recebido'));
+
+function detalhe(ag) {
+  const c = clientePorId(ag.clienteId);
+  const pedir = c && linkWhatsApp(c.telefone, mensagemConfirmacao(ag, c, st.regras, hoje(), linkHorario(ag)));
+  const fechar = (dlg) => dlg.close();
+  let dlg;
+  const bt = (rotulo, fn, cls = 'sec') => h('button', { class: cls, onclick: async () => { await fn(); fechar(dlg); } }, rotulo);
+  const aberto = ['Agendado', 'Confirmado'].includes(ag.status);
+  const pedido = ag.status === 'Solicitado';
+  if (pedido) {
+    const s = ag.solicitante || {};
+    dlg = janela('Pedido de horário', h('div', { class: 'coluna' },
+      h('p', {}, h('strong', {}, s.nome || 'Cliente'), ` · ${s.telefone || ''}`),
+      h('p', { class: 'muted' }, `${ag.servico} · ${quando(ag, hoje())} · ${ag.duracao || 60} min`),
+      ag.obs && h('p', {}, `Recado: ${ag.obs}`),
+      blocoSinal(ag, () => fechar(dlg)),
+      telefoneWhatsApp(s.telefone) && st.clientes.some((x) => telefoneWhatsApp(x.telefone) === telefoneWhatsApp(s.telefone)) && h('p', { class: 'muted pequeno' }, 'Esse WhatsApp já é de uma cliente cadastrada; o horário entra na ficha dela.'),
+      h('div', { class: 'acoes' },
+        h('button', { id: 'btn-aprovar', onclick: async () => { fechar(dlg); await responderPedido(ag, true); } }, icone('ok', 18), 'Aprovar'),
+        h('button', { id: 'btn-recusar', class: 'sec', onclick: async () => { fechar(dlg); await responderPedido(ag, false); } }, 'Recusar'),
+        h('button', { class: 'sec', onclick: () => fechar(dlg) }, 'Fechar'))));
+    return;
+  }
+  dlg = janela(c?.nome || 'Cliente removida', h('div', { class: 'coluna' },
+    h('p', { class: 'muted' }, `${ag.servico} · ${quando(ag, hoje())} · ${ag.duracao || 60} min${ag.valor ? ` · ${fmtBRL(ag.valor)}` : ''}${nomeProf(ag.profissionalId) ? ` · com ${nomeProf(ag.profissionalId)}` : ''}`),
+    ag.obs && h('p', {}, ag.obs),
+    blocoSinal(ag, () => fechar(dlg)),
+    resumoPreferencias(c) && h('p', { class: 'cartao destaque-suave pequeno' }, h('strong', {}, 'Preferências: '), resumoPreferencias(c)),
+    c?.cuidados && h('p', { class: 'aviso-cuidado pequeno' }, h('strong', {}, 'Cuidados: '), c.cuidados),
+    h('p', {}, h('span', { class: `pilula ${classeStatus[ag.status]}` }, ag.status)),
+    h('div', { class: 'acoes' },
+      aberto && bt('Concluir atendimento', () => { app.preencher = { clienteId: ag.clienteId, servico: ag.servico, valor: ag.valor, data: ag.data, agendamentoId: ag.id, profissionalId: ag.profissionalId || '' }; app.ir('#/atender'); }, ''),
+      aberto && pedir && h('a', { class: 'botao sec', href: pedir, target: '_blank', rel: 'noopener', onclick: () => { marcarPedido(ag); fechar(dlg); } }, icone('chat', 18), ag.confirmacaoPedidaEm ? 'Pedir de novo' : 'Pedir confirmação'),
+      ag.status === 'Agendado' && bt('Marcar confirmado', () => mudarStatus(ag, 'Confirmado')),
+      ag.status === 'Cancelado' && c && aceitaMensagens(c) && linkWhatsApp(c.telefone, mensagemCancelamento(ag, c, st.regras, hoje())) && h('a', { class: 'botao sec', id: 'btn-avisar-cancel', href: linkWhatsApp(c.telefone, mensagemCancelamento(ag, c, st.regras, hoje())), target: '_blank', rel: 'noopener', onclick: () => fechar(dlg) }, icone('chat', 18), 'Avisar cancelamento'),
+      ag.status === 'Concluído' && c && aceitaMensagens(c) && st.conta?.slug && st.regras.online?.ativo && linkWhatsApp(c.telefone, 'x') && h('a', { class: 'botao sec', id: 'btn-proximo', href: linkWhatsApp(c.telefone, mensagemProximo(c, st.regras, `${location.origin}/agendar/${st.conta.slug}`)), target: '_blank', rel: 'noopener', onclick: () => fechar(dlg) }, icone('chat', 18), 'Convidar para o próximo'),
+      aberto && bt('Faltou', () => mudarStatus(ag, 'Faltou')),
+      aberto && bt('Cancelar horário', () => mudarStatus(ag, 'Cancelado')),
+      !aberto && ag.status !== 'Concluído' && bt('Reabrir', () => mudarStatus(ag, 'Agendado')),
+      h('button', { class: 'sec', onclick: () => { fechar(dlg); abrirAgendamento({ ag }); } }, 'Editar'),
+      h('button', { class: 'sec', onclick: () => fechar(dlg) }, 'Fechar'))));
+}
+
+export function linhaAgendamento(ag, aoClicar = detalhe) {
+  const c = clientePorId(ag.clienteId);
+  const fim = horaDe(minutos(ag.hora) + (ag.duracao || 60));
+  return h('li', {}, h('button', { class: 'item item-botao horario', onclick: () => aoClicar(ag) },
+    h('div', { class: 'hora' }, h('strong', {}, ag.hora), h('span', { class: 'sub' }, `até ${fim}`)),
+    h('div', { class: 'cresce' }, h('strong', {}, c?.nome || (ag.solicitante ? `${ag.solicitante.nome} (pedido)` : 'Cliente removida')), h('span', { class: 'sub' }, ag.servico + (nomeProf(ag.profissionalId) ? ` · ${nomeProf(ag.profissionalId)}` : ''))),
+    h('span', { class: `pilula ${classeStatus[ag.status]}` }, ag.status)));
+}
+
+/** Resumo de hoje para a tela inicial. */
+export function blocoHoje() {
+  const lista = agendaDoDia(st.agendamentos, hoje()).filter((a) => ['Agendado', 'Confirmado'].includes(a.status));
+  return h('div', {},
+    h('div', { class: 'cabeca-secao' }, h('h2', {}, 'Hoje'), h('a', { href: '#/agenda' }, 'Ver agenda')),
+    lista.length ? h('ul', { class: 'lista' }, lista.slice(0, 4).map((a) => linhaAgendamento(a)))
+      : h('div', { class: 'cartao vazio-suave' }, h('p', { class: 'muted' }, 'Nenhum horário para hoje.'), h('button', { class: 'sec', onclick: () => abrirAgendamento({ data: hoje() }) }, 'Agendar um horário')));
+}
+
+/** Lista os horários de amanhã ainda sem confirmação, cada um com seu botão de WhatsApp. */
+function confirmarAmanha() {
+  const amanha = somarDias(hoje(), 1);
+  const lista = aConfirmar(st.agendamentos, amanha);
+  const dlg = janela(`Confirmar ${fmtData(amanha)}`, h('div', { class: 'coluna' },
+    h('p', { class: 'muted pequeno' }, 'Toque em cada cliente: o WhatsApp abre com a mensagem pronta. Quando ela responder, marque como confirmado.'),
+    lista.length ? h('ul', { class: 'lista' }, lista.map((ag) => {
+      const c = clientePorId(ag.clienteId);
+      const permitido = c && aceitaMensagens(c);
+      const link = permitido && linkWhatsApp(c.telefone, mensagemConfirmacao(ag, c, st.regras, hoje(), linkHorario(ag)));
+      const rotulo = h('span', { class: 'sub' }, '');
+      const estado = () => { rotulo.textContent = !c ? 'Cliente removida' : !permitido ? 'Pediu para não receber mensagens' : !link ? 'Sem WhatsApp cadastrado' : ag.confirmacaoPedidaEm ? 'Pedido enviado' : ag.servico; };
+      estado();
+      return h('li', {}, h('div', { class: 'linha-confirma' },
+        h('div', { class: 'quem' }, h('strong', {}, `${ag.hora} · ${c?.nome || '—'}`), rotulo),
+        link && h('a', { class: 'botao sec pequeno', href: link, target: '_blank', rel: 'noopener', onclick: () => { ag.confirmacaoPedidaEm = Date.now(); estado(); marcarPedido(ag); } }, icone('chat', 16), 'Enviar'),
+        h('button', { class: 'sec pequeno', onclick: async (e) => { await mudarStatus(ag, 'Confirmado'); e.target.closest('li').remove(); } }, 'Confirmou')));
+    })) : h('p', { class: 'muted' }, 'Tudo confirmado para amanhã.'),
+    h('div', { class: 'acoes' }, h('button', { class: 'sec', onclick: () => { dlg.close(); app.render(); } }, 'Fechar'))));
+}
+
+const SEMANA = [['1', 'Toda segunda'], ['2', 'Toda terça'], ['3', 'Toda quarta'], ['4', 'Toda quinta'], ['5', 'Toda sexta'], ['6', 'Todo sábado'], ['0', 'Todo domingo'], ['seg-sab', 'Segunda a sábado']];
+
+const linhaBloqueio = (b) => h('li', {}, h('div', { class: 'item horario bloqueio' },
+  h('div', { class: 'hora' }, h('strong', {}, b.diaInteiro ? 'Dia todo' : b.inicio), !b.diaInteiro && h('span', { class: 'sub' }, `até ${b.fim}`)),
+  h('div', { class: 'cresce' }, h('strong', {}, b.motivo), h('span', { class: 'sub' }, b.semanal ? 'Repete toda semana' : 'Só neste dia')),
+  h('span', { class: 'pilula' }, 'Bloqueado')));
+
+/** Cadastro de intervalos (almoço), folgas e bloqueios pontuais. Só a dona mexe: a funcionária vê os bloqueios na agenda. */
+function gerenciarBloqueios() {
+  const salvar = async (lista) => { st.regras = { ...st.regras, bloqueios: lista }; await db.salvar('config', st.regras); };
+  const corpo = h('div', { class: 'coluna' });
+  const dlg = janela('Bloqueios da agenda', corpo);
+  const desenhar = () => {
+    const lista = st.regras.bloqueios || [];
+    corpo.replaceChildren(
+      h('p', { class: 'muted pequeno' }, 'Horários em que ninguém marca: almoço, folga, curso. Eles também somem do link de agendamento online.'),
+      lista.length ? h('ul', { class: 'lista' }, lista.map((b) => h('li', { class: 'item' },
+        h('div', { class: 'cresce' }, h('strong', {}, b.motivo || 'Bloqueado'),
+          h('span', { class: 'sub' }, `${b.de ? (b.ate && b.ate !== b.de ? `${fmtData(b.de)} a ${fmtData(b.ate)}` : fmtData(b.de)) : b.data ? fmtData(b.data) : (SEMANA.find(([v]) => v === (b.dias || []).join('-') || (b.dias || []).length > 1 && v === 'seg-sab')?.[1] || 'Toda semana')} · ${b.inicio ? `${b.inicio} às ${b.fim}` : 'dia inteiro'}`)),
+        h('button', { class: 'perigo pequeno', onclick: async () => { await salvar(lista.filter((x) => x.id !== b.id)); desenhar(); } }, 'Remover'))))
+        : h('p', { class: 'muted' }, 'Nenhum bloqueio ainda.'),
+      h('div', { class: 'acoes' },
+        h('button', { id: 'btn-novo-bloqueio', onclick: () => novoBloqueio(salvar, desenhar) }, icone('mais_', 18), 'Novo bloqueio'),
+        h('button', { id: 'btn-feriados', class: 'sec', onclick: async () => { await adicionarFeriados(salvar); desenhar(); } }, `Adicionar feriados de ${anoFeriados()}`),
+        h('button', { class: 'sec', onclick: () => { dlg.close(); app.render(); } }, 'Fechar')));
+  };
+  desenhar();
+}
+
+/** O ano dos feriados: o ano corrente; a partir de novembro oferece o próximo. */
+const anoFeriados = () => Number(hoje().slice(0, 4)) + (Number(hoje().slice(5, 7)) >= 11 ? 1 : 0);
+async function adicionarFeriados(salvar) {
+  const lista = st.regras.bloqueios || [];
+  const novos = feriadosNacionais(anoFeriados()).filter((f) => f.data >= hoje() && !lista.some((b) => b.data === f.data && !b.inicio))
+    .map((f) => ({ id: novoId(), data: f.data, motivo: f.nome }));
+  if (!novos.length) { aviso('Os feriados deste ano já estão na lista.'); return; }
+  await salvar([...lista, ...novos]);
+  aviso(`${novos.length} feriados adicionados. Remova os que você trabalha.`);
+}
+
+function novoBloqueio(salvar, depois) {
+  formulario({
+    titulo: 'Novo bloqueio',
+    campos: [
+      { nome: 'motivo', rotulo: 'Motivo', tipo: 'texto', valor: 'Almoço', obrigatorio: true },
+      { nome: 'repete', rotulo: 'Quando', tipo: 'select', opcoes: [{ valor: 'data', rotulo: 'Só em uma data' }, { valor: 'periodo', rotulo: 'Período de dias (férias)' }, ...SEMANA.map(([valor, rotulo]) => ({ valor, rotulo }))], valor: 'seg-sab' },
+      { nome: 'data', rotulo: 'Data (ou primeiro dia das férias)', tipo: 'data', valor: diaSel || hoje() },
+      { nome: 'ate', rotulo: 'Último dia (só para período)', tipo: 'data', valor: '' },
+      { nome: 'diaInteiro', rotulo: 'Dia inteiro?', tipo: 'select', opcoes: [{ valor: 'nao', rotulo: 'Não, só um intervalo' }, { valor: 'sim', rotulo: 'Sim, é folga' }], valor: 'nao' },
+      { nome: 'inicio', rotulo: 'Começa às', tipo: 'hora', valor: '12:00' },
+      { nome: 'fim', rotulo: 'Termina às', tipo: 'hora', valor: '13:00' },
+    ],
+    aoSalvar: async (v) => {
+      const periodo = v.repete === 'periodo';
+      const inteiro = v.diaInteiro === 'sim' || periodo;
+      if (periodo && (!v.data || !v.ate || v.ate < v.data)) throw new Error('Informe o primeiro e o último dia, nessa ordem.');
+      if (!inteiro && minutos(v.fim) <= minutos(v.inicio)) throw new Error('O fim precisa ser depois do começo.');
+      if (v.repete === 'data' && !v.data) throw new Error('Escolha a data.');
+      const b = { id: novoId(), motivo: v.motivo.trim().slice(0, 60), ...(inteiro ? {} : { inicio: v.inicio, fim: v.fim }),
+        ...(periodo ? { de: v.data, ate: v.ate } : v.repete === 'data' ? { data: v.data } : { dias: v.repete === 'seg-sab' ? [1, 2, 3, 4, 5, 6] : [Number(v.repete)] }) };
+      await salvar([...(st.regras.bloqueios || []), b]);
+      depois();
+    },
+  });
+}
+
+/** Mês inteiro: cada dia mostra confirmados (verde), a confirmar (âmbar) e pedidos (vermelho). */
+function vMes() {
+  const ym = diaSel.slice(0, 7);
+  const cal = calendarioMes(ym, visiveis(), st.regras);
+  const [y, m] = ym.split('-').map(Number);
+  const primeiro = new Date(y, m - 1, 1).getDay();
+  const nomeMes = new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const irMes = (n) => { const d = new Date(y, m - 1 + n, 1); diaSel = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; app.render(); };
+  const total = Object.values(cal).reduce((t, d) => ({ c: t.c + d.confirmados, a: t.a + d.aConfirmar, p: t.p + d.pedidos, v: t.v + d.previsto }), { c: 0, a: 0, p: 0, v: 0 });
+  const celulas = [...Array(primeiro).fill(null), ...Object.keys(cal)];
+  return h('div', { class: 'coluna' },
+    h('div', { class: 'linha-form' },
+      h('button', { class: 'sec pequeno', 'aria-label': 'Mês anterior', onclick: () => irMes(-1) }, icone('voltar', 16)),
+      h('button', { class: 'sec pequeno cresce', onclick: () => { diaSel = hoje(); app.render(); } }, nomeMes[0].toUpperCase() + nomeMes.slice(1)),
+      h('button', { class: 'sec pequeno', 'aria-label': 'Próximo mês', onclick: () => irMes(1) }, icone('seta', 16))),
+    h('p', { class: 'muted pequeno' }, `${total.c} ${total.c === 1 ? "confirmado" : "confirmados"} · ${total.a} a confirmar · ${total.p} ${total.p === 1 ? "pedido" : "pedidos"}${total.v ? ` · previsto ${fmtBRL(total.v)}` : ''}`),
+    h('div', { class: 'calendario', role: 'grid', 'aria-label': nomeMes }, 
+      ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((x, i) => h('span', { class: 'cab-dia', 'aria-hidden': 'true', title: ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][i] }, x)),
+      celulas.map((d) => {
+        if (!d) return h('span', { class: 'cel vazia' });
+        const x = cal[d];
+        const partes = [x.confirmados && `${x.confirmados} confirmados`, x.aConfirmar && `${x.aConfirmar} a confirmar`, x.pedidos && `${x.pedidos} pedidos`, x.folga && 'folga'].filter(Boolean).join(', ');
+        return h('button', { class: `cel ${d === hoje() ? 'hoje' : ''} ${x.folga ? 'folga' : ''} ${d === diaSel ? 'ativo' : ''}`, 'aria-label': `${fmtData(d)}${partes ? `: ${partes}` : ': livre'}`,
+          onclick: () => { diaSel = d; modo = 'dia'; deslocamento = Math.max(-30, Math.min(60, Math.floor((new Date(d) - new Date(hoje())) / 86400000))); app.render(); } },
+          h('strong', {}, String(Number(d.slice(8)))),
+          h('span', { class: 'marcas' }, x.confirmados > 0 && h('i', { class: 'm ok' }, String(x.confirmados)), x.aConfirmar > 0 && h('i', { class: 'm av' }, String(x.aConfirmar)), x.pedidos > 0 && h('i', { class: 'm ur' }, String(x.pedidos))),
+          x.folga && h('small', {}, 'Folga'));
+      })),
+    h('p', { class: 'legenda-cal' }, h('i', { class: 'm ok' }, '1'), ' confirmado ', h('i', { class: 'm av' }, '1'), ' a confirmar ', h('i', { class: 'm ur' }, '1'), ' pedido de horário'));
+}
+
+function vSemana() {
+  const ini = inicioSemana(diaSel);
+  const dias = Array.from({ length: 7 }, (_, i) => somarDias(ini, i));
+  const doDia = (d) => agendaDoDia(visiveis(), d);
+  const ativos = dias.flatMap((d) => doDia(d).filter((a) => ['Agendado', 'Confirmado'].includes(a.status)));
+  const previsto = ativos.reduce((s, a) => s + (a.valor || 0), 0);
+  const titulo = `${fmtData(dias[0])} a ${fmtData(dias[6])}`;
+  return h('div', { class: 'coluna' },
+    h('div', { class: 'linha-form' },
+      h('button', { class: 'sec pequeno', 'aria-label': 'Semana anterior', onclick: () => { diaSel = somarDias(ini, -7); app.render(); } }, icone('voltar', 16)),
+      h('button', { class: 'sec pequeno cresce', onclick: () => { diaSel = hoje(); app.render(); } }, titulo),
+      h('button', { class: 'sec pequeno', 'aria-label': 'Próxima semana', onclick: () => { diaSel = somarDias(ini, 7); app.render(); } }, icone('seta', 16)),
+      h('button', { onclick: () => abrirAgendamento({ data: diaSel }) }, icone('mais_', 18), 'Horário')),
+    h('p', { class: 'muted pequeno' }, ativos.length ? `${ativos.length} ${ativos.length === 1 ? 'horário' : 'horários'} na semana${previsto ? ` · previsto ${fmtBRL(previsto)}` : ''}` : 'Semana livre'),
+    h('div', { class: 'semana' }, dias.map((d) => {
+      const lista = doDia(d);
+      const [y, m, n] = d.split('-').map(Number);
+      const rotulo0 = new Date(y, m - 1, n).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric' });
+      const rotulo = rotulo0[0].toUpperCase() + rotulo0.slice(1);
+      return h('section', { class: `dia-semana ${d === hoje() ? 'hoje' : ''}` },
+        h('div', { class: 'cabeca' }, h('button', { onclick: () => { diaSel = d; modo = 'dia'; deslocamento = Math.max(-30, Math.min(60, Math.floor((new Date(d) - new Date(hoje())) / 86400000))); app.render(); } }, rotulo),
+          h('span', { class: 'sub' }, (() => { const n = lista.filter((a) => ['Agendado', 'Confirmado'].includes(a.status)).length; return n ? `${n} ${n === 1 ? 'horário' : 'horários'}` : ''; })())),
+        lista.length || bloqueiosDoDia(st.regras, d).length ? h('ul', { class: 'lista' }, bloqueiosDoDia(st.regras, d).map(linhaBloqueio), lista.map((a) => linhaAgendamento(a))) : h('p', { class: 'livre' }, 'Livre'));
+    })));
+}
+
+export function vAgenda() {
+  diaSel ||= hoje();
+  const base = somarDias(hoje(), deslocamento);
+  const dias = Array.from({ length: 14 }, (_, i) => somarDias(base, i));
+  const faixa = h('div', { class: 'faixa-dias', role: 'tablist' }, dias.map((d) => {
+    const qtd = visiveis().filter((a) => a.data === d && ['Solicitado', 'Agendado', 'Confirmado'].includes(a.status)).length;
+    return h('button', { class: `dia ${d === diaSel ? 'ativo' : ''} ${d === hoje() ? 'hoje' : ''}`, role: 'tab', 'aria-selected': d === diaSel, onclick: () => { diaSel = d; app.render(); } },
+      h('span', {}, diaSemana(d).slice(0, 3)), h('strong', {}, d.slice(8)), h('i', { class: qtd ? 'ponto' : 'ponto vazio' }));
+  }));
+  const lista = agendaDoDia(visiveis(), diaSel);
+  const ativos = lista.filter((a) => ['Agendado', 'Confirmado'].includes(a.status));
+  const previsto = ativos.reduce((s, a) => s + (a.valor || 0), 0);
+  const [y, m, d] = diaSel.split('-').map(Number);
+  const titulo = new Date(y, m - 1, d).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const nAmanha = aConfirmar(st.agendamentos, somarDias(hoje(), 1)).length;
+  const ra = resumoAgenda(diaSel.slice(0, 7), st.agendamentos);
+  const alternador = h('div', { class: 'alternador', role: 'group', 'aria-label': 'Modo de visualização' },
+    h('button', { class: `sec pequeno ${modo === 'dia' ? 'ativo' : ''}`, 'aria-pressed': modo === 'dia', onclick: () => { modo = 'dia'; app.render(); } }, 'Dia'),
+    h('button', { class: `sec pequeno ${modo === 'semana' ? 'ativo' : ''}`, 'aria-pressed': modo === 'semana', onclick: () => { modo = 'semana'; app.render(); } }, 'Semana'),
+    h('button', { id: 'btn-modo-mes', class: `sec pequeno ${modo === 'mes' ? 'ativo' : ''}`, 'aria-pressed': modo === 'mes', onclick: () => { modo = 'mes'; app.render(); } }, 'Mês'));
+  const filtroProf = profissionais().length > 0 && h('label', { class: 'filtro-prof' }, 'Profissional ',
+    h('select', { id: 'filtro-prof', onchange: (e) => { profSel = e.target.value; app.render(); } },
+      h('option', { value: '' }, 'Todas'), profissionais().map((p) => h('option', { value: p.id, selected: p.id === profSel }, p.nome))));
+  const nEspera = st.clientes.filter((c) => c.espera).length;
+  const btEspera = moduloAtivo(st.regras, 'espera') && h('button', { id: 'btn-espera', class: 'sec pequeno', onclick: abrirEspera }, `Lista de espera${nEspera ? ` (${nEspera})` : ''}`);
+  const btBloq = ehDona() && h('button', { id: 'btn-bloqueios', class: 'sec pequeno', onclick: gerenciarBloqueios }, 'Bloqueios');
+  const topo = [alternador, filtroProf, btEspera, btBloq,
+    nAmanha > 0 && h('button', { id: 'btn-confirmar-amanha', class: 'sec', onclick: confirmarAmanha }, icone('chat', 18), `Confirmar amanhã (${nAmanha})`)];
+  const rodape = ra.faltas > 0 && h('p', { class: 'muted pequeno' }, `Faltas em ${diaSel.slice(5, 7)}/${diaSel.slice(0, 4)}: ${ra.faltas} (${Math.round(ra.taxaFalta * 100)}%) · ${fmtBRL(ra.valorPerdido)} que deixaram de entrar`);
+  if (modo === 'mes') return h('div', { class: 'coluna' }, ...topo, vMes(), rodape);
+  if (modo === 'semana') return h('div', { class: 'coluna' }, ...topo, vSemana(), rodape);
+  return h('div', {},
+    ...topo,
+    h('div', { class: 'linha-form' },
+      h('button', { class: 'sec pequeno', 'aria-label': 'Semana anterior', onclick: () => { deslocamento -= 7; app.render(); } }, icone('voltar', 16)),
+      h('button', { class: 'sec pequeno cresce', onclick: () => { deslocamento = 0; diaSel = hoje(); app.render(); } }, 'Hoje'),
+      h('button', { class: 'sec pequeno', 'aria-label': 'Próxima semana', onclick: () => { deslocamento += 7; app.render(); } }, icone('seta', 16)),
+      h('button', { onclick: () => abrirAgendamento({ data: diaSel }) }, icone('mais_', 18), 'Horário')),
+    faixa,
+    h('h2', { class: 'titulo-dia' }, titulo),
+    h('p', { class: 'muted pequeno' }, ativos.length ? `${ativos.length} ${ativos.length === 1 ? 'horário' : 'horários'}${previsto ? ` · previsto ${fmtBRL(previsto)}` : ''}` : 'Dia livre'),
+    lista.length || bloqueiosDoDia(st.regras, diaSel).length ? h('ul', { class: 'lista' }, bloqueiosDoDia(st.regras, diaSel).map(linhaBloqueio), lista.map((a) => linhaAgendamento(a))) : h('div', { class: 'vazio' }, h('p', {}, 'Nada marcado para este dia.')),
+    rodape);
+}
+
+/** Quando a cliente costuma voltar: média dos intervalos entre as visitas dela (entre 7 e 45 dias), ou o prazo de lembrete dos ajustes. */
+export function diasParaRetorno(c) {
+  const datas = st.atendimentos.filter((a) => a.clienteId === c.id && !a.premio).map((a) => a.data).sort();
+  const gaps = datas.slice(1).map((d, i) => Math.round((new Date(d) - new Date(datas[i])) / 86400000)).filter((g) => g > 0);
+  if (gaps.length) return Math.max(7, Math.min(45, Math.round(gaps.reduce((x, y) => x + y, 0) / gaps.length)));
+  return st.regras.diasLembrar || 12;
+}
+
+/** Sugestão de data: base + intervalo da cliente, pulando o domingo. */
+export function dataSugeridaRetorno(c, base) {
+  let d = somarDias(base, diasParaRetorno(c));
+  if (new Date(`${d}T12:00:00`).getDay() === 0) d = somarDias(d, 1);
+  return d;
+}
+
+/** Depois de atender: oferece marcar o retorno já com o mesmo serviço, valor e horário. */
+export function sugerirRetorno(c, { servico, valor, data, hora = '' }) {
+  if (proximoAgendamento(st.agendamentos, c.id, hoje())) return;
+  const dia = dataSugeridaRetorno(c, data);
+  const nDias = diasParaRetorno(c);
+  const dlg = janela('Agendar o retorno?', h('div', { class: 'campos' },
+    h('p', {}, `${c.nome.split(' ')[0]} costuma voltar em cerca de ${nDias} dias. Que tal já deixar marcado?`),
+    h('div', { class: 'cartao destaque-suave' }, h('strong', {}, fmtData(dia)), h('div', { class: 'muted' }, `${servico}${valor ? ` · ${fmtBRL(valor)}` : ''}`)),
+    h('div', { class: 'acoes' },
+      h('button', { id: 'btn-agendar-retorno', onclick: () => { dlg.close(); abrirAgendamento({ clienteId: c.id, data: dia, servico, valor, hora }); } }, icone('agenda', 18), 'Escolher horário'),
+      h('button', { class: 'sec', onclick: () => dlg.close() }, 'Agora não'))));
+}

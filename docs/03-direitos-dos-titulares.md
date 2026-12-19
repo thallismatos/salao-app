@@ -1,0 +1,19 @@
+# Procedimento: direitos dos titulares (LGPD, art. 18)
+
+Prazo de resposta: **15 dias** (art. 19, II). O app mostra a contagem.
+
+| Direito | Como a cliente exerce | O que o salão faz |
+|---|---|---|
+| Confirmação e acesso | Cartão > Privacidade e meus dados > Baixar meus dados (imediato, arquivo JSON) | Nada, é automático. Se pedir por outro canal: Cliente > Exportar dados desta cliente |
+| Correção | Cartão > Pedir correção | Corrigir em Cliente > Editar e marcar como respondido |
+| Anonimização, bloqueio ou eliminação | Cartão > Pedir exclusão | Excluir em Cliente > Editar > Excluir |
+| Portabilidade | Mesmo arquivo JSON de acesso | Enviar o arquivo se pedirem por outro canal |
+| Informação sobre compartilhamento | Política de Privacidade, seção 3 | Responder por e-mail, se pedirem mais detalhes |
+| Revogar consentimento | Cartão > Parar de receber mensagens (imediato) | Nada; o app já bloqueia lembretes. O salão não consegue reativar |
+| Reclamar à ANPD | Previsto na Política de Privacidade | — |
+
+## Quando o pedido chega fora do app
+Anote data e pedido, confirme a identidade (peça que envie mensagem do mesmo WhatsApp cadastrado), atenda pelo app e responda por escrito.
+
+## Titulares que são donas de salão (usuárias)
+Exportar tudo, trocar senha, ver atividade e excluir a conta estão em Mais. Pedidos adicionais vão para o e-mail de contato; use `node scripts/admin.mjs exportar <email>` e `excluir-conta`.

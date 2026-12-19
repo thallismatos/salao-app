@@ -1,0 +1,116 @@
+// Fluxos novos da etapa 20 na interface real: autorização de mensagens e gift card pago em parte.
+// Uso: node --no-warnings tests/consentimento-gift-navegador.e2e.mjs
+import { carregarPlaywright } from './helpers/playwright.mjs';
+import { criarServidor } from '../server/server.js';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+
+const { chromium } = await carregarPlaywright();
+const srv = criarServidor({ dadosDir: mkdtempSync(join(tmpdir(), 'salao-')), publicDir: new URL('../public', import.meta.url).pathname, cadastroAberto: true, silencioso: true, limites: false });
+await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${srv.address().port}`;
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+const p = await ctx.newPage();
+const erros = [];
+p.on('pageerror', (e) => erros.push(String(e)));
+let n = 0; const ok = (nome) => { n++; console.log('ok -', nome); };
+
+await p.goto(base + '/');
+await p.waitForSelector('#auth-email');
+await p.click('text=Criar conta');
+await p.fill('#auth-salao', 'Studio Etapa Vinte');
+await p.fill('#auth-email', 'e20@teste.com');
+await p.fill('#auth-senha', 'senha12345');
+await p.check('#auth-aceite');
+await p.click('button[type=submit]');
+await p.waitForSelector('#codigo-texto');
+await p.check('#codigo-guardei'); await p.click('text=Pronto, guardei');
+await p.waitForSelector('#abas a');
+
+// ---------- consentimento ----------
+await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  await db.salvar('clientes', { id: 'semaut', nome: 'Sem Autorizacao', telefone: '11999990001', token: 'tokensemaut2345', origem: 'Indicação', cadastro: '2026-12-01' });
+  await db.salvar('clientes', { id: 'comaut', nome: 'Com Autorizacao', telefone: '11999990002', token: 'tokencomaut2345', origem: 'Instagram', cadastro: '2026-12-01', consentimento: { em: new Date().toISOString(), canal: 'salao' } });
+  const app = await import('/src/estado.js'); await app.carregar?.();
+});
+await p.reload(); await p.waitForSelector('#abas a');
+await p.evaluate(() => (location.hash = '#/cliente/semaut'));
+await p.waitForSelector('#aviso-importada');
+assert.match(await p.locator('#aviso-importada').innerText(), /Sem autorização registrada para mensagens/);
+ok('cliente cadastrada sem autorização mostra o aviso na ficha');
+await p.evaluate(() => (location.hash = '#/cliente/comaut'));
+await p.waitForSelector('#ficha-cliente');
+assert.equal(await p.locator('#aviso-importada').count(), 0);
+ok('cliente autorizada não mostra o aviso');
+await p.evaluate(() => (location.hash = '#/cliente/semaut'));
+await p.waitForSelector('#btn-autorizou');
+await p.click('#btn-autorizou');
+await p.waitForTimeout(500);
+assert.equal(await p.locator('#aviso-importada').count(), 0);
+const gravada = await p.evaluate(async () => (await (await import('/src/db.js')).listar('clientes')).find((c) => c.id === 'semaut').consentimento);
+assert.equal(gravada.canal, 'salao');
+ok('ao marcar "Ela autorizou", o consentimento é registrado com data e canal');
+
+// ---------- gift card pago em parte ----------
+await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  await db.salvar('presentes', { id: 'gift40', codigo: 'GIFT40', token: 'tokengift40abcdef', valor: 40, para: 'Com Autorizacao', criadoEm: new Date().toLocaleDateString('sv-SE'), validade: '2030-01-01', pagamento: 'PIX' });
+});
+await p.reload(); await p.waitForSelector('#abas a');
+async function abrirAtendimento() {
+  await p.evaluate(() => (location.hash = '#/atender'));
+  await p.waitForSelector('#cli');
+  await p.selectOption('#cli', 'comaut');
+  await p.fill('#valor-atendimento', '100,00');
+  await p.selectOption('#pag', 'Gift card');
+  await p.waitForSelector('#gift');
+  await p.selectOption('#gift', 'gift40');
+}
+await abrirAtendimento();
+await p.waitForSelector('#bloco-restante', { state: 'visible' });
+ok('gift card de R$ 40 num atendimento de R$ 100 pergunta como o restante foi pago');
+await p.click('button[type=submit]');
+await p.waitForTimeout(400);
+assert.match(await p.locator('[role=alert]').first().innerText(), /Escolha como a cliente pagou o restante/);
+const semRegistro = await p.evaluate(async () => (await (await import('/src/db.js')).listar('atendimentos')).length);
+assert.equal(semRegistro, 0);
+ok('não deixa registrar sem escolher a forma do restante');
+await p.selectOption('#pag-restante', 'PIX');
+await p.click('button[type=submit]');
+await p.waitForTimeout(800);
+const at = await p.evaluate(async () => (await (await import('/src/db.js')).listar('atendimentos'))[0]);
+assert.equal(at.pagamento, 'Gift card');
+assert.equal(at.giftValor, 40);
+assert.equal(at.pagamentoRestante, 'PIX');
+ok('atendimento registrado com gift R$ 40 + restante em PIX');
+
+// caixa do dia na tela
+await p.evaluate(() => (location.hash = '#/caixa'));
+await p.waitForSelector('#cx-copiar');
+const textoCaixa = await p.locator('#app').innerText();
+assert.match(textoCaixa, /PIX\s*R\$\s?100,00/); // R$ 60 do restante do atendimento + R$ 40 da venda do gift card
+assert.match(textoCaixa, /Pago antes com gift card ou pacote: R\$\s?40,00/);
+assert.match(textoCaixa, /Entradas: R\$\s?100,00/);
+assert.doesNotMatch(textoCaixa, /Falta informar como foi pago/);
+ok('caixa soma em PIX os R$ 60 do restante e os R$ 40 do gift vendido, e mostra R$ 40 pagos antes');
+
+// registro antigo: gift parcial sem forma do restante aparece como pendência
+await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const hoje = new Date().toLocaleDateString('sv-SE');
+  await db.salvar('atendimentos', { id: 'antigo1', clienteId: 'comaut', servico: 'Esmaltação', valor: 100, data: hoje, pagamento: 'Gift card', giftId: 'gift40', giftValor: 40 });
+});
+await p.reload(); await p.waitForSelector('#abas a');
+await p.evaluate(() => (location.hash = '#/caixa'));
+await p.waitForSelector('#cx-sem-forma');
+assert.match(await p.locator('#cx-sem-forma').innerText(), /R\$\s?60,00/);
+ok('atendimento antigo de gift parcial sem forma vira pendência visível no caixa');
+
+assert.deepEqual(erros, [], erros.join(' | '));
+await browser.close();
+await new Promise((r) => srv.close(r));
+console.log(`CONSENTIMENTO/GIFT NAVEGADOR OK (${n} verificações)`);

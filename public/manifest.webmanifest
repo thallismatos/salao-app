@@ -1,0 +1,15 @@
+{
+  "name": "Meu Salão",
+  "short_name": "Meu Salão",
+  "description": "Clientes, atendimentos, gastos e cartão fidelidade do salão de manicure",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5eee8",
+  "theme_color": "#6b1d36",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

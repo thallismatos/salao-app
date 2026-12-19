@@ -1,0 +1,17 @@
+{
+  "type": "module",
+  "name": "meu-salao",
+  "version": "4.2.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node --no-warnings server/server.js",
+    "test": "node --no-warnings --test tests/domain.test.mjs tests/domain-modulos.test.mjs tests/server.test.mjs tests/seguranca.test.mjs tests/http.test.mjs tests/rotas.test.mjs tests/sincronizacao.test.mjs tests/paginas-publicas.test.mjs tests/seguranca-operacional.test.mjs tests/store-agenda.test.mjs tests/multiprocesso.test.mjs tests/sync-retry.test.mjs tests/sw-precache.test.mjs tests/estaticos.test.mjs tests/robustez-api.test.mjs tests/etapa20.test.mjs tests/publicacao.test.mjs",
+    "check": "node scripts/verificar-codigo.mjs",
+    "e2e": "node --no-warnings tests/e2e.mjs && node --no-warnings tests/e2e2.mjs && node --no-warnings tests/db-sync-navegador.e2e.mjs && node --no-warnings tests/telas-navegador.e2e.mjs && node --no-warnings tests/consentimento-gift-navegador.e2e.mjs && node --no-warnings tests/convergencia-navegador.e2e.mjs 1 120 && node --no-warnings tests/convergencia-navegador.e2e.mjs 2 120 && node --no-warnings tests/convergencia-navegador.e2e.mjs 3 120",
+    "admin": "node --no-warnings scripts/admin.mjs",
+    "conferir-publicacao": "node --no-warnings scripts/verificar-publicacao.mjs"
+  }
+}

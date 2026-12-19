@@ -1,0 +1,5 @@
+# Troque pelo seu domínio. O Caddy obtém e renova o certificado HTTPS sozinho.
+meusalao.exemplo.com.br {
+	encode gzip
+	reverse_proxy app:8080
+}

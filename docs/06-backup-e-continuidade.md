@@ -1,0 +1,23 @@
+# Backup, restauração e chaves
+
+## Backup automático
+O servidor faz uma cópia consistente do banco (SQLite `VACUUM INTO`) a cada `BACKUP_EVERY_HOURS` (padrão 24) em `BACKUP_DIR` e guarda as últimas `BACKUP_KEEP` (padrão 14). Defina `BACKUP_DIR` para um volume **diferente** do disco dos dados, e copie periodicamente para fora da máquina (snapshot da hospedagem, `rclone`, `rsync`).
+
+Com `SALAO_CHAVE` ativa, os dados pessoais das clientes dentro do backup já saem criptografados. E-mails e nomes de salão não são criptografados no banco (são necessários para entrar), então proteja o volume de backups.
+
+## Testar a restauração (faça 1 vez por trimestre)
+1. `node --no-warnings scripts/admin.mjs backup /tmp/teste.db`
+2. Em outra pasta: `DATA_DIR=/tmp/restaura node --no-warnings scripts/admin.mjs restaurar /tmp/teste.db` (use a mesma `SALAO_CHAVE`).
+3. Suba o servidor com `DATA_DIR=/tmp/restaura`, entre com uma conta e confira clientes e atendimentos.
+
+## Restaurar em produção
+Pare o servidor, `scripts/admin.mjs restaurar <arquivo>`, inicie o servidor. O banco antigo fica em `salao.db.antes-da-restauracao`. Os aparelhos sincronizam e reenviam o que tinham a mais.
+
+## Chave de criptografia (`SALAO_CHAVE`)
+- Gerar: `node scripts/admin.mjs gerar-chave` (64 caracteres hexadecimais).
+- Guarde **em dois lugares separados do servidor** (gerenciador de senhas e cofre da hospedagem). **Sem a chave, os dados das clientes não podem ser recuperados**, nem dos backups.
+- Ligar em banco existente: defina a variável e inicie; os dados em texto puro são criptografados na abertura (ou rode `scripts/admin.mjs criptografar`). Faça backup antes.
+- Trocar a chave: exporte as contas (`exportar`), crie banco novo com a chave nova e importe; procedimento de rotação automática ainda não existe.
+
+## Continuidade
+Meta de recuperação: voltar em até 4 horas, perdendo no máximo 24 horas de dados do servidor (as clientes e atendimentos mais recentes também estão nos aparelhos e voltam ao sincronizar).

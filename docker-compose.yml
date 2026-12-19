@@ -1,0 +1,26 @@
+# Sobe o app + Caddy (HTTPS automático). Uso: copie .env.example para .env, edite o Caddyfile com seu domínio e rode `docker compose up -d`.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - dados:/dados
+      - backups:/backups
+    expose: ["8080"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [app]
+volumes:
+  dados:
+  backups:
+  caddy_data:

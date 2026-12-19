@@ -1,0 +1,10 @@
+data/
+backups/
+.env
+node_modules/
+*.db
+*.db-wal
+*.db-shm
+undefined/
+exportacao-salao-*.json
+*.zip
