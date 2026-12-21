@@ -109,6 +109,7 @@ export function criarServidor({
   function usuarioLogado(req) {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
     const u = m && banco.usuarioDaSessao(hashToken(m[1]));
+    if (u) banco.tocarSessao(hashToken(m[1]));
     if (!u) throw new ErroHttp(401, 'Entre na sua conta para continuar');
     return u;
   }
@@ -181,6 +182,22 @@ export function criarServidor({
   async function api(req, res, url) {
     if (await rotasSistema.dispatch(req, res, url)) return;
     const ip = ipDe(req);
+    if (req.method === 'GET' && url.pathname === '/api/aparelhos') {
+      const u = usuarioLogado(req);
+      const atual = hashToken(tokenDe(req));
+      return json(res, 200, { aparelhos: banco.aparelhos(u.id, u.func?.id || null).map((a) => ({ id: a.id, aparelho: a.aparelho || 'Aparelho', criada: a.criada || null, ultimoUso: a.ultimo_uso || null, atual: a.hash === atual })) });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/aparelhos/sair') {
+      const u = usuarioLogado(req);
+      const { id } = await corpoJson(req, 200);
+      if (!Number.isInteger(id)) throw new ErroHttp(400, 'Aparelho inválido');
+      const alvo = banco.aparelhos(u.id, u.func?.id || null).find((a) => a.id === id);
+      if (!alvo) throw new ErroHttp(404, 'Aparelho não encontrado');
+      if (alvo.hash === hashToken(tokenDe(req))) throw new ErroHttp(400, 'Para sair deste aparelho, use o botão Sair do menu.');
+      banco.apagarAparelho(u.id, u.func?.id || null, id);
+      banco.auditar(u.id, 'aparelho_desconectado', ipMascarado(ip), u.func ? u.func.nome : null);
+      return json(res, 200, { ok: true });
+    }
     if (await tratarContasEquipe(req, res, url, ip)) return;
     if (res.writableEnded) return;
 
@@ -193,9 +210,16 @@ export function criarServidor({
     throw new ErroHttp(404, 'Rota não encontrada');
   }
 
-  function abrirSessao(usuarioId, usuario, funcionarioId = null) {
+  function nomeAparelho(ua) {
+    const u = String(ua || '');
+    const so = /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac OS X/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : 'Aparelho';
+    const nav = /Edg\//.test(u) ? 'Edge' : /OPR\/|Opera/.test(u) ? 'Opera' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Navegador';
+    return `${nav} em ${so}`;
+  }
+
+  function abrirSessao(usuarioId, usuario, funcionarioId = null, ua = '') {
     const token = novoToken();
-    banco.criarSessao(hashToken(token), usuarioId, Date.now() + SESSAO_MS, funcionarioId);
+    banco.criarSessao(hashToken(token), usuarioId, Date.now() + SESSAO_MS, funcionarioId, nomeAparelho(ua));
     return { token, usuario };
   }
 

@@ -112,6 +112,10 @@ export function abrirBanco(caminho, { chave = null } = {}) {
       }
       db.exec('PRAGMA user_version = 1');
     }
+    if (q('PRAGMA user_version').get().user_version < 2) {
+      for (const c of ['aparelho TEXT', 'criada INTEGER', 'ultimo_uso INTEGER']) { try { db.exec(`ALTER TABLE sessoes ADD COLUMN ${c}`); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; } }
+      db.exec('PRAGMA user_version = 2');
+    }
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 
@@ -184,10 +188,22 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     usuarioPorId: (id) => q('SELECT * FROM usuarios WHERE id = ?').get(id),
     slugLivre: (slug) => !q('SELECT 1 AS x FROM usuarios WHERE slug = ?').get(slug),
 
-    criarSessao(hash, usuarioId, expira, funcionarioId = null) {
+    criarSessao(hash, usuarioId, expira, funcionarioId = null, aparelho = '') {
       q('DELETE FROM sessoes WHERE expira < ?').run(Date.now());
-      q('INSERT INTO sessoes (hash, usuario_id, expira, funcionario_id) VALUES (?, ?, ?, ?)').run(hash, usuarioId, expira, funcionarioId);
+      const agora = Date.now();
+      q('INSERT INTO sessoes (hash, usuario_id, expira, funcionario_id, aparelho, criada, ultimo_uso) VALUES (?, ?, ?, ?, ?, ?, ?)').run(hash, usuarioId, expira, funcionarioId, String(aparelho).slice(0, 60), agora, agora);
     },
+    /** Aparelhos conectados da dona (ou de uma funcionária). O `id` é o número interno da linha, sem expor o hash. */
+    aparelhos(usuarioId, funcionarioId = null) {
+      const base = 'SELECT rowid AS id, hash, aparelho, criada, ultimo_uso FROM sessoes WHERE usuario_id = ? AND expira > ? AND ';
+      return funcionarioId ? q(base + 'funcionario_id = ? ORDER BY ultimo_uso DESC').all(usuarioId, Date.now(), funcionarioId) : q(base + 'funcionario_id IS NULL ORDER BY ultimo_uso DESC').all(usuarioId, Date.now());
+    },
+    apagarAparelho(usuarioId, funcionarioId, id) {
+      return funcionarioId ? q('DELETE FROM sessoes WHERE rowid = ? AND usuario_id = ? AND funcionario_id = ?').run(id, usuarioId, funcionarioId).changes
+        : q('DELETE FROM sessoes WHERE rowid = ? AND usuario_id = ? AND funcionario_id IS NULL').run(id, usuarioId).changes;
+    },
+    tocarSessao(hash) { q('UPDATE sessoes SET ultimo_uso = ? WHERE hash = ? AND (ultimo_uso IS NULL OR ultimo_uso < ?)').run(Date.now(), hash, Date.now() - 600_000); },
+    /** Dona ou funcionária: os dados são sempre os da conta (usuario_id); `func` identifica a funcionária, se for o caso. */
     /** Dona ou funcionária: os dados são sempre os da conta (usuario_id); `func` identifica a funcionária, se for o caso. */
     usuarioDaSessao(hash) {
       const r = q('SELECT u.*, s.funcionario_id AS func_id FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.hash = ? AND s.expira > ?').get(hash, Date.now());

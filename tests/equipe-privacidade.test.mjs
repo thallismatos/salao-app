@@ -66,3 +66,22 @@ test('as regras são reenviadas uma única vez aos aparelhos já sincronizados',
     rmSync(pasta, { recursive: true, force: true });
   }
 });
+
+test('aparelhos: lista, desconecta outro e comprime respostas grandes', async () => {
+  const srv = criarServidor({ dadosDir: ':memory:', limites: false, silencioso: true });
+  await new Promise((ok) => srv.listen(0, ok));
+  const base = `http://localhost:${srv.address().port}`;
+  const chamar = (caminho, corpo, token) => fetch(base + caminho, { method: corpo ? 'POST' : 'GET', headers: { 'content-type': 'application/json', 'accept-encoding': 'gzip', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: corpo && JSON.stringify(corpo) });
+  try {
+    const um = await (await chamar('/api/cadastro', { email: 'a@exemplo.com', senha: 'senha-segura-1', salao: 'Studio', aceite: true })).json();
+    const dois = await (await chamar('/api/entrar', { email: 'a@exemplo.com', senha: 'senha-segura-1' })).json();
+    const lista = await chamar('/api/aparelhos', null, um.token); const corpo = await lista.json(); assert.equal(lista.status, 200, JSON.stringify(corpo)); const { aparelhos } = corpo;
+    assert.equal(aparelhos.length, 2);
+    assert.equal((await chamar('/api/aparelhos/sair', { id: aparelhos.find((a) => !a.atual).id }, um.token)).status, 200);
+    assert.equal((await chamar('/api/aparelhos', null, dois.token)).status, 401);
+    const grande = await chamar('/api/sync', { desde: 0, mudancas: [{ tipo: 'clientes', id: 'c1', dados: { id: 'c1', obs: 'x'.repeat(3000) }, atualizado: 1, apagado: false }] }, um.token);
+    assert.equal(grande.headers.get('content-encoding'), 'gzip');
+  } finally {
+    srv.close();
+  }
+});

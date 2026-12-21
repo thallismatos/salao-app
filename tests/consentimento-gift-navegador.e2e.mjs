@@ -131,6 +131,9 @@ for (const [id, esperado] of [['semzap', 0], ['comaut', 1]]) {
 }
 ok('envio do cartão pelo WhatsApp só aparece para quem autorizou');
 
+await p.evaluate(() => (location.hash = '#/conta')); await p.click('#btn-aparelhos'); await p.waitForSelector('#dlg-aparelhos li');
+ok('tela de aparelhos conectados abre');
+
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
 await new Promise((r) => srv.close(r));

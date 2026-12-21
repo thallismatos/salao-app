@@ -1,16 +1,18 @@
-import { scryptSync, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
+import { scrypt, randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 
-export function hashSenha(senha) {
+const scryptAsync = (s, sal, tam) => new Promise((ok, erro) => scrypt(s, sal, tam, (e, k) => (e ? erro(e) : ok(k))));
+export async function hashSenha(senha) {
   const sal = randomBytes(16);
-  const h = scryptSync(senha, sal, 64);
+  const h = await scryptAsync(senha, sal, 64);
   return `scrypt$${sal.toString('base64')}$${h.toString('base64')}`;
 }
 
-export function conferirSenha(senha, guardada) {
+export async function conferirSenha(senha, guardada) {
+  guardada = await guardada;
   const [tipo, sal, h] = String(guardada).split('$');
   if (tipo !== 'scrypt' || !sal || !h) return false;
   const esperado = Buffer.from(h, 'base64');
-  const obtido = scryptSync(senha, Buffer.from(sal, 'base64'), esperado.length);
+  const obtido = await scryptAsync(senha, Buffer.from(sal, 'base64'), esperado.length);
   return timingSafeEqual(esperado, obtido);
 }
 

@@ -217,6 +217,7 @@ export function vConta() {
       h('button', { class: 'sec', id: 'btn-senha', onclick: abrirTrocaSenha }, 'Trocar senha'),
       ehDona() && h('button', { class: 'sec', id: 'btn-2fa', onclick: st.conta?.doisFatores ? desativar2fa : ativar2fa }, st.conta?.doisFatores ? 'Desativar verificação em dois fatores' : 'Ativar verificação em dois fatores'),
       ehDona() && h('button', { class: 'sec', id: 'btn-codigo', onclick: abrirNovoCodigo }, 'Gerar novo código de recuperação'),
+      h('button', { class: 'sec', id: 'btn-aparelhos', onclick: abrirAparelhos }, 'Aparelhos conectados'),
       h('button', { class: 'sec', id: 'btn-todos', onclick: async () => { if (confirm('Todos os outros aparelhos vão precisar entrar de novo. Continuar?')) { try { await sync.sairDeTodos(); aviso('Os outros aparelhos foram desconectados'); } catch (err) { aviso(err.message); } } } }, 'Sair dos outros aparelhos')),
     ...(ehDona() ? [h('h2', {}, 'Backup em arquivo'),
     h('p', { class: 'muted pequeno' }, 'Seus dados já ficam na nuvem. O arquivo é uma cópia extra, que você guarda onde quiser.'),
@@ -229,4 +230,26 @@ export function vConta() {
     h('div', { class: 'acoes' },
       h('button', { class: 'sec', onclick: () => sync.encerrarSessao() }, icone('sair', 18), 'Sair da conta'),
       h('button', { class: 'perigo', onclick: async () => { if (confirm('Isso apaga os dados guardados neste aparelho. Eles continuam na nuvem. Continuar?')) { await sync.sincronizar(); await db.apagarBancoLocal(); await sync.encerrarSessao(); } } }, 'Sair e limpar este aparelho')));
+}
+
+async function abrirAparelhos() {
+  let lista;
+  try { lista = (await sync.listarAparelhos()).aparelhos; } catch (err) { aviso(err.message); return; }
+  const dlg = h('dialog', { class: 'dialogo', id: 'dlg-aparelhos', 'aria-label': 'Aparelhos conectados' });
+  const quando = (t) => (t ? new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+  const desenhar = (itens) => {
+    dlg.replaceChildren(
+      h('h2', {}, 'Aparelhos conectados'),
+      h('p', { class: 'muted pequeno' }, 'Não reconhece algum? Desconecte; ele precisará entrar de novo com a senha.'),
+      h('ul', { class: 'lista' }, itens.map((a) => h('li', { class: 'item' },
+        h('div', { class: 'cresce' }, h('strong', {}, a.aparelho, a.atual ? ' (este aparelho)' : ''), h('span', { class: 'sub' }, `Entrou em ${quando(a.criada)} · último uso ${quando(a.ultimoUso)}`)),
+        a.atual ? null : h('button', { class: 'perigo pequeno', onclick: async () => {
+          try { await sync.desconectarAparelho(a.id); desenhar(itens.filter((x) => x.id !== a.id)); aviso('Aparelho desconectado'); } catch (err) { aviso(err.message); }
+        } }, 'Desconectar')))),
+      h('div', { class: 'acoes' }, h('button', { class: 'sec', onclick: () => dlg.close() }, 'Fechar')));
+  };
+  desenhar(lista);
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }
