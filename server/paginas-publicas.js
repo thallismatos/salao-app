@@ -1,3 +1,4 @@
+import { statsCliente, telefoneWhatsApp as numeroZap } from '../public/src/domain.js';
 // Endpoints públicos do salão, cartões, presentes, titularidade e agendamento online.
 // Regras e contratos HTTP permanecem compatíveis com o servidor anterior.
 const TOKEN_OK = /^[a-z2-9]{10,40}$/;
@@ -72,8 +73,12 @@ export function criarHandlerPaginasPublicas(deps) {
       const cliente = a && banco.lista(achado.usuarioId, 'clientes').find((c) => c.id === a.clienteId);
       if (!cliente) throw new ErroHttp(404, 'Recibo não encontrado');
       const itens = (a.itens?.length ? a.itens : [{ servico: a.servico, valor: a.valor }]).map((i) => ({ servico: i.servico, valor: Number(i.valor) || 0 }));
+      const regras = regrasDe(achado.usuarioId);
+      const st = statsCliente(cliente, banco.lista(achado.usuarioId, 'atendimentos'), regras, hojeNoSalao());
       return json(res, 200, {
-        salao: regrasDe(achado.usuarioId).salao, nome: String(cliente.nome || '').split(' ')[0], data: a.data, itens,
+        whatsapp: numeroZap(regras.whatsapp),
+        fidelidade: { atual: st.carimbosNoCartao, meta: regras.visitasPremio, liberado: st.premioLiberado, premio: regras.premio },
+        salao: regras.salao, nome: String(cliente.nome || '').split(' ')[0], data: a.data, itens,
         credito: Number(a.creditoUsado) || 0, total: Math.max(0, (Number(a.valor) || 0) - (Number(a.creditoUsado) || 0)),
         pagamento: a.pagamento || '', fiado: a.pagamento === 'Fiado' && !a.recebidoEm,
       });

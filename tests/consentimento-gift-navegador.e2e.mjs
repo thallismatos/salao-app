@@ -145,12 +145,14 @@ await p.evaluate(() => (location.hash = '#/cliente/comaut'));
 await p.locator('button.item-botao', { hasText: 'Esmaltação' }).first().click();
 await p.waitForSelector('#btn-recibo');
 ok('atendimento de cliente autorizada oferece o recibo');
+await p.waitForSelector('#btn-recibo[data-link]');
 const hrefRecibo = decodeURIComponent(await p.getAttribute('#btn-recibo', 'href'));
 await p.locator('#btn-recibo').evaluate((el) => { el.addEventListener('click', (e) => e.preventDefault()); el.click(); });
 await p.evaluate(async () => (await import('/src/sync.js')).sincronizar()); await p.waitForTimeout(1500);
 const pub = await ctx.newPage();
 await pub.goto(base + '/r/' + hrefRecibo.split('/r/')[1]); await pub.waitForSelector('#recibo');
-assert.match(await pub.locator('#recibo').innerText(), /Total/); await pub.close();
+assert.match(await pub.locator('#recibo').innerText(), /Total/);
+assert.match(await pub.locator('#recibo-fidelidade').innerText(), /Cartão fidelidade|prêmio/); await pub.close();
 ok('link do recibo abre a página para a cliente');
 
 await p.reload(); await p.waitForSelector('#abas a');

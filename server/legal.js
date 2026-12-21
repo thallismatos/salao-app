@@ -1,11 +1,11 @@
 // Páginas legais servidas pelo próprio app (/privacidade, /termos, /cookies). Os dados da empresa vêm de variáveis de ambiente.
-export const VERSAO_LEGAL = '2026-12-19';
+export const VERSAO_LEGAL = '2026-12-21';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const PAGINAS = {
   privacidade: { titulo: 'Política de Privacidade', corpo: (e) => `
-<p class="muted">Versão ${VERSAO_LEGAL}. Vale para o aplicativo Meu Salão e para as páginas públicas das clientes (cartão fidelidade, gift card e cadastro pelo QR).</p>
+<p class="muted">Versão ${VERSAO_LEGAL}. Vale para o aplicativo Meu Salão e para as páginas públicas das clientes (cartão fidelidade, gift card, cadastro pelo QR e recibo do atendimento).</p>
 
 <h2>1. Quem é quem</h2>
 <p><strong>Salões (quem usa o app).</strong> Para os dados da conta do salão (e-mail, nome do salão, histórico de acessos), a controladora é ${e.nome}${e.cnpj ? ` (CNPJ ${e.cnpj})` : ''}.</p>
@@ -18,6 +18,7 @@ const PAGINAS = {
 <tr><td>Salão: e-mail, senha (guardada só como hash), nome do salão, aceite dos termos</td><td>Criar e proteger a conta, fornecer o app</td><td>Execução de contrato (V)</td></tr>
 <tr><td>Funcionárias: nome, e-mail e senha (em hash), criados pela dona do salão; data do último acesso</td><td>Dar acesso limitado ao app para quem trabalha no salão</td><td>Execução de contrato (V) e legítimo interesse (IX)</td></tr>
 <tr><td>Salão: endereço IP truncado e data de acessos e alterações de segurança</td><td>Segurança e prevenção a fraude, mostrar a atividade da conta</td><td>Legítimo interesse (IX)</td></tr>
+<tr><td>Cliente: primeiro nome, serviços, valores e forma de pagamento na página de recibo, aberta por quem tiver o link</td><td>Comprovar o atendimento</td><td>Execução de contrato entre cliente e salão (V)</td></tr>
 <tr><td>Cliente: nome, telefone/WhatsApp, origem do cadastro, observações do salão</td><td>Agenda, atendimento, cartão fidelidade, cashback, indicação</td><td>Execução de contrato entre cliente e salão (V)</td></tr>
 <tr><td>Cliente: histórico de atendimentos e valores</td><td>Fidelidade, crédito, controle financeiro do salão; guarda de registros financeiros</td><td>Execução de contrato (V) e obrigação legal/regulatória (II)</td></tr>
 <tr><td>Cliente: consentimento (data, canal, versão do texto) </td><td>Enviar mensagens de lembrete e promoção por WhatsApp</td><td>Consentimento (I)</td></tr>
@@ -89,7 +90,7 @@ const PAGINAS = {
 <tr><td>Código do cartão da cliente</td><td>Armazenamento local (localStorage), só nas páginas públicas do cartão e do cadastro pelo QR</td><td>Abrir o cartão dela de novo, sem pedir o cadastro outra vez</td><td>Até ela limpar os dados do navegador</td></tr>
 <tr><td>Arquivos do app</td><td>Cache do navegador (service worker)</td><td>Abrir o app sem internet</td><td>Atualizado a cada versão</td></tr>
 </table>
-<p>As páginas públicas da cliente (cartão, gift card, cadastro) não usam cookies nem rastreadores e não são colocadas em cache. Elas guardam apenas o código do cartão (linha acima), que dá acesso ao cartão daquela cliente naquele aparelho.</p>
+<p>As páginas públicas da cliente (cartão, gift card, cadastro, recibo) não usam cookies nem rastreadores e não são colocadas em cache. Elas guardam apenas o código do cartão (linha acima), que dá acesso ao cartão daquela cliente naquele aparelho.</p>
 <p>Em aparelho compartilhado ou emprestado, a cliente deve limpar os dados do navegador depois de usar o cartão; a dona e as funcionárias devem usar “Sair e limpar este aparelho”.</p>` },
 };
 

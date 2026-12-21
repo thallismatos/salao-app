@@ -282,7 +282,9 @@ function recibo(d) {
     h('p', { class: 'muted' }, `Recibo · ${d.salao}`), h('h2', {}, `Obrigada, ${d.nome}!`), h('p', { class: 'muted' }, fmtData(d.data)),
     h('ul', { class: 'lista' }, d.itens.map((i) => linha(i.servico, fmtBRL(i.valor))),
       d.credito > 0 && linha('Crédito usado', `-${fmtBRL(d.credito)}`), linha('Total', fmtBRL(d.total))),
-    h('p', {}, d.fiado ? 'Pagamento em aberto (fiado).' : `Forma de pagamento: ${d.pagamento}`));
+    h('p', {}, d.fiado ? 'Pagamento em aberto (fiado).' : `Forma de pagamento: ${d.pagamento}`),
+    d.fidelidade.meta > 0 && h('p', { class: 'cartao destaque-suave', id: 'recibo-fidelidade' }, d.fidelidade.liberado ? `Seu prêmio está liberado: ${d.fidelidade.premio}` : `Cartão fidelidade: ${d.fidelidade.atual} de ${d.fidelidade.meta} visitas`),
+    d.whatsapp && h('a', { class: 'botao grande', href: wa(d.whatsapp, 'Oi! Recebi meu recibo e quero marcar um novo horário.'), target: '_blank', rel: 'noopener' }, icone('chat', 18), 'Marcar novo horário'));
 }
 
 function rodapeLegal() { return h('p', { class: 'rodape-legal' }, h('a', { href: '/privacidade' }, 'Privacidade'), ' · ', h('a', { href: '/termos' }, 'Termos'), ' · ', h('a', { href: '/cookies' }, 'Cookies')); }

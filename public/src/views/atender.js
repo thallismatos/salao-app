@@ -1,5 +1,6 @@
 import { h, formulario, aviso, icone, janela } from '../ui.js';
 import * as db from '../db.js';
+import * as sync from '../sync.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
 import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante , servicosDoSalao , precoPadraoServico, tokenSeguro } from '../domain.js';
 import { abrirCliente } from './clientes.js';
@@ -17,9 +18,19 @@ function botaoRecibo(a) {
     ...(a.creditoUsado ? [`Crédito usado: -${fmtBRL(a.creditoUsado)}`] : []),
     `*Total: ${fmtBRL(pago)}* (${a.pagamento}${a.pagamento === 'Fiado' ? ', a pagar' : ''})`,
     ...(a.giftValor ? [`Gift card: ${fmtBRL(a.giftValor)}${a.pagamentoRestante ? ` · restante em ${a.pagamentoRestante}` : ''}`] : [])].join('\n');
-  const token = a.token || tokenSeguro(16);
-  const link = linkWhatsApp(c.telefone, `${texto}\n\nSeu recibo: ${location.origin}/r/${token}`);
-  return link ? h('a', { class: 'botao sec', id: 'btn-recibo', onclick: () => { if (!a.token) { a.token = token; db.salvar('atendimentos', a); } }, href: link, target: '_blank', rel: 'noopener' }, icone('chat', 18), 'Enviar recibo') : null;
+  const semLink = linkWhatsApp(c.telefone, texto);
+  if (!semLink) return null;
+  const botao = h('a', { class: 'botao sec', id: 'btn-recibo', href: semLink, target: '_blank', rel: 'noopener' }, icone('chat', 18), 'Enviar recibo');
+  // O link da página só entra na mensagem depois que o servidor recebeu o atendimento; sem internet vai só o texto.
+  (async () => {
+    const token = a.token || tokenSeguro(16);
+    if (!a.token) { a.token = token; await db.salvar('atendimentos', a); }
+    await sync.sincronizar();
+    if ((await db.pendentes()).some((m) => m.tipo === 'atendimentos' && m.id === a.id)) return;
+    botao.href = linkWhatsApp(c.telefone, `${texto}\n\nSeu recibo: ${location.origin}/r/${token}`);
+    botao.dataset.link = '1';
+  })().catch(() => {});
+  return botao;
 }
 
 export function abrirEdicaoAtendimento(a) {
