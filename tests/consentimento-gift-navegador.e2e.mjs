@@ -188,6 +188,14 @@ await p.locator('.miniatura').first().click(); await p.waitForSelector('#par-ant
 ok('fotos antes e depois aparecem lado a lado');
 await p.locator('dialog[open] button', { hasText: 'Fechar' }).click();
 
+await p.evaluate(async () => { const db = await import('/src/db.js'); const m = new Date().toLocaleDateString('sv-SE').slice(5, 7); const c = (await db.listar('clientes')).find((x) => x.id === 'comaut'); await db.salvar('clientes', { ...c, aniversario: `${m}-15` }); });
+await p.reload(); await p.waitForSelector('#abas a');
+await p.evaluate(() => (location.hash = '#/cliente/comaut')); await p.click('#btn-mimo-usado');
+await p.waitForFunction(() => /Já usado/.test(document.querySelector('#bloco-mimo')?.innerText || ''));
+ok('mimo de aniversário pode ser marcado como usado');
+p.once('dialog', (d) => d.accept()); await p.locator('.miniatura').first().click(); await p.click('dialog[open] button.perigo'); await p.waitForSelector('.aviso-desfazer');
+ok('apagar foto oferece Desfazer');
+
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
 await new Promise((r) => srv.close(r));

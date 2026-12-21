@@ -230,3 +230,13 @@ export function mostrarCodigo(codigo, titulo = 'Guarde seu código de recuperaç
   dlg.addEventListener('cancel', (e) => { if (!ok.checked) e.preventDefault(); });
   return dlg;
 }
+
+export function avisoDesfazer(texto, aoDesfazer) {
+  const el = document.getElementById('aviso');
+  if (!el) return;
+  const botao = h('button', { class: 'aviso-desfazer', onclick: async () => { el.hidden = true; clearTimeout(timerAviso); await aoDesfazer(); } }, 'Desfazer');
+  el.replaceChildren(texto + ' ', botao);
+  el.hidden = false;
+  clearTimeout(timerAviso);
+  timerAviso = setTimeout(() => (el.hidden = true), 8000);
+}

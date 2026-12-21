@@ -1,5 +1,5 @@
 // Ficha da cliente: preferências, cuidados (dado de saúde, só com autorização) e fotos de referência.
-import { h, formulario, janela, icone, aviso } from '../ui.js';
+import { h, formulario, janela, icone, aviso, avisoDesfazer } from '../ui.js';
 import * as db from '../db.js';
 import { st, app, hoje } from '../estado.js';
 import { novoId, fmtData } from '../domain.js';
@@ -94,7 +94,7 @@ function verFoto(f) {
       : h('img', { class: 'foto-grande', src: f.img, alt: f.legenda || 'Foto de referência' }),
     h('p', { class: 'muted pequeno' }, fmtData(f.data)),
     h('div', { class: 'acoes' },
-      h('button', { class: 'perigo', onclick: async () => { if (!confirm('Apagar esta foto?')) return; await db.apagar('fotos', f.id); dlg.close(); app.render(); aviso('Foto apagada.'); } }, 'Apagar'),
+      h('button', { class: 'perigo', onclick: async () => { if (!confirm('Apagar esta foto?')) return; await db.apagar('fotos', f.id); dlg.close(); app.render(); avisoDesfazer('Foto apagada.', async () => { await db.salvar('fotos', f); app.render(); }); } }, 'Apagar'),
       h('button', { class: 'sec', onclick: () => dlg.close() }, 'Fechar'))));
 }
 

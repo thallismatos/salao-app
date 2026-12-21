@@ -128,8 +128,25 @@ export function acoesDoHorario(ag, regras, hoje, agora) {
 }
 
 /** Aniversário guardado só como dia e mês ('MM-DD'): não precisamos do ano de nascimento. */
-export function mensagemAniversario(cliente, regras) {
-  return aplicar(regras.mensagemAniversario || REGRAS_PADRAO.mensagemAniversario, { nome: primeiroNome(cliente.nome), salao: regras.salao, mimo: regras.mimoAniversario || REGRAS_PADRAO.mimoAniversario });
+/** Último dia do mês de aniversário no ano de `hoje` (AAAA-MM-DD), ou null sem aniversário. */
+export function validadeMimo(cliente, hoje) {
+  if (!aniversarioValido(cliente.aniversario)) return null;
+  const ano = Number(hoje.slice(0, 4)), mes = Number(cliente.aniversario.slice(0, 2));
+  return `${ano}-${String(mes).padStart(2, '0')}-${String(new Date(ano, mes, 0).getDate()).padStart(2, '0')}`;
+}
+/** Situação do mimo de aniversário: 'disponivel' (no mês do aniversário), 'usado' (já usado neste ano) ou null. */
+export function situacaoMimo(cliente, hoje) {
+  const ate = validadeMimo(cliente, hoje);
+  if (!ate || hoje.slice(0, 7) !== ate.slice(0, 7)) return null;
+  if ((cliente.mimoUsadoEm || '').slice(0, 4) === hoje.slice(0, 4)) return { estado: 'usado', ate, usadoEm: cliente.mimoUsadoEm };
+  return { estado: 'disponivel', ate };
+}
+export function mensagemAniversario(cliente, regras, hoje = hojeISO()) {
+  const ate = validadeMimo(cliente, hoje);
+  const validade = ate ? `${ate.slice(8)}/${ate.slice(5, 7)}` : '';
+  const modelo = regras.mensagemAniversario || REGRAS_PADRAO.mensagemAniversario;
+  const texto = aplicar(modelo, { nome: primeiroNome(cliente.nome), salao: regras.salao, mimo: regras.mimoAniversario || REGRAS_PADRAO.mimoAniversario, validade });
+  return validade && !modelo.includes('{validade}') ? `${texto} Vale até ${validade}.` : texto;
 }
 
 /* ---------- lista de espera (guardada na própria cliente: c.espera) ---------- */

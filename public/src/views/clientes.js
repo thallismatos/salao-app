@@ -2,7 +2,7 @@ import { h, formulario, icone, copiar } from '../ui.js';
 import * as db from '../db.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, norm, linkCartao, linkEntrada, ehDona } from '../estado.js';
 import {
-  ORIGENS, fmtData, fmtBRL, kpisCliente, novoId, tokenSeguro, codigoQR, linkWhatsApp, mensagemRetorno, quando, proximoAgendamento, lerAniversario, fmtAniversario , linhaDoTempo } from '../domain.js';
+  ORIGENS, fmtData, fmtBRL, kpisCliente, novoId, tokenSeguro, codigoQR, linkWhatsApp, mensagemRetorno, quando, proximoAgendamento, lerAniversario, fmtAniversario , linhaDoTempo , situacaoMimo } from '../domain.js';
 import { qrSvg } from '../qr.js';
 import { blocoFicha, fotosDa } from './ficha.js';
 import { abrirAgendamento } from './agenda.js';
@@ -165,6 +165,7 @@ export function vCliente(id) {
     blocoFicha(c),
     c.obs && h('p', {}, c.obs),
     ehDona() && h('div', { class: 'acoes' }, h('button', { class: 'sec pequeno', onclick: () => exportarCliente(c) }, 'Exportar dados desta cliente')),
+    blocoMimo(c),
     blocoLinhaDoTempo(c),
     h('h2', {}, 'Histórico'),
     s.historico.length
@@ -248,4 +249,19 @@ function blocoLinhaDoTempo(c) {
       h('div', { class: 'cresce' }, h('strong', {}, e.titulo), h('span', { class: 'sub' }, fmtData(e.data))),
       e.valor ? h('span', {}, fmtBRL(e.valor)) : null))),
     ev.length > 60 ? h('p', { class: 'muted pequeno' }, `Mostrando os 60 mais recentes de ${ev.length}.`) : null);
+}
+
+function blocoMimo(c) {
+  if (!moduloAtivo(st.regras, 'aniversario')) return null;
+  const m = situacaoMimo(c, hoje());
+  if (!m) return null;
+  const ate = fmtData(m.ate);
+  return h('div', { class: 'cartao', id: 'bloco-mimo' },
+    h('h3', {}, '🎂 Mimo de aniversário'),
+    m.estado === 'usado'
+      ? h('p', { class: 'muted pequeno' }, `Já usado em ${fmtData(m.usadoEm)}.`)
+      : h('p', { class: 'pequeno' }, `${st.regras.mimoAniversario || 'Mimo do mês'} · vale até ${ate}.`),
+    ehDona() && h('div', { class: 'acoes' }, m.estado === 'usado'
+      ? h('button', { class: 'sec pequeno', onclick: async () => { const { mimoUsadoEm, ...r } = c; await db.salvar('clientes', r); app.render(); } }, 'Desfazer')
+      : h('button', { class: 'sec pequeno', id: 'btn-mimo-usado', onclick: async () => { await db.salvar('clientes', { ...c, mimoUsadoEm: hoje() }); app.render(); } }, 'Marcar como usado')));
 }
