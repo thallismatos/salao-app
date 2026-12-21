@@ -1,7 +1,7 @@
 import { h, formulario, aviso, icone, janela } from '../ui.js';
 import * as db from '../db.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
-import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante , servicosDoSalao } from '../domain.js';
+import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante , servicosDoSalao , precoPadraoServico } from '../domain.js';
 import { abrirCliente } from './clientes.js';
 import { sugerirRetorno } from './agenda.js';
 import { resumoPreferencias } from './ficha.js';
@@ -124,6 +124,11 @@ export function vAtender() {
   const selGift = h('select', { id: 'gift' });
   const erro = h('p', { class: 'pequeno neg', role: 'alert' });
   const dica = h('p', { class: 'pequeno muted' });
+  let valorAuto = !pre.valor;
+  const preencherPreco = () => { if (!valorAuto) return; const pr = precoPadraoServico(st.regras, selServico.value); valor.value = pr > 0 ? String(pr).replace('.', ',') : ''; valor.dispatchEvent(new Event('input')); };
+  valor.addEventListener('input', (e) => { if (e.isTrusted) valorAuto = false; });
+  selServico.addEventListener('change', preencherPreco);
+  queueMicrotask(preencherPreco);
   const blocoCredito = h('label', { class: 'check', hidden: true }, usarCredito, h('span', {}));
   const blocoGift = h('label', { hidden: true }, 'Qual gift card?', selGift);
   const selResto = h('select', { id: 'pag-restante' }, h('option', { value: '' }, 'Escolha'), ...['PIX', 'Dinheiro', 'Débito', 'Crédito', 'Fiado'].map((x) => h('option', { value: x }, x)));

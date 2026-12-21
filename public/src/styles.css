@@ -542,3 +542,12 @@ body[data-modo="auth"] .menu, body[data-modo="publico"] .menu, body[data-modo="a
 :root[data-cor="marrom"][data-tema="claro"]:not([data-contraste="alto"]) { --brand: #5a3523; --brand-2: #7a4d36; --soft: #efe2d8; --soft-2: #f6eee8; --c1: #5a3523; --c4: #b9783c; }
 @media (prefers-color-scheme: light) { :root[data-cor="oliva"]:not([data-tema="escuro"]):not([data-contraste="alto"]) { --brand: #4e5a2a; --brand-2: #6b7a3a; --soft: #e8ebd6; --soft-2: #f2f4e8; --c1: #4e5a2a; --c4: #7f8b4f; } }
 :root[data-cor="oliva"][data-tema="claro"]:not([data-contraste="alto"]) { --brand: #4e5a2a; --brand-2: #6b7a3a; --soft: #e8ebd6; --soft-2: #f2f4e8; --c1: #4e5a2a; --c4: #7f8b4f; }
+
+/* atender agora */
+.aviso-cuidado { margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: rgba(224, 160, 40, .16); overflow-wrap: anywhere; }
+.atender-agora { border-left: 5px solid var(--brand); background: linear-gradient(160deg, var(--soft), var(--surface)); }
+.aa-corpo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 6px; }
+.aa-corpo .cresce { min-width: 160px; display: grid; gap: 2px; }
+.aa-nome { font-size: 1.2rem; overflow-wrap: anywhere; }
+.aa-corpo button { min-height: 48px; padding-inline: 20px; font-size: 1rem; }
+.alerta-cuidado { background: rgba(224, 160, 40, .2); }

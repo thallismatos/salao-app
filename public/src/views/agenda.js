@@ -370,3 +370,24 @@ export function sugerirRetorno(c, { servico, valor, data, hora = '' }, extra = n
       h('button', { class: 'sec', onclick: () => dlg.close() }, 'Agora não'), extra)));
   return true;
 }
+
+/** Próximo horário do dia, com atalho para registrar o atendimento. */
+export function cartaoAtenderAgora() {
+  const d = new Date();
+  const agora = d.getHours() * 60 + d.getMinutes();
+  const ativos = agendaDoDia(st.agendamentos, hoje()).filter((a) => ['Agendado', 'Confirmado'].includes(a.status));
+  const ag = ativos.find((a) => minutos(a.hora) + (a.duracao || 60) >= agora);
+  if (!ag) return null;
+  const c = clientePorId(ag.clienteId);
+  const emCurso = minutos(ag.hora) <= agora;
+  const falta = minutos(ag.hora) - agora;
+  const quandoTxt = emCurso ? 'Em atendimento agora' : falta < 60 ? `Começa em ${falta} min` : `Hoje às ${ag.hora}`;
+  const concluir = () => { app.preencher = { clienteId: ag.clienteId, servico: ag.servico, valor: ag.valor, data: ag.data, agendamentoId: ag.id, profissionalId: ag.profissionalId || '' }; app.ir('#/atender'); };
+  return h('section', { class: 'cartao atender-agora', 'aria-label': 'Próximo atendimento' },
+    h('span', { class: 'rotulo' }, quandoTxt),
+    h('div', { class: 'aa-corpo' },
+      h('div', { class: 'cresce' }, h('strong', { class: 'aa-nome' }, c?.nome || (ag.solicitante ? ag.solicitante.nome : 'Cliente')), h('span', { class: 'sub' }, `${ag.hora} · ${ag.servico}${nomeProf(ag.profissionalId) ? ` · ${nomeProf(ag.profissionalId)}` : ''}`)),
+      c?.cuidados && h('span', { class: 'pilula alerta-cuidado' }, 'Tem cuidados'),
+      h('button', { id: 'btn-atender-agora', onclick: concluir }, icone('mais_', 18), 'Atender agora')),
+    c?.cuidados && h('p', { class: 'aviso-cuidado pequeno' }, h('strong', {}, 'Cuidados: '), c.cuidados));
+}

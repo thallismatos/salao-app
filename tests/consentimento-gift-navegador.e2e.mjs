@@ -152,6 +152,14 @@ await p.getByLabel('Nome do serviço').fill('Corte'); await p.getByLabel('Preço
 await p.click('dialog[open] button[type=submit]'); await p.waitForSelector('text=R$');
 await p.evaluate(() => (location.hash = '#/atender')); await p.waitForSelector('#cli');
 assert.equal(await p.locator('option[value="Corte"]').count() > 0, true);
+await p.locator('select', { has: p.locator('option[value="Corte"]') }).first().selectOption('Corte');
+assert.equal(await p.inputValue('#valor-atendimento'), '45');
+ok('preço padrão é preenchido ao escolher o serviço');
+await p.evaluate(async () => { const db = await import('/src/db.js'); const d = new Date(); await db.salvar('agendamentos', { id: 'hojeag', clienteId: 'comaut', data: d.toLocaleDateString('sv-SE'), hora: '23:00', duracao: 60, servico: 'Corte', valor: 45, status: 'Agendado' }); });
+await p.evaluate(() => (location.hash = '#/inicio')); await p.reload(); await p.click('#btn-atender-agora');
+await p.waitForSelector('#valor-atendimento');
+assert.equal(await p.inputValue('#cli'), 'comaut');
+ok('Atender agora abre o atendimento já preenchido');
 ok('serviço novo do catálogo aparece no atendimento');
 
 assert.deepEqual(erros, [], erros.join(' | '));

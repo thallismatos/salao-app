@@ -5,7 +5,7 @@ import { cartaoAlerta } from './alertas.js';
 import { tabelaLucro } from './estoque.js';
 import { convite, precisaDoAssistente } from './comecar.js';
 import { abrirCliente, kpi } from './clientes.js';
-import { blocoHoje } from './agenda.js';
+import { blocoHoje, cartaoAtenderAgora } from './agenda.js';
 import { carregarExemplos } from './exemplos.js';
 import { mesSel, seletorMes } from './mes.js';
 
@@ -32,6 +32,7 @@ export function vInicio() {
   const sv = kn.situacoes;
   return h('div', { class: 'coluna' },
     h('div', { class: 'ola' }, h('p', { class: 'muted' }, saudacao()), h('h2', { class: 'titulo-grande' }, st.regras.salao)),
+    cartaoAtenderAgora(),
     vazio && h('div', { class: 'cartao boas-vindas' },
       h('h3', {}, 'Vamos começar'),
       h('p', { class: 'muted' }, 'Cadastre a primeira cliente, ou imprima o QR do salão para as clientes criarem o próprio cartão. Quer só testar? Carregue exemplos.'),
@@ -98,6 +99,7 @@ function vInicioEquipe() {
   const alertas = alertasSalao();
   return h('div', { class: 'coluna' },
     h('div', { class: 'ola' }, h('p', { class: 'muted' }, `${saudacao()}, ${(st.conta.nome || '').split(' ')[0]}`), h('h2', { class: 'titulo-grande' }, st.regras.salao)),
+    cartaoAtenderAgora(),
     h('div', { class: 'painel' },
       h('section', { class: 'dupla' }, h('div', { class: 'bloco-titulo' }, h('h2', {}, 'Alertas'), h('a', { href: '#/alertas' }, 'Ver todos')),
         alertas.length ? h('div', { class: 'lista-alertas' }, alertas.slice(0, 5).map(cartaoAlerta)) : h('div', { class: 'cartao vazio-suave' }, h('p', { class: 'muted' }, 'Tudo em dia.'))),
