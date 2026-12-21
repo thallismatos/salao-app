@@ -54,13 +54,14 @@ function vender(p) {
       { nome: 'qtd', rotulo: `Quantidade (${p.unidade})`, tipo: 'valor', valor: '1', obrigatorio: true, dica: `Em estoque: ${fmtQtd(atual)}` },
       { nome: 'valor', rotulo: 'Valor total (R$)', tipo: 'valor', valor: p.preco ? String(p.preco).replace('.', ',') : '', obrigatorio: true, dica: 'Preencha o valor total da venda (preço × quantidade).' },
       { nome: 'pagamento', rotulo: 'Pagamento', tipo: 'select', opcoes: FORMAS_RECEBER, valor: 'PIX' },
+      ...((st.regras.profissionais || []).length ? [{ nome: 'profissionalId', rotulo: 'Quem vendeu (para a comissão)', tipo: 'select', opcoes: [{ valor: '', rotulo: 'Ninguém' }, ...st.regras.profissionais.map((x) => ({ valor: x.id, rotulo: x.nome }))] }] : []),
       { nome: 'clienteId', rotulo: 'Cliente (opcional)', tipo: 'select', opcoes: [{ valor: '', rotulo: 'Sem cliente' }, ...st.clientes.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((c) => ({ valor: c.id, rotulo: c.nome }))], valor: '' },
     ],
     aoSalvar: async (v) => {
       const qtd = num(v.qtd), valor = parseValor(v.valor);
       if (!(qtd > 0) || Number.isNaN(valor) || valor <= 0) throw new Error('Informe a quantidade e o valor da venda.');
       if (qtd > atual) throw new Error(`Só há ${fmtQtd(atual)} ${p.unidade} em estoque. Registre a entrada antes.`);
-      const venda = { id: novoId(), data: hoje(), produtoId: p.id, nome: p.nome, qtd, valor, pagamento: v.pagamento, ...(v.clienteId ? { clienteId: v.clienteId } : {}), criadoEm: Date.now() };
+      const venda = { id: novoId(), data: hoje(), produtoId: p.id, nome: p.nome, qtd, valor, pagamento: v.pagamento, ...(v.profissionalId ? { profissionalId: v.profissionalId } : {}), ...(v.clienteId ? { clienteId: v.clienteId } : {}), criadoEm: Date.now() };
       await db.salvar('vendas', venda);
       st.vendas.push(venda);
       app.render();

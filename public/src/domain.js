@@ -45,8 +45,8 @@ import { tokenSeguro, novoId, codigoQR, lerCodigoQR } from './domain/identificad
 import { minutos, horaDe, agendaDoDia, conflito, bloqueiosDoDia, feriadosNacionais, choqueBloqueio, proximoAgendamento, quando, minutosAte } from './domain/agenda.js';
 import { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, motivoSemMensagem, pedidosAbertos, pacoteAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacotesARealizar, pacotesAtencao } from './domain/clientes.js';
 import { consumoDoServico, estoqueAtual, estoqueBaixo, custoDoConsumo, itensDe, lucroPorServico } from './domain/estoque.js';
-import { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, taxaFaltaRecente, projecaoReceita, csvContador, aReceber, totalAReceber, valorLiquido, caixaDoDia, ehFiado } from './domain/financeiro.js';
-export { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, taxaFaltaRecente, projecaoReceita, csvContador, aReceber, totalAReceber, valorLiquido, caixaDoDia, ehFiado };
+import { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, taxaFaltaRecente, projecaoReceita, csvContador, csvComissoes, aReceber, totalAReceber, valorLiquido, caixaDoDia, ehFiado } from './domain/financeiro.js';
+export { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, taxaFaltaRecente, projecaoReceita, csvContador, csvComissoes, aReceber, totalAReceber, valorLiquido, caixaDoDia, ehFiado };
 export { consumoDoServico, estoqueAtual, estoqueBaixo, custoDoConsumo, itensDe, lucroPorServico };
 export { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, motivoSemMensagem, pedidosAbertos, pacoteAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacotesARealizar, pacotesAtencao };
 
@@ -592,4 +592,12 @@ export function fluxoDeCaixa(hoje, { atendimentos = [], agendamentos = [], gasto
   const fiado = arredonda(atendimentos.filter((a) => a.pagamento === 'Fiado' && !a.recebidoEm).reduce((s, a) => s + Math.max(0, (a.valor || 0) - (a.creditoUsado || 0) - (a.giftValor || 0) - (a.sinalAbatido || 0)), 0));
   const entradas = arredonda(buckets.reduce((s, b) => s + b.entradas, 0)), saidas = arredonda(buckets.reduce((s, b) => s + b.saidas, 0));
   return { semanas: buckets, fiado, atrasadas: arredonda(atrasadas), totais: { entradas, saidas, saldo: arredonda(entradas - saidas), saldoComFiado: arredonda(entradas - saidas + fiado) } };
+}
+
+/** Dias do mês com bloqueio de dia inteiro (folga, viagem): não contam como dia de atendimento na meta. */
+export function diasFechadosDoMes(regras, hoje) {
+  const ym = hoje.slice(0, 7), ultimo = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
+  const dias = [];
+  for (let n = 1; n <= ultimo; n++) { const d = `${ym}-${String(n).padStart(2, '0')}`; if (bloqueiosDoDia(regras, d).some((b) => b.diaInteiro)) dias.push(d); }
+  return dias;
 }

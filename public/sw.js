@@ -1,5 +1,5 @@
 // Guarda o app para abrir sem internet. Rede primeiro (sempre a versão nova), cache se estiver offline.
-const VERSAO = 'salao-v55';
+const VERSAO = 'salao-v56';
 const BASE = [
   '/', '/index.html', '/publico.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
   '/src/app.js', '/src/ui.js', '/src/estado.js', '/src/sync.js', '/src/sync-retry.js', '/src/db.js', '/src/domain.js', '/src/domain/agenda.js', '/src/domain/clientes.js', '/src/domain/datas.js', '/src/domain/estoque.js', '/src/domain/financeiro.js', '/src/domain/formatacao.js', '/src/domain/identificadores.js', '/src/qr.js', '/src/styles.css',

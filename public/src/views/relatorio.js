@@ -1,7 +1,7 @@
 // Relatório do mês: página pensada para imprimir ou "Salvar como PDF" (somente a dona).
 import { h, icone } from '../ui.js';
 import { st } from '../estado.js';
-import { fmtBRL, relatorioMes, fmtData, hojeISO, comissoesMes, csvContador, cancelamentosPorMes, retencaoMes } from '../domain.js';
+import { fmtBRL, relatorioMes, fmtData, hojeISO, comissoesMes, csvContador, csvComissoes, cancelamentosPorMes, retencaoMes } from '../domain.js';
 import { mesSel, seletorMes } from './mes.js';
 
 const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
@@ -26,7 +26,7 @@ export function vRelatorio() {
   const ym = mesSel();
   const r = relatorioMes(ym, { atendimentos: st.atendimentos, gastos: st.gastos, regras: st.regras, presentes: st.presentes, agendamentos: st.agendamentos, clientes: st.clientes, produtos: st.produtos, vendas: st.vendas, hoje: hojeISO() });
   const s = r.resumo;
-  const comissoes = comissoesMes(ym, st.atendimentos, st.regras);
+  const comissoes = comissoesMes(ym, st.atendimentos, st.regras, st.vendas);
   const canc = cancelamentosPorMes(ym, st.agendamentos);
   const ret = retencaoMes(ym, st.clientes, st.atendimentos, hojeISO());
   const destaque = (rotulo, valor, sub) => h('div', { class: 'rel-kpi' }, h('span', {}, rotulo), h('strong', {}, valor), sub && h('small', {}, sub));
@@ -37,6 +37,7 @@ export function vRelatorio() {
       h('div', { class: 'acoes' },
         h('button', { id: 'btn-csv-receitas', class: 'sec', onclick: () => baixarCsv(`receitas-${ym}.csv`, csvContador(ym, st).receitas) }, 'Receitas (CSV)'),
         h('button', { id: 'btn-csv-despesas', class: 'sec', onclick: () => baixarCsv(`despesas-${ym}.csv`, csvContador(ym, st).despesas) }, 'Despesas (CSV)')),
+        comissoes.linhas.length > 0 && h('button', { id: 'btn-csv-comissao', class: 'sec', onclick: () => baixarCsv(`comissao-${ym}.csv`, csvComissoes(comissoes, ym)) }, 'Comissão (CSV)'),
       h('p', { class: 'muted pequeno' }, 'Os CSV são para o contador: sem nomes de clientes. Na janela do PDF, escolha "Salvar como PDF" como impressora.')),
     h('header', { class: 'rel-cabeca' }, h('h2', {}, st.regras.salao), h('p', {}, `Relatório de ${nomeMes(ym)}`), h('small', {}, `Gerado em ${fmtData(hojeISO())}`)),
     h('div', { class: 'rel-kpis' },
@@ -49,8 +50,8 @@ export function vRelatorio() {
     s.descontos > 0 && h('p', { class: 'rel-linha' }, `Descontos dados em crédito de clientes: ${fmtBRL(s.descontos)}.`),
     tabela('Lucro por serviço', ['Serviço', 'Qtd', 'Receita', 'Produtos', 'Lucro', 'Margem'],
       r.lucroServicos.map((l) => [l.nome, String(l.qtd), fmtBRL(l.receita), fmtBRL(l.custo), fmtBRL(l.lucro), pct(l.margem)]), 'Nenhum atendimento neste mês.'),
-    comissoes.linhas.length > 0 && tabela('Comissão da equipe', ['Profissional', 'Atend.', 'Receita', '%', 'Comissão'],
-      [...comissoes.linhas.map((l) => [l.nome, String(l.atendimentos), fmtBRL(l.receita), `${l.pct}%`, fmtBRL(l.comissao)]), ['Total a pagar', '', '', '', fmtBRL(comissoes.totalComissao)]], ''),
+    comissoes.linhas.length > 0 && tabela('Comissão da equipe', ['Profissional', 'Atend. + vendas', 'Receita', '%', 'Comissão'],
+      [...comissoes.linhas.map((l) => [l.nome, `${l.atendimentos}${l.vendas ? ` + ${l.vendas}` : ''}`, fmtBRL(l.receita), `${l.pct}%`, fmtBRL(l.comissao)]), ['Total a pagar', '', '', '', fmtBRL(comissoes.totalComissao)]], ''),
     tabela('Gastos por categoria', ['Categoria', 'Valor'], r.gastosPorCategoria.map((g) => [g.nome, fmtBRL(g.valor)]), 'Nenhum gasto neste mês.'),
     tabela('Formas de pagamento', ['Forma', 'Valor'], s.porPagamento.map((g) => [g.nome, fmtBRL(g.valor)]), 'Sem pagamentos neste mês.'),
     h('section', { class: 'rel-bloco' },

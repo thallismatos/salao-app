@@ -1,6 +1,6 @@
 import { h, icone, graficoMeses, rosca, barras } from '../ui.js';
 import { st, app, hoje, pct, ehDona, alertasSalao } from '../estado.js';
-import { fmtBRL, moduloAtivo, pacotesARealizar, resumoMes, serieMeses, rotuloMes, projecaoReceita, kpisNegocio, ritmoDaMeta } from '../domain.js';
+import { fmtBRL, moduloAtivo, pacotesARealizar, resumoMes, serieMeses, rotuloMes, projecaoReceita, kpisNegocio, ritmoDaMeta, diasFechadosDoMes } from '../domain.js';
 import { cartaoAlerta } from './alertas.js';
 import { tabelaLucro } from './estoque.js';
 import { convite, precisaDoAssistente } from './comecar.js';
@@ -31,7 +31,7 @@ export function vInicio() {
   const esp = Math.min(100 - real, (pr.esperado / ref) * 100);
   const sv = kn.situacoes;
   const diasAbertos = st.regras.online?.dias || [1, 2, 3, 4, 5, 6];
-  const ritmo = ym === hoje().slice(0, 7) ? ritmoDaMeta(meta, pr.realizado, hoje(), diasAbertos) : null;
+  const ritmo = ym === hoje().slice(0, 7) ? ritmoDaMeta(meta, pr.realizado, hoje(), diasAbertos, diasFechadosDoMes(st.regras, hoje())) : null;
   return h('div', { class: 'coluna' },
     h('div', { class: 'ola' }, h('p', { class: 'muted' }, saudacao()), h('h2', { class: 'titulo-grande' }, st.regras.salao)),
     cartaoAtenderAgora(),

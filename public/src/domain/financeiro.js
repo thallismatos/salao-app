@@ -12,14 +12,16 @@ export function statusPresente(g, atendimentos, hoje) {
   return { usado, saldo, status: saldo <= 0 ? 'Usado' : vencido ? 'Vencido' : 'Ativo', utilizavel: saldo > 0 && !vencido };
 }
 
-export function comissoesMes(ym, atendimentos, regras) {
+export function comissoesMes(ym, atendimentos, regras, vendas = []) {
   const profs = regras?.profissionais || [];
   const doMes = atendimentos.filter((a) => a.data.startsWith(ym) && !a.premio);
+  const vendasDoMes = vendas.filter((v) => (v.data || '').startsWith(ym));
   const linhas = profs.map((p) => {
     const meus = doMes.filter((a) => a.profissionalId === p.id);
-    const receita = arredonda(meus.reduce((s, a) => s + (a.valor || 0) - (a.creditoUsado || 0), 0));
+    const minhasVendas = vendasDoMes.filter((v) => v.profissionalId === p.id);
+    const receita = arredonda(meus.reduce((s, a) => s + (a.valor || 0) - (a.creditoUsado || 0), 0) + minhasVendas.reduce((s, v) => s + (v.valor || 0), 0));
     const pct = Number(p.comissao) || 0;
-    return { id: p.id, nome: p.nome, atendimentos: meus.length, receita, pct, comissao: arredonda((receita * pct) / 100) };
+    return { id: p.id, nome: p.nome, atendimentos: meus.length, vendas: minhasVendas.length, receita, pct, comissao: arredonda((receita * pct) / 100) };
   });
   const semProf = doMes.filter((a) => !a.profissionalId || !profs.some((p) => p.id === a.profissionalId));
   return { linhas, semProfissional: semProf.length, totalComissao: arredonda(linhas.reduce((s, l) => s + l.comissao, 0)) };
@@ -151,4 +153,11 @@ export function caixaDoDia(data, atendimentos, gastos = [], agendamentos = [], v
   const totalSaidas = arredonda(Object.values(saidas).reduce((s, v) => s + v, 0));
   const dinheiroEsperado = arredonda((entradas.Dinheiro || 0) - (saidas.Dinheiro || 0));
   return { data, entradas, saidas, total, totalSaidas, saldo: arredonda(total - totalSaidas), dinheiroEsperado, semEntrada, fiadoDoDia, restanteSemForma, atendimentos: qtd };
+}
+
+/** CSV da comissão do mês por profissional (para pagar a equipe ou conferir com o contador): sem nomes de clientes. */
+export function csvComissoes(comissoes, ym) {
+  return linhasCsv([['Mês', 'Profissional', 'Atendimentos', 'Receita', 'Percentual', 'Comissão'],
+    ...comissoes.linhas.map((l) => [ym, l.nome, l.atendimentos, numCsv(l.receita), `${l.pct}%`, numCsv(l.comissao)]),
+    ['', 'Total a pagar', '', '', '', numCsv(comissoes.totalComissao)]]);
 }
