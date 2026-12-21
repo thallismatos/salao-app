@@ -98,7 +98,7 @@ export function abrirBanco(caminho, { chave = null } = {}) {
 
   const q = (sql) => db.prepare(sql);
   const ler = (r) => JSON.parse(cifra.decifrar(r.dados));
-  const TOKENS = ['clientes', 'presentes', 'agendamentos'];
+  const TOKENS = ['clientes', 'presentes', 'agendamentos', 'atendimentos'];
   /** O token dos links públicos fica no banco só como hash (SHA-256): um backup vazado não revela os links. Os tokens são aleatórios e longos, então o hash simples basta. */
   const hashToken = (t) => 'h1:' + createHash('sha256').update('salao-token:' + t).digest('hex');
 

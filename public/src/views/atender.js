@@ -1,7 +1,7 @@
 import { h, formulario, aviso, icone, janela } from '../ui.js';
 import * as db from '../db.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
-import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante , servicosDoSalao , precoPadraoServico } from '../domain.js';
+import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante , servicosDoSalao , precoPadraoServico, tokenSeguro } from '../domain.js';
 import { abrirCliente } from './clientes.js';
 import { sugerirRetorno } from './agenda.js';
 import { resumoPreferencias } from './ficha.js';
@@ -17,8 +17,9 @@ function botaoRecibo(a) {
     ...(a.creditoUsado ? [`Crédito usado: -${fmtBRL(a.creditoUsado)}`] : []),
     `*Total: ${fmtBRL(pago)}* (${a.pagamento}${a.pagamento === 'Fiado' ? ', a pagar' : ''})`,
     ...(a.giftValor ? [`Gift card: ${fmtBRL(a.giftValor)}${a.pagamentoRestante ? ` · restante em ${a.pagamentoRestante}` : ''}`] : [])].join('\n');
-  const link = linkWhatsApp(c.telefone, texto);
-  return link ? h('a', { class: 'botao sec', id: 'btn-recibo', href: link, target: '_blank', rel: 'noopener' }, icone('chat', 18), 'Enviar recibo') : null;
+  const token = a.token || tokenSeguro(16);
+  const link = linkWhatsApp(c.telefone, `${texto}\n\nSeu recibo: ${location.origin}/r/${token}`);
+  return link ? h('a', { class: 'botao sec', id: 'btn-recibo', onclick: () => { if (!a.token) { a.token = token; db.salvar('atendimentos', a); } }, href: link, target: '_blank', rel: 'noopener' }, icone('chat', 18), 'Enviar recibo') : null;
 }
 
 export function abrirEdicaoAtendimento(a) {

@@ -10,7 +10,7 @@ export function criarHandlerEstatico({ publicDir, empresa, responder, MIME, Erro
     const pagina = /^\/(privacidade|termos|cookies|legal)\/?$/.exec(rel);
     if (pagina) return responder(res, 200, paginaLegal(pagina[1], empresa), MIME['.html'], { 'Cache-Control': 'no-cache' });
     if (rel === '/') rel = '/index.html';
-    else if (/^\/(c|g|entrar|agendar|m)\/[^/]+$/.test(rel)) rel = '/publico.html';
+    else if (/^\/(c|g|r|entrar|agendar|m)\/[^/]+$/.test(rel)) rel = '/publico.html';
     const arquivo = path.normalize(path.join(publicDir, rel));
     if (!arquivo.startsWith(path.normalize(publicDir + path.sep))) throw new ErroHttp(404, 'Não encontrado');
     let conteudo;

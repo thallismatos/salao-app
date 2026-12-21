@@ -55,7 +55,7 @@ export function criarServidor({
     fetch(alertaUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: `Meu Salão: ${motivo}` }), signal: AbortSignal.timeout(3000) }).catch(() => {});
   }
   /** Tira tokens dos caminhos antes de registrar (o link do cartão dá acesso ao cartão). */
-  const caminhoSeguro = (p) => p.replace(/^(\/(?:c|g|m)\/)[^/]+/, '$1…').replace(/^(\/api\/publico\/(?:cartao|presente|parar|pedido|meus-dados|horarios|horario|agendar|foto)\/)[^/]+/, '$1…');
+  const caminhoSeguro = (p) => p.replace(/^(\/(?:c|g|m|r)\/)[^/]+/, '$1…').replace(/^(\/api\/publico\/(?:recibo|cartao|presente|parar|pedido|meus-dados|horarios|horario|agendar|foto)\/)[^/]+/, '$1…');
   /** Guarda o IP com o fim zerado (a.b.c.0), o bastante para investigar sem identificar a pessoa. */
   const ipMascarado = mascararIp;
 

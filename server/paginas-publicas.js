@@ -64,6 +64,21 @@ export function criarHandlerPaginasPublicas(deps) {
       return responder(res, 200, Buffer.from(b64, 'base64'), 'image/jpeg', { 'Cache-Control': 'public, max-age=300', 'Cross-Origin-Resource-Policy': 'same-origin' });
     }
 
+    // Recibo do atendimento: o token do link é o segredo, como no cartão.
+    if ((m = /^GET \/api\/publico\/recibo\/([^/]+)$/.exec(rota))) {
+      limitar(`recibo:${ip}`, 60, 60_000);
+      const achado = /^[A-Za-z0-9_-]{12,64}$/.test(m[1]) ? banco.registroPorToken('atendimentos', m[1]) : null;
+      const a = achado?.dados;
+      const cliente = a && banco.lista(achado.usuarioId, 'clientes').find((c) => c.id === a.clienteId);
+      if (!cliente) throw new ErroHttp(404, 'Recibo não encontrado');
+      const itens = (a.itens?.length ? a.itens : [{ servico: a.servico, valor: a.valor }]).map((i) => ({ servico: i.servico, valor: Number(i.valor) || 0 }));
+      return json(res, 200, {
+        salao: regrasDe(achado.usuarioId).salao, nome: String(cliente.nome || '').split(' ')[0], data: a.data, itens,
+        credito: Number(a.creditoUsado) || 0, total: Math.max(0, (Number(a.valor) || 0) - (Number(a.creditoUsado) || 0)),
+        pagamento: a.pagamento || '', fiado: a.pagamento === 'Fiado' && !a.recebidoEm,
+      });
+    }
+
     // Agendamento online: a cliente vê só horários livres (sem dados de ninguém) e envia um PEDIDO que a dona aprova.
     if ((m = /^GET \/api\/publico\/horarios\/([^/]+)$/.exec(rota))) {
       limitar(`horarios:${ip}`, 120, 60_000);

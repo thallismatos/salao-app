@@ -253,6 +253,10 @@ try {
     const d = await buscar(`/api/publico/horario/${encodeURIComponent(chave)}`);
     document.title = `Seu horário · ${d.salao}`;
     raiz.replaceChildren(horario(d, chave), rodapeLegal());
+  } else if (tipo === 'r') {
+    const d = await buscar(`/api/publico/recibo/${encodeURIComponent(chave)}`);
+    document.title = `Recibo · ${d.salao}`;
+    raiz.replaceChildren(recibo(d), rodapeLegal());
   } else if (tipo === 'c') {
     const d = await buscar(`/api/publico/cartao/${encodeURIComponent(chave)}`);
     document.title = `Cartão · ${d.salao}`;
@@ -269,6 +273,16 @@ try {
   } else raiz.replaceChildren(erroTela('Página não encontrada.'));
 } catch (e) {
   raiz.replaceChildren(erroTela(e.status === 404 ? 'Não encontramos este link. Peça ao salão que envie de novo.' : e.status === 429 ? 'Muitas tentativas. Espere um minutinho.' : 'Sem conexão. Tente de novo.'));
+}
+
+/** Recibo da cliente: serviços, total e forma de pagamento. */
+function recibo(d) {
+  const linha = (rotulo, valor) => h('li', { class: 'item' }, h('span', { class: 'cresce' }, rotulo), h('strong', {}, valor));
+  return h('div', { class: 'coluna', id: 'recibo' },
+    h('p', { class: 'muted' }, `Recibo · ${d.salao}`), h('h2', {}, `Obrigada, ${d.nome}!`), h('p', { class: 'muted' }, fmtData(d.data)),
+    h('ul', { class: 'lista' }, d.itens.map((i) => linha(i.servico, fmtBRL(i.valor))),
+      d.credito > 0 && linha('Crédito usado', `-${fmtBRL(d.credito)}`), linha('Total', fmtBRL(d.total))),
+    h('p', {}, d.fiado ? 'Pagamento em aberto (fiado).' : `Forma de pagamento: ${d.pagamento}`));
 }
 
 function rodapeLegal() { return h('p', { class: 'rodape-legal' }, h('a', { href: '/privacidade' }, 'Privacidade'), ' · ', h('a', { href: '/termos' }, 'Termos'), ' · ', h('a', { href: '/cookies' }, 'Cookies')); }
