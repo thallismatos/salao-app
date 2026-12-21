@@ -571,3 +571,9 @@ body[data-modo="auth"] .menu, body[data-modo="publico"] .menu, body[data-modo="a
 .equipe-colunas { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
 .coluna-prof { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px; min-height: 120px; }
 .coluna-prof h3 { margin: 0; font-size: 1.05rem; }
+
+/* Modo balcão: botões, campos e letras maiores para usar no tablet com a mão ocupada */
+:root[data-balcao="sim"] { font-size: 112.5%; }
+:root[data-balcao="sim"] button, :root[data-balcao="sim"] .botao, :root[data-balcao="sim"] input, :root[data-balcao="sim"] select { min-height: 52px; }
+:root[data-balcao="sim"] .item { padding-block: 16px; }
+:root[data-balcao="sim"] .abas a, :root[data-balcao="sim"] .abas button { min-height: 60px; }

@@ -214,6 +214,17 @@ ok('caixa mostra a previsão das próximas 4 semanas');
 await p.evaluate(() => (location.hash = '#/inicio')); await p.waitForSelector('#ritmo-meta');
 ok('início mostra quanto faturar por dia para bater a meta');
 
+await p.evaluate(async () => { const db = await import('/src/db.js'); await db.salvar('vendas', { id: 'v1', data: new Date().toLocaleDateString('sv-SE'), produtoId: 'x', nome: 'Shampoo', qtd: 1, valor: 60, pagamento: 'PIX', profissionalId: 'p1', criadoEm: Date.now() }); });
+await p.reload(); await p.waitForSelector('#abas a'); await p.evaluate(() => (location.hash = '#/relatorio'));
+await p.waitForFunction(() => /Comissão da equipe/.test(document.body.innerText) && /0 \+ 1/.test(document.body.innerText));
+ok('relatório mostra a venda de produto na comissão da profissional');
+await p.evaluate(() => { document.querySelector('#menu-conta, #btn-menu, [aria-label="Menu"]')?.click(); });
+await p.evaluate(async () => (await import('/src/acess.js')).salvar({ balcao: true }));
+assert.equal(await p.evaluate(() => document.documentElement.dataset.balcao), 'sim');
+assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('button')).minHeight), '52px');
+await p.evaluate(async () => (await import('/src/acess.js')).salvar({ balcao: false }));
+ok('modo balcão aumenta os botões e pode ser desligado');
+
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
 await new Promise((r) => srv.close(r));
