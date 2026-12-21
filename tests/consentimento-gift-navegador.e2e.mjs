@@ -169,6 +169,9 @@ await p.evaluate(() => (location.hash = '#/inicio')); await p.reload(); await p.
 await p.waitForSelector('#valor-atendimento');
 assert.equal(await p.inputValue('#cli'), 'comaut');
 ok('Atender agora abre o atendimento já preenchido');
+await p.evaluate(() => (location.hash = '#/inicio')); await p.click('#mais-kpis summary');
+assert.equal(await p.locator('text=Receita por hora').isVisible(), true);
+ok('tela inicial reorganizada abre os indicadores extras');
 ok('serviço novo do catálogo aparece no atendimento');
 
 assert.deepEqual(erros, [], erros.join(' | '));

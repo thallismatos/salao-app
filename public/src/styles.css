@@ -551,3 +551,6 @@ body[data-modo="auth"] .menu, body[data-modo="publico"] .menu, body[data-modo="a
 .aa-nome { font-size: 1.2rem; overflow-wrap: anywhere; }
 .aa-corpo button { min-height: 48px; padding-inline: 20px; font-size: 1rem; }
 .alerta-cuidado { background: rgba(224, 160, 40, .2); }
+
+.secao-titulo { margin-top: 8px; }
+#mais-kpis summary { cursor: pointer; padding: 12px 0; }
