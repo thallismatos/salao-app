@@ -13,7 +13,7 @@ const PAGINA = 2000;
 
 /** A funcionária recebe as regras sem a meta de faturamento e sem o percentual de comissão. */
 export function ocultarParaEquipe(regras) {
-  const { meta, ...resto } = regras;
+  const { meta, fixas, ...resto } = regras;
   if (Array.isArray(resto.profissionais)) resto.profissionais = resto.profissionais.map(({ comissao, ...p }) => p);
   return resto;
 }

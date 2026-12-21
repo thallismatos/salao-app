@@ -6,6 +6,21 @@ import { abrirCliente } from './clientes.js';
 import { sugerirRetorno } from './agenda.js';
 import { resumoPreferencias } from './ficha.js';
 
+/** Recibo pronto para o WhatsApp, só para quem autorizou mensagens. */
+function botaoRecibo(a) {
+  const c = st.clientes.find((x) => x.id === a.clienteId);
+  if (!c || !aceitaMensagens(c)) return null;
+  const itens = a.itens?.length ? a.itens : [{ servico: a.servico, valor: a.valor }];
+  const pago = Math.max(0, a.valor - (a.creditoUsado || 0));
+  const texto = [`*Recibo · ${st.regras.salao}*`, `${c.nome.split(' ')[0]}, obrigada pela visita!`, `Data: ${fmtData(a.data)}`, '',
+    ...itens.map((i) => `• ${i.servico}: ${fmtBRL(i.valor || 0)}`),
+    ...(a.creditoUsado ? [`Crédito usado: -${fmtBRL(a.creditoUsado)}`] : []),
+    `*Total: ${fmtBRL(pago)}* (${a.pagamento}${a.pagamento === 'Fiado' ? ', a pagar' : ''})`,
+    ...(a.giftValor ? [`Gift card: ${fmtBRL(a.giftValor)}${a.pagamentoRestante ? ` · restante em ${a.pagamentoRestante}` : ''}`] : [])].join('\n');
+  const link = linkWhatsApp(c.telefone, texto);
+  return link ? h('a', { class: 'botao sec', id: 'btn-recibo', href: link, target: '_blank', rel: 'noopener' }, icone('chat', 18), 'Enviar recibo') : null;
+}
+
 export function abrirEdicaoAtendimento(a) {
   formulario({
     titulo: 'Atendimento',
@@ -19,7 +34,7 @@ export function abrirEdicaoAtendimento(a) {
       { nome: 'nota', rotulo: 'Nota da cliente (1 a 5)', tipo: 'select', opcoes: NOTAS.map(([valor, rotulo]) => ({ valor, rotulo })), valor: String(a.nota || '') },
       { nome: 'comentario', rotulo: 'O que ela disse (opcional)', tipo: 'area', valor: a.comentario || '' },
     ],
-    rodape: (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para mudar isso, exclua e registre de novo.`) : null,
+    rodape: h('div', { class: 'coluna' }, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para mudar isso, exclua e registre de novo.`) : null, botaoRecibo(a)),
     aoSalvar: async (v) => {
       const multi = a.itens?.length > 1;
       const valor = multi ? a.valor : parseValor(v.valor);

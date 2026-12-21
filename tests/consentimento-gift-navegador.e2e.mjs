@@ -134,6 +134,18 @@ ok('envio do cartão pelo WhatsApp só aparece para quem autorizou');
 await p.evaluate(() => (location.hash = '#/conta')); await p.click('#btn-aparelhos'); await p.waitForSelector('#dlg-aparelhos li');
 ok('tela de aparelhos conectados abre');
 
+await p.reload(); await p.waitForSelector('#abas a');
+await p.evaluate(() => (location.hash = '#/gastos')); await p.click('#btn-fixas');
+await p.click('text=Nova despesa fixa');
+await p.getByLabel('Descrição').fill('Aluguel'); await p.getByLabel('Valor mensal (R$)').fill('800,00'); await p.getByLabel('Dia do mês').fill('1');
+await p.click('dialog[open] button[type=submit]'); await p.waitForTimeout(500); await p.reload(); await p.waitForSelector('#abas a'); await p.waitForTimeout(500);
+assert.equal(await p.evaluate(async () => (await (await import('/src/db.js')).listar('gastos')).filter((g) => g.descricao === 'Aluguel').length), 1);
+ok('despesa fixa é lançada uma única vez no mês');
+await p.evaluate(() => (location.hash = '#/cliente/comaut'));
+await p.locator('button.item-botao', { hasText: 'Esmaltação' }).first().click();
+await p.waitForSelector('#btn-recibo');
+ok('atendimento de cliente autorizada oferece o recibo');
+
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
 await new Promise((r) => srv.close(r));

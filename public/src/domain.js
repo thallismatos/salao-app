@@ -455,3 +455,36 @@ export const clienteBloqueada = (clientes, telefone) => {
   return !!f && clientes.some((c) => c.bloqueioOnline && foneChave(c.telefone) === f);
 };
 export const faltasDaCliente = (clienteId, agendamentos) => agendamentos.filter((a) => a.clienteId === clienteId && a.status === 'Faltou').length;
+
+/* ---------- despesas fixas ---------- */
+
+/**
+ * Despesas fixas combinadas nos ajustes (`regras.fixas`: {id, descricao, categoria, valor, dia}).
+ * Devolve o que deve ser lançado hoje: só o mês corrente, só a partir do dia combinado e uma única vez por mês
+ * (a fixa guarda `ultimoMes`; assim, apagar o gasto lançado não faz ele voltar sozinho).
+ */
+export function fixasParaLancar(fixas = [], hoje) {
+  const ym = hoje.slice(0, 7);
+  const dia = Number(hoje.slice(8, 10));
+  return fixas
+    .filter((f) => f && f.id && f.ativo !== false && Number(f.valor) > 0 && f.ultimoMes !== ym && dia >= Math.min(28, Math.max(1, Number(f.dia) || 1)))
+    .map((f) => ({
+      fixaId: f.id,
+      ym,
+      gasto: {
+        id: `fx-${f.id}-${ym}`,
+        data: `${ym}-${String(Math.min(28, Math.max(1, Number(f.dia) || 1))).padStart(2, '0')}`,
+        categoria: f.categoria || 'Outros',
+        descricao: f.descricao || 'Despesa fixa',
+        valor: arredonda(Number(f.valor)),
+        tipo: 'Fixo',
+        pagamento: f.pagamento || 'Pix',
+        situacao: 'A pagar',
+        fixaId: f.id,
+      },
+    }));
+}
+
+/** Total mensal previsto das despesas fixas ativas. */
+export const totalFixas = (fixas = []) => arredonda(fixas.filter((f) => f && f.ativo !== false).reduce((s, f) => s + (Number(f.valor) || 0), 0));
+

@@ -19,7 +19,7 @@ test('funcionária não recebe meta/comissão nem altera campos só da dona', as
   const achar = (r, id) => r.mudancas.find((m) => m.id === id).dados;
   try {
     const dona = await chamar('/api/cadastro', { email: 'a@exemplo.com', senha: 'senha-segura-1', salao: 'Studio', aceite: true });
-    await sync(dona.token, [reg('config', 'regras', { meta: 9999, profissionais: [{ id: 'p1', nome: 'Ana', comissao: 40 }] }),
+    await sync(dona.token, [reg('config', 'regras', { meta: 9999, fixas: [{ id: 'f1', valor: 800 }], profissionais: [{ id: 'p1', nome: 'Ana', comissao: 40 }] }),
       reg('clientes', 'c1', { nome: 'Bia', importada: true }), reg('agendamentos', 'a1', { data: '2030-01-07', hora: '10:00', sinal: 20 })]);
     await chamar('/api/equipe', { nome: 'Joana', email: 'j@exemplo.com', senha: 'senha-inicial-1' }, dona.token);
     const f = await chamar('/api/entrar', { email: 'j@exemplo.com', senha: 'senha-inicial-1' });
@@ -29,6 +29,7 @@ test('funcionária não recebe meta/comissão nem altera campos só da dona', as
       reg('clientes', 'c2', { nome: 'Nova', bloqueioOnline: true })]);
     const regras = achar(vista, 'regras');
     assert.equal(regras.meta, undefined);
+    assert.equal(regras.fixas, undefined);
     assert.equal(regras.profissionais[0].comissao, undefined);
     assert.equal(regras.profissionais[0].nome, 'Ana');
     const tudo = await sync(dona.token);
