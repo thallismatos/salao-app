@@ -88,6 +88,15 @@ export async function salvar(loja, obj) {
   return r;
 }
 
+/** Lançamento automático: nasce com data mínima (o que já houver no servidor vence) e não recria o que foi apagado. */
+export async function criarAutomatico(loja, obj) {
+  if ((await todos(loja)).some((r) => r.id === obj.id)) return null;
+  const r = { ...obj, atualizado: 1, apagado: false, sujo: 1 };
+  await transacao(loja, 'readwrite', (t) => t.objectStore(loja).put(r));
+  ouvintes.forEach((f) => f());
+  return r;
+}
+
 export async function apagar(loja, id) {
   await transacao(loja, 'readwrite', (t) => t.objectStore(loja).put({ id, apagado: true, atualizado: Date.now(), sujo: 1 }));
   ouvintes.forEach((f) => f());

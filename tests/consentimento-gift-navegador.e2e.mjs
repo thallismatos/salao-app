@@ -146,6 +146,14 @@ await p.locator('button.item-botao', { hasText: 'Esmaltação' }).first().click(
 await p.waitForSelector('#btn-recibo');
 ok('atendimento de cliente autorizada oferece o recibo');
 
+await p.reload(); await p.waitForSelector('#abas a');
+await p.evaluate(() => (location.hash = '#/servicos')); await p.click('#btn-novo-servico');
+await p.getByLabel('Nome do serviço').fill('Corte'); await p.getByLabel('Preço padrão').fill('45,00');
+await p.click('dialog[open] button[type=submit]'); await p.waitForSelector('text=R$');
+await p.evaluate(() => (location.hash = '#/atender')); await p.waitForSelector('#cli');
+assert.equal(await p.locator('option[value="Corte"]').count() > 0, true);
+ok('serviço novo do catálogo aparece no atendimento');
+
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
 await new Promise((r) => srv.close(r));

@@ -1,7 +1,7 @@
 import { h, formulario, aviso, icone, janela } from '../ui.js';
 import * as db from '../db.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
-import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante } from '../domain.js';
+import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante , servicosDoSalao } from '../domain.js';
 import { abrirCliente } from './clientes.js';
 import { sugerirRetorno } from './agenda.js';
 import { resumoPreferencias } from './ficha.js';
@@ -27,7 +27,7 @@ export function abrirEdicaoAtendimento(a) {
     campos: [
       { nome: 'data', rotulo: 'Data', tipo: 'data', valor: a.data, obrigatorio: true },
       ...(a.itens?.length > 1 ? [] : [
-        { nome: 'servico', rotulo: 'Serviço', tipo: 'select', opcoes: SERVICOS, valor: a.servico },
+        { nome: 'servico', rotulo: 'Serviço', tipo: 'select', opcoes: servicosDoSalao(st.regras, a.servico), valor: a.servico },
         { nome: 'valor', rotulo: 'Valor do serviço (R$)', tipo: 'valor', valor: String(a.valor).replace('.', ',') },
       ]),
       { nome: 'pagamento', rotulo: 'Pagamento', tipo: 'select', opcoes: a.pacoteId ? PAGAMENTOS : PAGAMENTOS.filter((x) => x !== 'Pacote'), valor: a.pagamento },
@@ -114,8 +114,8 @@ export function vAtender() {
   }
   const selCliente = h('select', { id: 'cli' }, [h('option', { value: '' }, 'Escolha a cliente'), ...st.clientes.slice().sort(porNome).map((c) => h('option', { value: c.id }, c.nome))]);
   selCliente.value = clientePorId(pre.clienteId) ? pre.clienteId : '';
-  const selServico = h('select', {}, SERVICOS.map((x) => h('option', { value: x }, x)));
-  if (SERVICOS.includes(pre.servico)) selServico.value = pre.servico;
+  const selServico = h('select', {}, servicosDoSalao(st.regras).map((x) => h('option', { value: x }, x)));
+  if (servicosDoSalao(st.regras).includes(pre.servico)) selServico.value = pre.servico;
   const selPag = h('select', { id: 'pag' }, PAGAMENTOS.filter((x) => x !== 'Pacote' || moduloAtivo(st.regras, 'pacotes')).map((x) => h('option', { value: x }, x)));
   const valor = h('input', { type: 'text', inputmode: 'decimal', placeholder: '0,00', autocomplete: 'off', id: 'valor-atendimento', value: pre.valor ? String(pre.valor).replace('.', ',') : '' });
   const data = h('input', { type: 'date', value: pre.data || hoje() });
@@ -136,7 +136,7 @@ export function vAtender() {
   const listaExtras = h('div', { class: 'coluna', id: 'extras' });
   const extrasValor = () => extras.reduce((t, x) => t + (Number.isNaN(parseValor(x.val.value)) ? 0 : parseValor(x.val.value)), 0);
   const addExtra = () => {
-    const x = { sel: h('select', { 'aria-label': 'Outro serviço' }, SERVICOS.map((n) => h('option', { value: n }, n))), val: h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Valor (R$)', autocomplete: 'off', 'aria-label': 'Valor do outro serviço' }) };
+    const x = { sel: h('select', { 'aria-label': 'Outro serviço' }, servicosDoSalao(st.regras).map((n) => h('option', { value: n }, n))), val: h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Valor (R$)', autocomplete: 'off', 'aria-label': 'Valor do outro serviço' }) };
     x.linha = h('div', { class: 'duas extra-linha' }, x.sel, x.val, h('button', { type: 'button', class: 'sec pequeno', 'aria-label': 'Remover serviço', onclick: () => { extras.splice(extras.indexOf(x), 1); x.linha.remove(); calc(); } }, icone('fechar', 16)));
     x.val.addEventListener('input', () => calc());
     extras.push(x); listaExtras.append(x.linha);
@@ -239,8 +239,9 @@ export function vAtender() {
       await new Promise((ok) => setTimeout(ok, 0));
       aviso(`${c.nome} atendida. Registrado!`);
       app.ir(ag ? '#/agenda' : '#/atender');
+      const recibo = botaoRecibo(reg);
       app.render();
-      if (!premio.checked) sugerirRetorno(c, { servico: reg.servico, valor: reg.valor || (ag?.valor ?? 0), data: reg.data, hora: ag?.hora || '' });
+      if (!premio.checked) sugerirRetorno(c, { servico: reg.servico, valor: reg.valor || (ag?.valor ?? 0), data: reg.data, hora: ag?.hora || '' }, recibo);
     },
   },
   h('label', {}, 'Cliente', selCliente), dica,

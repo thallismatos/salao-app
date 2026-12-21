@@ -6,8 +6,7 @@ import { abrirEspera, avisarVaga, sairDaEspera } from './espera.js';
 import {
   SERVICOS, agendaDoDia, conflito, minutos, horaDe, somarDias, diaSemana, fmtBRL, parseValor, novoId, linkWhatsApp,
   mensagemConfirmacao, mensagemCancelamento, mensagemProximo, quando, fmtData, proximoAgendamento, inicioSemana, resumoAgenda, aConfirmar, aceitaMensagens, telefoneWhatsApp, tokenSeguro,
-  bloqueiosDoDia, choqueBloqueio, calendarioMes, feriadosNacionais, moduloAtivo,
-} from '../domain.js';
+  bloqueiosDoDia, choqueBloqueio, calendarioMes, feriadosNacionais, moduloAtivo, servicosDoSalao } from '../domain.js';
 
 let diaSel = null;
 const visiveis = () => (profSel ? st.agendamentos.filter((a) => a.profissionalId === profSel) : st.agendamentos);
@@ -30,7 +29,7 @@ export function abrirAgendamento({ clienteId = '', data = null, ag = null, servi
       { nome: 'data', rotulo: 'Dia', tipo: 'data', valor: ag?.data || data || diaSel || hoje(), obrigatorio: true },
       { nome: 'hora', rotulo: 'Horário', tipo: 'hora', valor: ag?.hora || hora || '09:00', obrigatorio: true },
       { nome: 'duracao', rotulo: 'Duração', tipo: 'select', opcoes: DURACOES, valor: String(ag?.duracao || 60) },
-      { nome: 'servico', rotulo: 'Serviço', tipo: 'select', opcoes: SERVICOS, valor: ag?.servico || (SERVICOS.includes(servico) ? servico : SERVICOS[0]) },
+      { nome: 'servico', rotulo: 'Serviço', tipo: 'select', opcoes: servicosDoSalao(st.regras, ag?.servico), valor: ag?.servico || (servicosDoSalao(st.regras).includes(servico) ? servico : servicosDoSalao(st.regras)[0]) },
       { nome: 'valor', rotulo: 'Valor previsto (R$)', tipo: 'valor', valor: (ag?.valor || valor) ? String(ag?.valor || valor).replace('.', ',') : '' },
       ...(profissionais().length ? [{ nome: 'profissionalId', rotulo: 'Profissional', tipo: 'select', opcoes: [{ valor: '', rotulo: 'Sem profissional definida' }, ...profissionais().map((p) => ({ valor: p.id, rotulo: p.nome }))], valor: ag?.profissionalId || profSel }] : []),
       { nome: 'obs', rotulo: 'Observações', tipo: 'area', valor: ag?.obs },
@@ -359,8 +358,8 @@ export function dataSugeridaRetorno(c, base) {
 }
 
 /** Depois de atender: oferece marcar o retorno já com o mesmo serviço, valor e horário. */
-export function sugerirRetorno(c, { servico, valor, data, hora = '' }) {
-  if (proximoAgendamento(st.agendamentos, c.id, hoje())) return;
+export function sugerirRetorno(c, { servico, valor, data, hora = '' }, extra = null) {
+  if (proximoAgendamento(st.agendamentos, c.id, hoje())) return false;
   const dia = dataSugeridaRetorno(c, data);
   const nDias = diasParaRetorno(c);
   const dlg = janela('Agendar o retorno?', h('div', { class: 'campos' },
@@ -368,5 +367,6 @@ export function sugerirRetorno(c, { servico, valor, data, hora = '' }) {
     h('div', { class: 'cartao destaque-suave' }, h('strong', {}, fmtData(dia)), h('div', { class: 'muted' }, `${servico}${valor ? ` · ${fmtBRL(valor)}` : ''}`)),
     h('div', { class: 'acoes' },
       h('button', { id: 'btn-agendar-retorno', onclick: () => { dlg.close(); abrirAgendamento({ clienteId: c.id, data: dia, servico, valor, hora }); } }, icone('agenda', 18), 'Escolher horário'),
-      h('button', { class: 'sec', onclick: () => dlg.close() }, 'Agora não'))));
+      h('button', { class: 'sec', onclick: () => dlg.close() }, 'Agora não'), extra)));
+  return true;
 }

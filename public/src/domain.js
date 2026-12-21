@@ -488,3 +488,23 @@ export function fixasParaLancar(fixas = [], hoje) {
 /** Total mensal previsto das despesas fixas ativas. */
 export const totalFixas = (fixas = []) => arredonda(fixas.filter((f) => f && f.ativo !== false).reduce((s, f) => s + (Number(f.valor) || 0), 0));
 
+
+/* ---------- catálogo de serviços ---------- */
+
+/**
+ * Catálogo de serviços do salão: nome, duração (min) e preço padrão. Vem de `regras.catalogo` (tela "Serviços")
+ * ou, enquanto a dona não editar, da lista inicial. O preço e a duração do agendamento online seguem o catálogo.
+ */
+export const catalogoServicos = (regras) => {
+  const o = opcoesOnline(regras);
+  const lista = Array.isArray(regras?.catalogo) && regras.catalogo.length ? regras.catalogo : SERVICOS.filter((n) => n !== 'Outro').map((nome) => ({ nome }));
+  return lista.filter((x) => x && x.nome && x.nome !== 'Outro').map((x) => ({ nome: x.nome, dur: x.dur || o.duracoes[x.nome] || 60, preco: Number.isFinite(x.preco) ? x.preco : (o.precos[x.nome] || 0) }));
+};
+/** Nomes dos serviços para os seletores (sempre termina em "Outro"); `extra` inclui um nome antigo que saiu do catálogo. */
+export const servicosDoSalao = (regras, extra = '') => {
+  const nomes = catalogoServicos(regras).map((x) => x.nome);
+  if (extra && extra !== 'Outro' && !nomes.includes(extra)) nomes.push(extra);
+  return [...nomes, 'Outro'];
+};
+export const precoPadraoServico = (regras, nome) => catalogoServicos(regras).find((x) => x.nome === nome)?.preco || 0;
+export const duracaoPadraoServico = (regras, nome) => catalogoServicos(regras).find((x) => x.nome === nome)?.dur || 60;

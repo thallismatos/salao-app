@@ -24,6 +24,7 @@ export function vMais() {
       ehDona() && entrada('#/config', 'ajustes', 'Ajustes', 'Prêmio, prazos, mensagens, cashback'),
       ehDona() && entrada('#/online', 'agenda', 'Agendamento online', 'Link para a cliente pedir horário'),
       ehDona() && entrada('#/relatorio', 'grafico', 'Relatório do mês', 'Resumo para imprimir ou salvar em PDF'),
+      ehDona() && entrada('#/servicos', 'ok', 'Serviços e preços', 'Nome, duração e preço de cada serviço'),
       ehDona() && entrada('#/estoque', 'caixa', 'Estoque e lucro', 'Produtos, ficha técnica e lucro por serviço'),
       ehDona() && entrada('#/equipe', 'clientes', 'Equipe', 'Acessos das funcionárias'),
       ehDona() && entrada('#/privacidade', 'escudo', 'Privacidade e LGPD', 'Pedidos das clientes, consentimento, excluir conta', pedidosPendentes().length || null),

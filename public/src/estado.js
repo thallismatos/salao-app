@@ -25,12 +25,9 @@ async function lancarFixas() {
   const pend = fixasParaLancar(st.regras.fixas, hojeISO());
   if (!pend.length) return;
   for (const { gasto } of pend) {
-    if (st.gastos.some((g) => g.id === gasto.id)) continue;
-    await db.salvar('gastos', gasto); st.gastos.push(gasto);
+    const novo = await db.criarAutomatico('gastos', gasto);
+    if (novo) st.gastos.push(novo);
   }
-  const feitas = new Set(pend.map((p) => p.fixaId));
-  st.regras = { ...st.regras, fixas: st.regras.fixas.map((f) => (feitas.has(f.id) ? { ...f, ultimoMes: pend[0].ym } : f)) };
-  await db.salvar('config', st.regras);
 }
 
 export const hoje = () => hojeISO();

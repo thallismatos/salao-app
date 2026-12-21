@@ -2,7 +2,7 @@
 import { h, formulario, janela, icone, aviso } from '../ui.js';
 import * as db from '../db.js';
 import { st, app, hoje } from '../estado.js';
-import { FORMAS_RECEBER, fmtData, SERVICOS, fmtBRL, parseValor, novoId, estoqueAtual, estoqueBaixo, lucroPorServico, rotuloMes } from '../domain.js';
+import { FORMAS_RECEBER, fmtData, SERVICOS, fmtBRL, parseValor, novoId, estoqueAtual, estoqueBaixo, lucroPorServico, rotuloMes , servicosDoSalao } from '../domain.js';
 import { mesSel, seletorMes } from './mes.js';
 
 const UNIDADES = ['un', 'ml', 'g', 'frasco', 'caixa', 'par'];
@@ -172,7 +172,7 @@ export function vEstoque() {
     })) : h('div', { class: 'vazio' }, h('p', {}, 'Cadastre seus esmaltes, géis e descartáveis para saber quanto cada serviço realmente deixa de lucro.')),
     h('h2', {}, 'Ficha técnica dos serviços'),
     h('p', { class: 'muted pequeno' }, 'Diga quanto de cada produto vai em cada serviço. Os próximos atendimentos já baixam do estoque sozinhos.'),
-    h('ul', { class: 'lista' }, SERVICOS.map((s) => {
+    h('ul', { class: 'lista' }, servicosDoSalao(st.regras).map((s) => {
       const n = (st.regras.fichas?.[s] || []).length;
       return h('li', {}, h('button', { class: 'item item-botao', onclick: () => fichaDoServico(s) },
         h('div', { class: 'cresce' }, h('strong', {}, s), h('span', { class: 'sub' }, n ? `${n} ${n === 1 ? 'produto' : 'produtos'}` : 'sem ficha')), icone('seta', 18)));

@@ -1,5 +1,6 @@
 import { h, icone, marca, aviso, mostrarCodigo, janela } from './ui.js';
 import * as acess from './acess.js';
+import { vServicos } from './views/servicos.js';
 import { abrirBusca } from './busca.js';
 import * as sync from './sync.js';
 import { st, app, carregar, alertasSalao, ehDona } from './estado.js';
@@ -28,7 +29,7 @@ const ROTAS = {
   inicio: [vInicio, 'Início', 'inicio'], agenda: [vAgenda, 'Agenda', 'agenda'], atender: [vAtender, 'Atender', 'atender'],
   clientes: [vClientes, 'Clientes', 'clientes'], cliente: [vCliente, 'Cliente', 'clientes'],
   mais: [vMais, 'Mais', 'mais'], retornos: [vRetornos, 'Retornos', 'mais'], gastos: [vGastos, 'Gastos', 'mais'],
-  presentes: [vPresentes, 'Gift cards', 'mais'], 'qr-salao': [vQrSalao, 'QR do salão', 'mais'], config: [vConfig, 'Ajustes', 'mais'], conta: [vConta, 'Conta e backup', 'mais'], privacidade: [vPrivacidade, 'Privacidade', 'mais'], equipe: [vEquipe, 'Equipe', 'mais'], estoque: [vEstoque, 'Estoque', 'mais'], online: [vOnline, 'Agendamento online', 'mais'], relatorio: [vRelatorio, 'Relatório do mês', 'mais'], alertas: [vAlertas, 'Alertas', 'alertas'], lembretes: [vLembretes, 'Lembretes', 'mais'], portfolio: [vPortfolio, 'Portfólio', 'mais'], comecar: [vComecar, 'Começar', 'mais'],
+  servicos: [vServicos, 'Serviços', 'mais'], presentes: [vPresentes, 'Gift cards', 'mais'], 'qr-salao': [vQrSalao, 'QR do salão', 'mais'], config: [vConfig, 'Ajustes', 'mais'], conta: [vConta, 'Conta e backup', 'mais'], privacidade: [vPrivacidade, 'Privacidade', 'mais'], equipe: [vEquipe, 'Equipe', 'mais'], estoque: [vEstoque, 'Estoque', 'mais'], online: [vOnline, 'Agendamento online', 'mais'], relatorio: [vRelatorio, 'Relatório do mês', 'mais'], alertas: [vAlertas, 'Alertas', 'alertas'], lembretes: [vLembretes, 'Lembretes', 'mais'], portfolio: [vPortfolio, 'Portfólio', 'mais'], comecar: [vComecar, 'Começar', 'mais'],
 };
 const SO_DONA = new Set(['caixa', 'gastos', 'config', 'privacidade', 'equipe', 'estoque', 'online', 'relatorio', 'portfolio', 'comecar']);
 const ABAS = [['inicio', 'Início', 'inicio'], ['agenda', 'Agenda', 'agenda'], ['atender', 'Atender', 'zap'], ['clientes', 'Clientes', 'clientes']];
