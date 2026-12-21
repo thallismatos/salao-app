@@ -231,11 +231,11 @@ export function mostrarCodigo(codigo, titulo = 'Guarde seu código de recuperaç
   return dlg;
 }
 
-export function avisoDesfazer(texto, aoDesfazer) {
+export function avisoDesfazer(texto, aoDesfazer, extra = null) {
   const el = document.getElementById('aviso');
   if (!el) return;
   const botao = h('button', { class: 'aviso-desfazer', onclick: async () => { el.hidden = true; clearTimeout(timerAviso); await aoDesfazer(); } }, 'Desfazer');
-  el.replaceChildren(texto + ' ', botao);
+  el.replaceChildren(texto + ' ', botao, extra || '');
   el.hidden = false;
   clearTimeout(timerAviso);
   timerAviso = setTimeout(() => (el.hidden = true), 8000);

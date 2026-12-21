@@ -23,7 +23,8 @@ const PAGINAS = {
 <tr><td>Cliente: histórico de atendimentos e valores</td><td>Fidelidade, crédito, controle financeiro do salão; guarda de registros financeiros</td><td>Execução de contrato (V) e obrigação legal/regulatória (II)</td></tr>
 <tr><td>Cliente: consentimento (data, canal, versão do texto) </td><td>Enviar mensagens de lembrete e promoção por WhatsApp</td><td>Consentimento (I)</td></tr>
 <tr><td>Cliente, opcional: cuidados de saúde (por exemplo, alergias ou sensibilidade da pele e das unhas) e a data em que ela concordou com esse registro</td><td>Atender com segurança, escolhendo produtos e técnicas adequados</td><td>Consentimento específico para dado sensível (art. 11, I)</td></tr>
-<tr><td>Cliente, opcional: fotos de referência da ficha, com data e legenda</td><td>Repetir o trabalho e mostrar o histórico para a própria cliente</td><td>Execução de contrato (V)</td></tr>
+<tr><td>Cliente, opcional: dia e mês do aniversário (sem o ano)</td><td>Oferecer o mimo de aniversário no mês e avisar a cliente</td><td>Consentimento (I), pode ser retirado a qualquer momento</td></tr>
+<tr><td>Cliente, opcional: fotos de referência e de antes e depois na ficha, com data e legenda</td><td>Repetir o trabalho, comparar resultados e mostrar o histórico para a própria cliente</td><td>Execução de contrato (V)</td></tr>
 </table>
 <p>O único dado sensível que o app comporta é o campo <strong>opcional de cuidados de saúde</strong> da ficha da cliente (por exemplo, alergias). O salão só pode preenchê-lo se a cliente concordar, e esse acordo fica registrado com a data. A cliente pode pedir a correção ou a exclusão desse registro a qualquer momento. Não coletamos biometria, não coletamos dados de crianças de propósito e não vendemos dados. Não usamos inteligência artificial para decidir nada sobre você nem para criar perfis.</p>
 

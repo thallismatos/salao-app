@@ -151,7 +151,9 @@ export async function remarcarPara(ag, { data = ag.data, profissionalId = ag.pro
   await db.salvar('agendamentos', novo);
   const i = st.agendamentos.findIndex((x) => x.id === ag.id); if (i >= 0) st.agendamentos[i] = novo;
   app.render();
-  avisoDesfazer(data !== ag.data ? `Horário movido para ${fmtData(data)}.` : 'Horário passou para outra profissional.', async () => { await db.salvar('agendamentos', ag); const j = st.agendamentos.findIndex((x) => x.id === ag.id); if (j >= 0) st.agendamentos[j] = ag; app.render(); });
+  const cli = clientePorId(ag.clienteId);
+  const aviso2 = cli && aceitaMensagens(cli) && linkWhatsApp(cli.telefone, `Oi, ${cli.nome.split(' ')[0]}! Seu horário no ${st.regras.salao} mudou para ${fmtData(data)} às ${ag.hora}. Se não der certo, é só me avisar.`);
+  avisoDesfazer(data !== ag.data ? `Horário movido para ${fmtData(data)}.` : 'Horário passou para outra profissional.', async () => { await db.salvar('agendamentos', ag); const j = st.agendamentos.findIndex((x) => x.id === ag.id); if (j >= 0) st.agendamentos[j] = ag; app.render(); }, aviso2 ? h('a', { class: 'aviso-desfazer', id: 'btn-avisar-mudanca', href: aviso2, target: '_blank', rel: 'noopener' }, 'Avisar cliente') : null);
   return true;
 }
 

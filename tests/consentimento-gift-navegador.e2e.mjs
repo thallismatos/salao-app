@@ -201,6 +201,10 @@ await p.reload(); await p.waitForSelector('#abas a'); await p.evaluate(() => (lo
 await p.locator('li.arrastavel').first().dragTo(p.locator('section.coluna-prof[data-prof="p2"]'));
 await p.waitForFunction(() => document.querySelector('section[data-prof="p2"] li.arrastavel'));
 ok('arrastar um horário para outra profissional funciona');
+await p.evaluate(() => (location.hash = '#/agenda'));
+await p.locator('section.coluna-prof[data-prof="p2"] li.arrastavel').first().dragTo(p.locator('section.coluna-prof[data-prof="p1"]'));
+await p.waitForSelector('#btn-avisar-mudanca');
+ok('mover horário oferece avisar a cliente autorizada');
 
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
