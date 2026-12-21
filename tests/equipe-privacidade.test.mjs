@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { criarServidor } from '../server/server.js';
+import { abrirBanco } from '../server/store.js';
 
 test('funcionária não recebe meta/comissão nem altera campos só da dona', async () => {
   const srv = criarServidor({ dadosDir: ':memory:', limites: false, silencioso: true });
@@ -37,5 +41,28 @@ test('funcionária não recebe meta/comissão nem altera campos só da dona', as
     assert.equal(achar(tudo, 'a1').sinalRecebidoEm, undefined);
   } finally {
     srv.close();
+  }
+});
+
+test('as regras são reenviadas uma única vez aos aparelhos já sincronizados', () => {
+  const pasta = mkdtempSync(join(tmpdir(), 'salao-'));
+  const caminho = join(pasta, 'b.db');
+  try {
+    let banco = abrirBanco(caminho);
+    const id = banco.criarUsuario({ email: 'a@exemplo.com', senha: 'x', slug: 's', salao: 'S' });
+    banco.sincronizar(id, 0, [{ tipo: 'config', id: 'regras', dados: { id: 'regras', meta: 1 }, atualizado: 1000, apagado: false }]);
+    const antes = banco.sincronizar(id, 0, []);
+    banco.db.exec('PRAGMA user_version = 0'); // banco anterior à correção
+    banco.fechar();
+    banco = abrirBanco(caminho);
+    const depois = banco.sincronizar(id, antes.rev, []);
+    assert.equal(depois.mudancas.length, 1);
+    assert.equal(depois.mudancas[0].atualizado, 1001);
+    banco.fechar();
+    banco = abrirBanco(caminho);
+    assert.equal(banco.sincronizar(id, depois.rev, []).mudancas.length, 0);
+    banco.fechar();
+  } finally {
+    rmSync(pasta, { recursive: true, force: true });
   }
 });

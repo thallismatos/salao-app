@@ -110,6 +110,27 @@ await p.waitForSelector('#cx-sem-forma');
 assert.match(await p.locator('#cx-sem-forma').innerText(), /R\$\s?60,00/);
 ok('atendimento antigo de gift parcial sem forma vira pendência visível no caixa');
 
+// cobrança de fiado e envio do cartão só com autorização
+await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const hoje = new Date().toLocaleDateString('sv-SE');
+  await db.salvar('clientes', { id: 'semzap', nome: 'Nunca Autorizou', telefone: '11999990003', token: 'tokensemzap23456', origem: 'Indicação', cadastro: hoje });
+  for (const [id, clienteId] of [['fiado1', 'semzap'], ['fiado2', 'comaut']]) await db.salvar('atendimentos', { id, clienteId, servico: 'Esmaltação', valor: 50, data: hoje, pagamento: 'Fiado' });
+});
+await p.reload(); await p.waitForSelector('#abas a');
+await p.evaluate(() => (location.hash = '#/caixa'));
+await p.waitForSelector('#a-receber li');
+assert.equal(await p.locator('#a-receber li', { hasText: 'Nunca Autorizou' }).locator('a').count(), 0);
+assert.match(await p.locator('#a-receber li', { hasText: 'Nunca Autorizou' }).innerText(), /Sem autorização registrada/);
+assert.equal(await p.locator('#a-receber li', { hasText: 'Com Autorizacao' }).locator('a').count(), 1);
+ok('cobrança de fiado só oferece WhatsApp a quem autorizou, e explica o motivo');
+for (const [id, esperado] of [['semzap', 0], ['comaut', 1]]) {
+  await p.evaluate((c) => (location.hash = `#/cliente/${c}`), id);
+  await p.waitForSelector('text=Cartão da cliente');
+  assert.equal(await p.locator('text=Enviar por WhatsApp').count(), esperado);
+}
+ok('envio do cartão pelo WhatsApp só aparece para quem autorizou');
+
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
 await new Promise((r) => srv.close(r));

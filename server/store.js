@@ -102,6 +102,19 @@ export function abrirBanco(caminho, { chave = null } = {}) {
   /** O token dos links públicos fica no banco só como hash (SHA-256): um backup vazado não revela os links. Os tokens são aleatórios e longos, então o hash simples basta. */
   const hashToken = (t) => 'h1:' + createHash('sha256').update('salao-token:' + t).digest('hex');
 
+  // Uma única vez: reenvia as regras aos aparelhos, para a equipe trocar a cópia antiga (com meta e comissão) pela filtrada.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (q('PRAGMA user_version').get().user_version < 1) {
+      for (const r of q("SELECT usuario_id FROM registros WHERE tipo = 'config' AND id = 'regras' AND apagado = 0").all()) {
+        const { rev } = q('UPDATE usuarios SET rev = rev + 1 WHERE id = ? RETURNING rev').get(r.usuario_id);
+        q("UPDATE registros SET rev = ?, atualizado = atualizado + 1 WHERE usuario_id = ? AND tipo = 'config' AND id = 'regras'").run(rev, r.usuario_id);
+      }
+      db.exec('PRAGMA user_version = 1');
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+
   // Migrações de privacidade: apagados não guardam dados pessoais; token ganha coluna própria; criptografa o que ainda está em texto puro.
   q("UPDATE registros SET dados = '{}', token = NULL WHERE apagado = 1 AND dados != '{}'").run();
   for (const r of q("SELECT usuario_id, tipo, id, dados FROM registros WHERE apagado = 0 AND (token IS NULL AND tipo IN ('clientes','presentes') OR (? = 1 AND dados NOT LIKE 'v1:%'))").all(cifra.ativa ? 1 : 0)) {
