@@ -174,6 +174,20 @@ assert.equal(await p.locator('text=Receita por hora').isVisible(), true);
 ok('tela inicial reorganizada abre os indicadores extras');
 ok('serviço novo do catálogo aparece no atendimento');
 
+await p.evaluate(() => (location.hash = '#/cliente/comaut'));
+await p.click('#linha-tempo summary');
+assert.match(await p.locator('#linha-tempo').innerText(), /Esmaltação/);
+ok('linha do tempo aparece na ficha');
+const png = await p.screenshot({ clip: { x: 0, y: 0, width: 40, height: 40 } });
+for (const momento of ['antes', 'depois']) {
+  await p.click('#btn-nova-foto'); await p.setInputFiles('#entrada-foto', { name: 'f.png', mimeType: 'image/png', buffer: png });
+  await p.selectOption('#foto-momento', momento); if (momento === 'depois') await p.selectOption('#foto-par', { index: 1 });
+  await p.click('dialog[open] button[type=submit]'); await p.waitForSelector('dialog[open]', { state: 'detached' });
+}
+await p.locator('.miniatura').first().click(); await p.waitForSelector('#par-antes-depois');
+ok('fotos antes e depois aparecem lado a lado');
+await p.locator('dialog[open] button', { hasText: 'Fechar' }).click();
+
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
 await new Promise((r) => srv.close(r));

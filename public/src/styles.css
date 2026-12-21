@@ -554,3 +554,10 @@ body[data-modo="auth"] .menu, body[data-modo="publico"] .menu, body[data-modo="a
 
 .secao-titulo { margin-top: 8px; }
 #mais-kpis summary { cursor: pointer; padding: 12px 0; }
+
+/* linha do tempo e antes/depois */
+.miniatura { position: relative; }
+.par-antes-depois { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.par-foto { margin: 0; display: grid; gap: 4px; text-align: center; }
+.par-foto .foto-grande { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
+.par-foto figcaption { font-weight: 600; font-size: .9rem; }

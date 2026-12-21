@@ -508,3 +508,20 @@ export const servicosDoSalao = (regras, extra = '') => {
 };
 export const precoPadraoServico = (regras, nome) => catalogoServicos(regras).find((x) => x.nome === nome)?.preco || 0;
 export const duracaoPadraoServico = (regras, nome) => catalogoServicos(regras).find((x) => x.nome === nome)?.dur || 60;
+
+/** Linha do tempo da cliente: atendimentos, horários, fotos, fiado recebido e avisos, do mais recente para o mais antigo. */
+export function linhaDoTempo(cliente, { atendimentos = [], agendamentos = [], fotos = [] }) {
+  const ev = [];
+  for (const a of atendimentos.filter((x) => x.clienteId === cliente.id)) {
+    ev.push({ data: a.data, tipo: 'atendimento', titulo: a.premio ? `${a.servico} (prêmio)` : a.servico, valor: a.valor || 0 });
+    if (a.recebidoEm) ev.push({ data: a.recebidoEm, tipo: 'recebido', titulo: `Fiado recebido (${a.recebidoForma || 'PIX'})`, valor: a.valor || 0 });
+  }
+  for (const g of agendamentos.filter((x) => x.clienteId === cliente.id)) {
+    if (g.status === 'Cancelado') ev.push({ data: g.data, tipo: 'cancelado', titulo: `Horário cancelado: ${g.servico}` });
+    else if (g.status === 'Faltou') ev.push({ data: g.data, tipo: 'faltou', titulo: `Faltou: ${g.servico}` });
+    else if (g.status !== 'Concluído') ev.push({ data: g.data, tipo: 'agendado', titulo: `Horário marcado: ${g.servico}` });
+  }
+  for (const f of fotos.filter((x) => x.clienteId === cliente.id)) ev.push({ data: f.data, tipo: 'foto', titulo: f.legenda ? `Foto: ${f.legenda}` : 'Foto adicionada' });
+  if (cliente.cadastro) ev.push({ data: cliente.cadastro, tipo: 'cadastro', titulo: cliente.origem ? `Cadastro (${cliente.origem})` : 'Cadastro' });
+  return ev.filter((e) => e.data).sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+}
