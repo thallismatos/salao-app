@@ -1,6 +1,6 @@
 import { h, icone, graficoMeses, rosca, barras } from '../ui.js';
 import { st, app, hoje, pct, ehDona, alertasSalao } from '../estado.js';
-import { fmtBRL, moduloAtivo, pacotesARealizar, resumoMes, serieMeses, rotuloMes, projecaoReceita, kpisNegocio } from '../domain.js';
+import { fmtBRL, moduloAtivo, pacotesARealizar, resumoMes, serieMeses, rotuloMes, projecaoReceita, kpisNegocio, ritmoDaMeta } from '../domain.js';
 import { cartaoAlerta } from './alertas.js';
 import { tabelaLucro } from './estoque.js';
 import { convite, precisaDoAssistente } from './comecar.js';
@@ -30,6 +30,8 @@ export function vInicio() {
   const real = Math.min(100, (pr.realizado / ref) * 100);
   const esp = Math.min(100 - real, (pr.esperado / ref) * 100);
   const sv = kn.situacoes;
+  const diasAbertos = st.regras.online?.dias || [1, 2, 3, 4, 5, 6];
+  const ritmo = ym === hoje().slice(0, 7) ? ritmoDaMeta(meta, pr.realizado, hoje(), diasAbertos) : null;
   return h('div', { class: 'coluna' },
     h('div', { class: 'ola' }, h('p', { class: 'muted' }, saudacao()), h('h2', { class: 'titulo-grande' }, st.regras.salao)),
     cartaoAtenderAgora(),
@@ -59,6 +61,7 @@ export function vInicio() {
           noFuturo && h('div', { class: 'linha' }, h('span', {}, `Agendado a receber (${pr.qtdAgendados} ${pr.qtdAgendados === 1 ? 'horário' : 'horários'})`), h('strong', {}, fmtBRL(pr.agendado))),
           noFuturo && pr.taxaFalta > 0 && h('div', { class: 'linha' }, h('span', {}, `Esperado após faltas (${Math.round(pr.taxaFalta * 100)}%)`), h('strong', {}, fmtBRL(pr.esperado))),
           noFuturo && pr.pedidos > 0 && h('div', { class: 'linha' }, h('span', {}, 'Pedidos aguardando sua resposta'), h('strong', {}, `+ ${fmtBRL(pr.pedidos)}`)),
+          ritmo && h('div', { class: 'linha', id: 'ritmo-meta' }, h('span', {}, 'Para bater a meta'), h('strong', {}, ritmo.batida ? 'Meta batida! 🎉' : ritmo.porDia != null ? `${fmtBRL(ritmo.porDia)} por dia · ${ritmo.diasRestantes} ${ritmo.diasRestantes === 1 ? 'dia' : 'dias'} de atendimento` : 'sem dias de atendimento restantes')),
           noFuturo && pr.porRitmo != null && h('div', { class: 'linha' }, h('span', {}, 'Pelo ritmo dos dias anteriores'), h('strong', {}, fmtBRL(pr.porRitmo))),
           meta > 0 && h('div', { class: 'linha' }, h('span', {}, `Meta ${fmtBRL(meta)}`), h('strong', {}, noFuturo ? `${pct(pr.metaPct)} da meta${pr.faltaParaMeta ? ` · faltam ${fmtBRL(pr.faltaParaMeta)}` : ''}` : pct(r.metaPct))),
           noFuturo && h('div', { class: 'linha' }, h('span', {}, 'Próximos 7 dias · 30 dias'), h('strong', {}, `${fmtBRL(pr.proximos7)} · ${fmtBRL(pr.proximos30)}`))),

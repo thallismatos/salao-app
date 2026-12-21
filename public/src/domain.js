@@ -542,3 +542,54 @@ export function linhaDoTempo(cliente, { atendimentos = [], agendamentos = [], fo
   if (cliente.cadastro) ev.push({ data: cliente.cadastro, tipo: 'cadastro', titulo: cliente.origem ? `Cadastro (${cliente.origem})` : 'Cadastro' });
   return ev.filter((e) => e.data).sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
 }
+
+/* ---------- meta por dia e previsão de caixa ---------- */
+
+/** Quanto falta da meta e quanto faturar por dia de atendimento que ainda resta no mês (domingos e dias fechados não contam). */
+export function ritmoDaMeta(meta, realizado, hoje, diasAbertos = [1, 2, 3, 4, 5, 6], fechados = []) {
+  if (!(meta > 0)) return null;
+  const falta = arredonda(Math.max(0, meta - realizado));
+  const ym = hoje.slice(0, 7);
+  const ultimo = Number(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate());
+  let restantes = 0;
+  for (let n = Number(hoje.slice(8, 10)); n <= ultimo; n++) {
+    const d = `${ym}-${String(n).padStart(2, '0')}`;
+    if (diasAbertos.includes(new Date(`${d}T12:00:00`).getDay()) && !fechados.includes(d)) restantes++;
+  }
+  return { falta, diasRestantes: restantes, porDia: falta === 0 ? 0 : restantes > 0 ? arredonda(falta / restantes) : null, batida: falta === 0 };
+}
+
+/**
+ * Previsão de entradas e saídas das próximas `semanas` semanas (padrão 4), semana a semana.
+ * Entradas: horários agendados/confirmados × (1 − taxa de falta), já descontado o sinal recebido. O fiado em aberto
+ * vai à parte (não se sabe quando a cliente paga). Saídas: gastos "A pagar" (os atrasados entram na 1ª semana) e as
+ * despesas fixas que ainda vão ser lançadas dentro da janela.
+ */
+export function fluxoDeCaixa(hoje, { atendimentos = [], agendamentos = [], gastos = [], fixas = [], taxaFalta = 0 } = {}, semanas = 4) {
+  const fimTotal = somarDias(hoje, semanas * 7 - 1);
+  const buckets = Array.from({ length: semanas }, (_, i) => ({ ini: somarDias(hoje, i * 7), fim: somarDias(hoje, i * 7 + 6), entradas: 0, saidas: 0, saldo: 0 }));
+  const onde = (data) => (data < hoje ? 0 : buckets.findIndex((b) => data >= b.ini && data <= b.fim));
+  let atrasadas = 0;
+  for (const a of agendamentos) {
+    if (!['Agendado', 'Confirmado'].includes(a.status) || a.data < hoje || a.data > fimTotal) continue;
+    const resta = Math.max(0, (Number(a.valor) || 0) - (a.sinalRecebidoEm ? Number(a.sinal) || 0 : 0));
+    buckets[onde(a.data)].entradas += resta * (1 - taxaFalta);
+  }
+  for (const g of gastos) {
+    if (g.situacao !== 'A pagar' || g.data > fimTotal) continue;
+    if (g.data < hoje) atrasadas += g.valor || 0;
+    buckets[onde(g.data)].saidas += g.valor || 0;
+  }
+  const lancados = new Set(gastos.map((g) => g.id));
+  for (let d = hoje; d <= fimTotal; d = somarDias(d, 1)) {
+    const ym = d.slice(0, 7);
+    for (const f of fixas) {
+      if (!f || f.ativo === false || !(Number(f.valor) > 0) || f.ultimoMes === ym || lancados.has(`fx-${f.id}-${ym}`)) continue;
+      if (Math.min(28, Math.max(1, Number(f.dia) || 1)) === Number(d.slice(8, 10))) buckets[onde(d)].saidas += Number(f.valor);
+    }
+  }
+  for (const b of buckets) { b.entradas = arredonda(b.entradas); b.saidas = arredonda(b.saidas); b.saldo = arredonda(b.entradas - b.saidas); }
+  const fiado = arredonda(atendimentos.filter((a) => a.pagamento === 'Fiado' && !a.recebidoEm).reduce((s, a) => s + Math.max(0, (a.valor || 0) - (a.creditoUsado || 0) - (a.giftValor || 0) - (a.sinalAbatido || 0)), 0));
+  const entradas = arredonda(buckets.reduce((s, b) => s + b.entradas, 0)), saidas = arredonda(buckets.reduce((s, b) => s + b.saidas, 0));
+  return { semanas: buckets, fiado, atrasadas: arredonda(atrasadas), totais: { entradas, saidas, saldo: arredonda(entradas - saidas), saldoComFiado: arredonda(entradas - saidas + fiado) } };
+}

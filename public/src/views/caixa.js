@@ -1,8 +1,8 @@
 // A receber (fiado) e fechamento do caixa do dia — somente a dona.
 import { h, icone, aviso, copiar, janela } from '../ui.js';
 import * as db from '../db.js';
-import { st, app, hoje } from '../estado.js';
-import { FORMAS_RECEBER, aReceber, totalAReceber, valorLiquido, caixaDoDia, fmtBRL, fmtData, parseValor, diasEntre, linkWhatsApp, aceitaMensagens, motivoSemMensagem } from '../domain.js';
+import { st, app, hoje , ehDona } from '../estado.js';
+import { FORMAS_RECEBER, aReceber, totalAReceber, valorLiquido, caixaDoDia, fmtBRL, fmtData, parseValor, diasEntre, linkWhatsApp, aceitaMensagens, motivoSemMensagem , fluxoDeCaixa, taxaFaltaRecente } from '../domain.js';
 
 let dia = null;
 
@@ -55,6 +55,7 @@ export function vCaixa() {
       cx.restanteSemForma > 0 && h('p', { class: 'cartao item-alerta', id: 'cx-sem-forma' }, `Falta informar como foi pago o restante de atendimentos com gift card: ${fmtBRL(cx.restanteSemForma)}. Abra o atendimento e escolha a forma de pagamento.`),
       h('label', {}, `Dinheiro contado na gaveta (esperado: ${fmtBRL(cx.dinheiroEsperado)})`, contado), diff,
       h('button', { class: 'sec', id: 'cx-copiar', onclick: () => copiar(resumoTexto(cx), 'Resumo copiado') }, icone('chat', 16), 'Copiar resumo')),
+    ehDona() && blocoFluxo(),
     h('section', { class: 'cartao', id: 'a-receber' }, h('h2', {}, `A receber (fiado): ${fmtBRL(totalAReceber(st.atendimentos))}`),
       lista.length ? h('ul', { class: 'lista' }, lista.map((a) => {
         const c = st.clientes.find((x) => x.id === a.clienteId);
@@ -65,4 +66,17 @@ export function vCaixa() {
           cobrar && h('a', { class: 'botao sec pequeno', href: cobrar, target: '_blank', rel: 'noopener', 'aria-label': 'Lembrar pelo WhatsApp' }, icone('chat', 16)),
           h('button', { class: 'pequeno btn-receber', onclick: () => receber(a) }, 'Recebi')));
       })) : h('p', { class: 'muted' }, 'Ninguém devendo. Para vender no fiado, escolha "Fiado" no pagamento ao registrar o atendimento.')));
+}
+
+function blocoFluxo() {
+  const f = fluxoDeCaixa(hoje(), { atendimentos: st.atendimentos, agendamentos: st.agendamentos, gastos: st.gastos, fixas: st.regras.fixas || [], taxaFalta: taxaFaltaRecente(st.agendamentos, hoje()) });
+  const t = f.totais;
+  return h('section', { class: 'cartao', id: 'fluxo-caixa' }, h('h2', {}, 'Próximas 4 semanas'),
+    h('p', { class: 'muted pequeno' }, 'Previsão: horários agendados (já descontando faltas e sinais recebidos) contra contas a pagar e despesas fixas.'),
+    h('div', { class: 'tabela-rolavel' }, h('table', { class: 'tabela' },
+      h('thead', {}, h('tr', {}, ['Semana', 'Entra', 'Sai', 'Saldo'].map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', {}, f.semanas.map((b) => h('tr', {}, h('td', {}, `${fmtData(b.ini).slice(0, 5)} a ${fmtData(b.fim).slice(0, 5)}`), h('td', {}, fmtBRL(b.entradas)), h('td', {}, fmtBRL(b.saidas)), h('td', { class: b.saldo < 0 ? 'neg' : '' }, fmtBRL(b.saldo))))),
+      h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, 'Total'), h('td', {}, fmtBRL(t.entradas)), h('td', {}, fmtBRL(t.saidas)), h('td', { class: t.saldo < 0 ? 'neg' : '' }, fmtBRL(t.saldo)))))),
+    f.atrasadas > 0 && h('p', { class: 'pequeno neg' }, `Já estão atrasadas ${fmtBRL(f.atrasadas)} em contas (entram na 1ª semana).`),
+    f.fiado > 0 && h('p', { class: 'pequeno' }, `Fiado em aberto: ${fmtBRL(f.fiado)}. Se receber tudo, o saldo vai a ${fmtBRL(t.saldoComFiado)}.`));
 }

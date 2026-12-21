@@ -206,6 +206,14 @@ await p.locator('section.coluna-prof[data-prof="p2"] li.arrastavel').first().dra
 await p.waitForSelector('#btn-avisar-mudanca');
 ok('mover horário oferece avisar a cliente autorizada');
 
+await p.evaluate(async () => { const db = await import('/src/db.js'); const rg = (await db.listar('config')).find((c) => c.id === 'regras'); await db.salvar('config', { ...rg, meta: 5000 }); });
+await p.reload(); await p.waitForSelector('#abas a');
+await p.evaluate(() => (location.hash = '#/caixa')); await p.waitForSelector('#fluxo-caixa tbody tr');
+assert.equal(await p.locator('#fluxo-caixa tbody tr').count(), 4);
+ok('caixa mostra a previsão das próximas 4 semanas');
+await p.evaluate(() => (location.hash = '#/inicio')); await p.waitForSelector('#ritmo-meta');
+ok('início mostra quanto faturar por dia para bater a meta');
+
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
 await new Promise((r) => srv.close(r));

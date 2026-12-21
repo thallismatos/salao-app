@@ -86,3 +86,21 @@ test('aparelhos: lista, desconecta outro e comprime respostas grandes', async ()
     srv.close();
   }
 });
+
+test('previsão de caixa e meta por dia calculam semanas e dias restantes', async () => {
+  const { fluxoDeCaixa, ritmoDaMeta } = await import('../public/src/domain.js');
+  const f = fluxoDeCaixa('2030-01-07', {
+    agendamentos: [{ status: 'Agendado', data: '2030-01-08', valor: 100, sinal: 20, sinalRecebidoEm: '2030-01-01' }, { status: 'Agendado', data: '2030-01-20', valor: 50 }, { status: 'Cancelado', data: '2030-01-09', valor: 999 }],
+    gastos: [{ id: 'g1', situacao: 'A pagar', data: '2030-01-05', valor: 30 }, { id: 'g2', situacao: 'Pago', data: '2030-01-08', valor: 500 }],
+    fixas: [{ id: 'f1', valor: 200, dia: 10 }], taxaFalta: 0,
+  });
+  assert.equal(f.semanas.length, 4);
+  assert.equal(f.semanas[0].entradas, 80);
+  assert.equal(f.semanas[0].saidas, 230);
+  assert.equal(f.semanas[1].entradas, 50);
+  assert.equal(f.atrasadas, 30);
+  const m = ritmoDaMeta(1000, 400, '2030-01-29', [1, 2, 3, 4, 5, 6]);
+  assert.equal(m.falta, 600);
+  assert.equal(m.diasRestantes, 3);
+  assert.equal(m.porDia, 200);
+});
