@@ -120,7 +120,7 @@ export function vCliente(id) {
   const cr = credito(c);
   const parou = !aceitaMensagens(c);
   const linkRetorno = !parou && linkWhatsApp(c.telefone, mensagemRetorno(c, s, st.regras));
-  const linkEnviarCartao = c.token && linkWhatsApp(c.telefone, `Oi ${c.nome.split(' ')[0]}! Este é o seu cartão fidelidade do ${st.regras.salao}: ${linkCartao(c)}`);
+  const linkEnviarCartao = !parou && c.token && linkWhatsApp(c.telefone, `Oi ${c.nome.split(' ')[0]}! Este é o seu cartão fidelidade do ${st.regras.salao}: ${linkCartao(c)}`);
   const prox = proximoAgendamento(st.agendamentos, c.id, hoje());
   const indicadas = st.clientes.filter((x) => x.indicadaPor === c.id);
   const indicadora = c.indicadaPor && clientePorId(c.indicadaPor);

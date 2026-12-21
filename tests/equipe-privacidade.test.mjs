@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { criarServidor } from '../server/server.js';
+
+test('funcionária não recebe meta/comissão nem altera campos só da dona', async () => {
+  const srv = criarServidor({ dadosDir: ':memory:', limites: false, silencioso: true });
+  await new Promise((ok) => srv.listen(0, ok));
+  const chamar = async (caminho, corpo, token) => {
+    const r = await fetch(`http://localhost:${srv.address().port}${caminho}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(corpo) });
+    return r.json();
+  };
+  let relogio = Date.now();
+  const reg = (tipo, id, dados) => ({ tipo, id, dados: { id, ...dados }, atualizado: ++relogio, apagado: false });
+  const sync = (token, mudancas = []) => chamar('/api/sync', { desde: 0, mudancas }, token);
+  const achar = (r, id) => r.mudancas.find((m) => m.id === id).dados;
+  try {
+    const dona = await chamar('/api/cadastro', { email: 'a@exemplo.com', senha: 'senha-segura-1', salao: 'Studio', aceite: true });
+    await sync(dona.token, [reg('config', 'regras', { meta: 9999, profissionais: [{ id: 'p1', nome: 'Ana', comissao: 40 }] }),
+      reg('clientes', 'c1', { nome: 'Bia', importada: true }), reg('agendamentos', 'a1', { data: '2030-01-07', hora: '10:00', sinal: 20 })]);
+    await chamar('/api/equipe', { nome: 'Joana', email: 'j@exemplo.com', senha: 'senha-inicial-1' }, dona.token);
+    const f = await chamar('/api/entrar', { email: 'j@exemplo.com', senha: 'senha-inicial-1' });
+    await chamar('/api/senha', { atual: 'senha-inicial-1', nova: 'senha-nova-123' }, f.token);
+    const vista = await sync(f.token, [reg('clientes', 'c1', { nome: 'Bia Lima', bloqueioOnline: true }),
+      reg('agendamentos', 'a1', { data: '2030-01-07', hora: '10:00', sinal: 0, sinalRecebidoEm: '2030-01-01' }),
+      reg('clientes', 'c2', { nome: 'Nova', bloqueioOnline: true })]);
+    const regras = achar(vista, 'regras');
+    assert.equal(regras.meta, undefined);
+    assert.equal(regras.profissionais[0].comissao, undefined);
+    assert.equal(regras.profissionais[0].nome, 'Ana');
+    const tudo = await sync(dona.token);
+    assert.equal(achar(tudo, 'regras').meta, 9999);
+    assert.equal(achar(tudo, 'c1').nome, 'Bia Lima');
+    assert.equal(achar(tudo, 'c1').bloqueioOnline, undefined);
+    assert.equal(achar(tudo, 'c1').importada, true);
+    assert.equal(achar(tudo, 'c2').bloqueioOnline, undefined);
+    assert.equal(achar(tudo, 'a1').sinal, 20);
+    assert.equal(achar(tudo, 'a1').sinalRecebidoEm, undefined);
+  } finally {
+    srv.close();
+  }
+});

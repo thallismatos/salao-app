@@ -11,6 +11,22 @@ const LIMITE_PAGINA_BYTES = 3_000_000; // tamanho aproximado de cada resposta de
 export const MAX_MUDANCAS = 500;
 const PAGINA = 2000;
 
+/** A funcionária recebe as regras sem a meta de faturamento e sem o percentual de comissão. */
+export function ocultarParaEquipe(regras) {
+  const { meta, ...resto } = regras;
+  if (Array.isArray(resto.profissionais)) resto.profissionais = resto.profissionais.map(({ comissao, ...p }) => p);
+  return resto;
+}
+
+/** Campos que só a dona altera: em registro existente vale o do servidor; em registro novo são descartados. */
+const SO_DONA = { clientes: ['bloqueioOnline', 'importada'], agendamentos: ['sinal', 'sinalRecebidoEm'] };
+function protegerCamposDaDona(m, existente) {
+  for (const campo of SO_DONA[m.tipo] || []) {
+    if (existente && existente[campo] !== undefined) m.dados[campo] = existente[campo];
+    else delete m.dados[campo];
+  }
+}
+
 export function abrirBanco(caminho, { chave = null } = {}) {
   const cifra = criarCifra(chave);
   const db = new DatabaseSync(caminho);
@@ -111,12 +127,13 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     }
   }
 
-  function gravar(usuarioId, m) {
+  function gravar(usuarioId, m, porEquipe = false) {
     // Só aceita se for mais novo que o que já existe (último a editar vence).
     const atual = q('SELECT atualizado, dados, apagado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
     if (atual && atual.atualizado >= m.atualizado) return false;
     const tipoMudanca = m.apagado ? 'apagado' : (atual && !atual.apagado ? 'alterado' : 'novo');
     if (atual && !atual.apagado && !m.apagado && !m.titular) preservarDoServidor(m, ler(atual));
+    if (porEquipe && !m.apagado) protegerCamposDaDona(m, atual && !atual.apagado ? ler(atual) : null);
     const rev = q('UPDATE usuarios SET rev = rev + 1 WHERE id = ? RETURNING rev').get(usuarioId).rev;
     // Registro apagado fica só como "lápide" (id + data), sem nenhum dado pessoal.
     const dados = m.apagado ? '{}' : cifra.cifrar(JSON.stringify(m.dados));
@@ -243,7 +260,7 @@ export function abrirBanco(caminho, { chave = null } = {}) {
               m = { ...m, dados };
             }
           }
-          const r = gravar(usuarioId, m);
+          const r = gravar(usuarioId, m, !!permissao);
           if (r) { aceitos++; const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 }); k[r]++; }
         }
         const linhas = db.prepare(`SELECT * FROM registros WHERE usuario_id = ? AND rev > ? AND tipo IN (${tiposLeitura.map(() => '?').join(',')}) ORDER BY rev LIMIT ?`).all(usuarioId, desde, ...tiposLeitura, PAGINA + 1);
@@ -252,6 +269,7 @@ export function abrirBanco(caminho, { chave = null } = {}) {
         for (let i = 0; i < corte; i++) { bytes += (linhas[i].dados || '').length; if (bytes > LIMITE_PAGINA_BYTES && i > 0) { corte = i; break; } }
         const mais = linhas.length > corte;
         const lote = linhas.slice(0, corte).map(linha);
+        if (permissao) for (const m of lote) if (m.tipo === 'config' && !m.apagado) m.dados = ocultarParaEquipe(m.dados);
         const rev = mais ? lote[lote.length - 1].rev : q('SELECT rev FROM usuarios WHERE id = ?').get(usuarioId).rev;
         return { rev, mais, aceitos, recusados, resumo, mudancas: lote };
       } catch (e) {

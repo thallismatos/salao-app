@@ -2,7 +2,7 @@
 import { h, icone, aviso, copiar, janela } from '../ui.js';
 import * as db from '../db.js';
 import { st, app, hoje } from '../estado.js';
-import { FORMAS_RECEBER, aReceber, totalAReceber, valorLiquido, caixaDoDia, fmtBRL, fmtData, parseValor, diasEntre, linkWhatsApp } from '../domain.js';
+import { FORMAS_RECEBER, aReceber, totalAReceber, valorLiquido, caixaDoDia, fmtBRL, fmtData, parseValor, diasEntre, linkWhatsApp, aceitaMensagens, motivoSemMensagem } from '../domain.js';
 
 let dia = null;
 
@@ -59,8 +59,8 @@ export function vCaixa() {
       lista.length ? h('ul', { class: 'lista' }, lista.map((a) => {
         const c = st.clientes.find((x) => x.id === a.clienteId);
         const dias = diasEntre(a.data, hoje());
-        const cobrar = c?.telefone && !c.consentimento?.revogadoEm ? linkWhatsApp(c.telefone, `Oi, ${c.nome.split(' ')[0]}! Tudo bem? Passando para lembrar do valor de ${fmtBRL(valorLiquido(a))} do atendimento de ${fmtData(a.data)} (${a.servico}). Quando puder, me avisa. Obrigada!`) : null;
-        return h('li', {}, h('div', { class: 'item' }, h('div', { class: 'cresce' }, h('strong', {}, c?.nome || 'Cliente removida'), h('span', { class: `sub ${dias > 7 ? 'neg' : ''}` }, `${a.servico} · ${fmtData(a.data)} · há ${dias} ${dias === 1 ? 'dia' : 'dias'}`)),
+        const cobrar = c?.telefone && aceitaMensagens(c) ? linkWhatsApp(c.telefone, `Oi, ${c.nome.split(' ')[0]}! Tudo bem? Passando para lembrar do valor de ${fmtBRL(valorLiquido(a))} do atendimento de ${fmtData(a.data)} (${a.servico}). Quando puder, me avisa. Obrigada!`) : null;
+        return h('li', {}, h('div', { class: 'item' }, h('div', { class: 'cresce' }, h('strong', {}, c?.nome || 'Cliente removida'), h('span', { class: `sub ${dias > 7 ? 'neg' : ''}` }, `${a.servico} · ${fmtData(a.data)} · há ${dias} ${dias === 1 ? 'dia' : 'dias'}`), c && !aceitaMensagens(c) && h('span', { class: 'sub' }, motivoSemMensagem(c))),
           h('strong', {}, fmtBRL(valorLiquido(a))),
           cobrar && h('a', { class: 'botao sec pequeno', href: cobrar, target: '_blank', rel: 'noopener', 'aria-label': 'Lembrar pelo WhatsApp' }, icone('chat', 16)),
           h('button', { class: 'pequeno btn-receber', onclick: () => receber(a) }, 'Recebi')));
