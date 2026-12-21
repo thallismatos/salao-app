@@ -196,6 +196,12 @@ ok('mimo de aniversário pode ser marcado como usado');
 p.once('dialog', (d) => d.accept()); await p.locator('.miniatura').first().click(); await p.click('dialog[open] button.perigo'); await p.waitForSelector('.aviso-desfazer');
 ok('apagar foto oferece Desfazer');
 
+await p.evaluate(async () => { const db = await import('/src/db.js'); const rg = (await db.listar('config')).find((c) => c.id === 'regras'); await db.salvar('config', { ...rg, profissionais: [{ id: 'p1', nome: 'Ana' }, { id: 'p2', nome: 'Bia P' }] }); const ag = (await db.listar('agendamentos')).find((a) => a.id === 'hojeag'); await db.salvar('agendamentos', { ...ag, profissionalId: 'p1' }); });
+await p.reload(); await p.waitForSelector('#abas a'); await p.evaluate(() => (location.hash = '#/agenda')); await p.click('#btn-modo-equipe');
+await p.locator('li.arrastavel').first().dragTo(p.locator('section.coluna-prof[data-prof="p2"]'));
+await p.waitForFunction(() => document.querySelector('section[data-prof="p2"] li.arrastavel'));
+ok('arrastar um horário para outra profissional funciona');
+
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
 await new Promise((r) => srv.close(r));

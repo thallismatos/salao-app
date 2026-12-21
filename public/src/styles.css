@@ -563,3 +563,11 @@ body[data-modo="auth"] .menu, body[data-modo="publico"] .menu, body[data-modo="a
 .par-foto figcaption { font-weight: 600; font-size: .9rem; }
 
 .aviso-desfazer { margin-left: 8px; min-height: 32px; padding: 4px 12px; background: transparent; color: inherit; border: 1px solid currentColor; text-decoration: underline; }
+
+/* agenda: arrastar e equipe */
+.arrastavel { cursor: grab; }
+.arrastavel:active { cursor: grabbing; }
+.alvo-soltar { outline: 3px dashed var(--brand); outline-offset: 2px; background: var(--soft-2); }
+.equipe-colunas { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
+.coluna-prof { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px; min-height: 120px; }
+.coluna-prof h3 { margin: 0; font-size: 1.05rem; }
