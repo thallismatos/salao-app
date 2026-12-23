@@ -1,5 +1,5 @@
 // Páginas legais servidas pelo próprio app (/privacidade, /termos, /cookies). Os dados da empresa vêm de variáveis de ambiente.
-export const VERSAO_LEGAL = '2026-12-21';
+export const VERSAO_LEGAL = '2026-12-22';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -17,6 +17,7 @@ const PAGINAS = {
 <tr><th>Dado</th><th>Para quê</th><th>Base legal (LGPD, art. 7º)</th></tr>
 <tr><td>Salão: e-mail, senha (guardada só como hash), nome do salão, aceite dos termos</td><td>Criar e proteger a conta, fornecer o app</td><td>Execução de contrato (V)</td></tr>
 <tr><td>Funcionárias: nome, e-mail e senha (em hash), criados pela dona do salão; data do último acesso</td><td>Dar acesso limitado ao app para quem trabalha no salão</td><td>Execução de contrato (V) e legítimo interesse (IX)</td></tr>
+<tr><td>Salão e equipe: aparelhos conectados (tipo de aparelho e navegador, data de entrada e do último uso)</td><td>Mostrar onde a conta está aberta e permitir desconectar um aparelho</td><td>Legítimo interesse (IX)</td></tr>
 <tr><td>Salão: endereço IP truncado e data de acessos e alterações de segurança</td><td>Segurança e prevenção a fraude, mostrar a atividade da conta</td><td>Legítimo interesse (IX)</td></tr>
 <tr><td>Cliente: primeiro nome, serviços, valores e forma de pagamento na página de recibo, aberta por quem tiver o link</td><td>Comprovar o atendimento</td><td>Execução de contrato entre cliente e salão (V)</td></tr>
 <tr><td>Cliente: nome, telefone/WhatsApp, origem do cadastro, observações do salão</td><td>Agenda, atendimento, cartão fidelidade, cashback, indicação</td><td>Execução de contrato entre cliente e salão (V)</td></tr>
@@ -58,7 +59,7 @@ const PAGINAS = {
 <h2>1. Quem oferece o serviço</h2>
 <p>O Meu Salão é oferecido por ${e.nome}${e.cnpj ? `, CNPJ ${e.cnpj}` : ''}, contato <a href="mailto:${e.email}">${e.email}</a> (“nós”). Ao criar a conta você (“salão”) aceita estes termos e a <a href="/privacidade">Política de Privacidade</a>.</p>
 <h2>2. O que o app faz</h2>
-<p>Agenda, cadastro de clientes, registro de atendimentos e gastos, resumo financeiro, cartão fidelidade com QR, gift card, indicação, cashback e lembretes de retorno. As mensagens de WhatsApp são abertas no seu aparelho e enviadas por você: não enviamos mensagens em seu nome.</p>
+<p>Agenda, cadastro de clientes, registro de atendimentos e gastos, resumo financeiro, cartão fidelidade com QR, gift card, indicação, cashback, lembretes de retorno, catálogo de serviços, despesas fixas, recibo do atendimento, comissão da equipe com venda de produtos e previsão de caixa. As mensagens de WhatsApp são abertas no seu aparelho e enviadas por você: não enviamos mensagens em seu nome.</p>
 <h2>3. Sua conta</h2>
 <ul>
 <li>Você é responsável por guardar a senha e o <strong>código de recuperação</strong>. Sem eles não conseguimos devolver o acesso.</li>
