@@ -263,17 +263,23 @@ export function abrirBanco(caminho, { chave = null } = {}) {
         const resumo = {};
         for (let m of mudancas) {
           if (m.tipo === 'agendamentos' && !m.apagado) {
-            const existente = q('SELECT atualizado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.id);
+            const existente = q('SELECT atualizado, apagado, dados FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
             // Mudanças antigas/duplicadas não devem gerar conflito nem bloquear o lote.
             if (!existente || m.atualizado > existente.atualizado) {
               const novo = m.dados;
+              // Só reavalia o choque quando o horário passa a ser ocupado de outra forma:
+              // mudar o status de um encaixe já autorizado não pede nova autorização.
+              const livre = (s) => ['Cancelado', 'Faltou'].includes(s);
+              const antes = existente && !existente.apagado ? ler(existente) : null;
+              const mudouHorario = !antes || livre(antes.status)
+                || ['data', 'hora', 'duracao', 'profissionalId'].some((c) => String(antes[c] ?? '') !== String(novo[c] ?? ''));
               const ativos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId).map(ler);
               const inicio = (hora) => { const [h, min] = String(hora || '').split(':').map(Number); return h * 60 + min; };
               const ini = inicio(novo.hora), fim = ini + (Number(novo.duracao) || 60);
               const choque = ativos.find((a) => a.id !== m.id && a.data === novo.data && !['Cancelado', 'Faltou'].includes(a.status)
                 && !(novo.profissionalId && a.profissionalId && novo.profissionalId !== a.profissionalId)
                 && ini < inicio(a.hora) + (Number(a.duracao) || 60) && inicio(a.hora) < fim);
-              if (choque && novo.conflitoAutorizado !== true) {
+              if (choque && mudouHorario && !livre(novo.status) && novo.conflitoAutorizado !== true) {
                 const erro = new Error(`Conflito de agenda: o horário ${novo.hora} se sobrepõe a outro agendamento. Atualize a agenda e confirme o conflito, se for intencional.`);
                 erro.codigo = 'CONFLITO_AGENDA';
                 erro.extra = {
