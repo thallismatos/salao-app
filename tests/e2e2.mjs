@@ -80,7 +80,7 @@ assert.equal(ag.status, 'Cancelado'); assert.equal(ag.canceladoPor, 'cliente');
 const pp = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(); vigiar(pp);
 await pp.goto(base + '/agendar/studio-da-bia');
 await pp.waitForSelector('#a-dia'); await semRolagem(pp, 'agendar');
-assert.match(await pp.textContent('#a-contato'), /Rua das Flores/);
+assert.match(await pp.textContent('#a-hero'), /Rua das Flores/);
 await pp.fill('#a-dia', alvo); await pp.dispatchEvent('#a-dia', 'change');
 await pp.waitForSelector('#a-horas .chip'); await pp.click('#a-horas .chip');
 await pp.fill('#a-nome', 'Joana Pix'); await pp.fill('#a-tel', '(11) 97777-6666'); await pp.check('#a-ok');

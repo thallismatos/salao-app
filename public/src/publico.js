@@ -172,17 +172,31 @@ function agendar(d, slug) {
   o.politica && h('div', { class: 'cartao destaque-suave', id: 'a-politica-texto' }, h('strong', {}, 'Cancelamento e faltas'), h('p', { class: 'muted' }, o.politica)),
   o.politica && h('label', { class: 'check' }, ciente, 'Li e concordo com a política de cancelamento'),
   erro, botao);
-  return h('div', { class: 'coluna' }, cabecalho(d.salao),
-    h('div', { class: 'ola' }, h('h2', { class: 'titulo-grande' }, 'Peça seu horário')),
-    h('p', { class: 'muted' }, 'Escolha o serviço, o dia e um horário livre. O salão confirma com você pelo WhatsApp.'),
-    (o.endereco || o.whatsapp) && h('div', { class: 'cartao', id: 'a-contato' },
-      o.endereco && h('p', {}, icone('alvo', 16), ' ', o.endereco), 
-      h('div', { class: 'acoes' },
-        o.endereco && h('a', { class: 'botao sec pequeno', id: 'a-como-chegar', href: linkComoChegar(o.endereco), target: '_blank', rel: 'noopener' }, 'Como chegar'),
-        o.whatsapp && h('a', { class: 'botao sec pequeno', href: wa(o.whatsapp, `Oi! Vim pelo link de agendamento do ${d.salao}.`), target: '_blank', rel: 'noopener' }, icone('chat', 16), 'WhatsApp'))),
+  const duracaoTxt = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}min` : ''}` : `${m} min`);
+  const hero = h('section', { class: 'hero-publico', id: 'a-hero' },
+    h('div', { class: 'hero-capa', 'aria-hidden': 'true' }, h('span', { class: 'hero-monograma' }, (d.salao || '?').trim().charAt(0).toUpperCase())),
+    h('h1', { class: 'hero-nome' }, d.salao),
+    o.endereco && h('p', { class: 'hero-end' }, icone('alvo', 16), ' ', o.endereco),
+    h('div', { class: 'hero-acoes' },
+      h('a', { class: 'botao grande', id: 'a-ir-form', href: '#a-form' }, icone('agenda', 18), 'Pedir horário'),
+      o.whatsapp && h('a', { class: 'botao sec grande', href: wa(o.whatsapp, `Oi! Vim pelo link de agendamento do ${d.salao}.`), target: '_blank', rel: 'noopener' }, icone('chat', 18), 'WhatsApp'),
+      o.endereco && h('a', { class: 'botao sec grande', id: 'a-como-chegar', href: linkComoChegar(o.endereco), target: '_blank', rel: 'noopener' }, 'Como chegar')));
+  const lista = h('section', { class: 'servicos-publico', id: 'a-servicos', 'aria-label': 'Serviços' }, h('h2', {}, 'Serviços'),
+    h('ul', { class: 'lista' }, o.servicos.map((x) => h('li', { class: 'item' },
+      h('div', { class: 'cresce' }, h('strong', {}, x.nome), h('span', { class: 'sub' }, duracaoTxt(x.duracao))),
+      h('strong', {}, x.preco ? fmtBRL(x.preco) : 'a combinar')))));
+  form.id = 'a-form';
+  const pagina = h('div', { class: 'coluna pagina-publica' }, hero, lista,
     d.portfolio?.length > 0 && h('section', { class: 'portfolio-publico', 'aria-label': 'Nossos trabalhos' }, h('h3', {}, 'Nossos trabalhos'),
       h('div', { class: 'portfolio-grade' }, d.portfolio.map((f) => h('figure', { class: 'portfolio-item' }, h('img', { src: `/api/publico/foto/${encodeURIComponent(slug)}/${encodeURIComponent(f.id)}`, alt: f.legenda || 'Trabalho do salão', loading: 'lazy' }), f.legenda && h('figcaption', {}, f.legenda))))),
+    h('h2', { class: 'titulo-form' }, 'Peça seu horário'),
+    h('p', { class: 'muted' }, 'Escolha o serviço, o dia e um horário livre. O salão confirma com você pelo WhatsApp.'),
     form);
+  // botão fixo no rodapé enquanto o formulário não aparece na tela
+  const fixo = h('a', { class: 'cta-fixo', href: '#a-form', id: 'a-cta-fixo' }, 'Pedir horário');
+  pagina.append(fixo);
+  if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => { fixo.hidden = e.isIntersecting; }, { threshold: 0.05 }).observe(form);
+  return pagina;
 }
 
 /** Link do horário: a cliente confirma, cancela ou remarca sozinha (dentro do prazo do salão). */

@@ -214,16 +214,30 @@ ok('caixa mostra a previsão das próximas 4 semanas');
 await p.evaluate(() => (location.hash = '#/inicio')); await p.waitForSelector('#ritmo-meta');
 ok('início mostra quanto faturar por dia para bater a meta');
 
-await p.evaluate(async () => { const db = await import('/src/db.js'); await db.salvar('vendas', { id: 'v1', data: new Date().toLocaleDateString('sv-SE'), produtoId: 'x', nome: 'Shampoo', qtd: 1, valor: 60, pagamento: 'PIX', profissionalId: 'p1', criadoEm: Date.now() }); });
+await p.evaluate(() => (location.hash = '#/estoque'));
+await p.click('button:has-text("Produto")');
+await p.getByLabel('Produto', { exact: true }).fill('Shampoo');
+await p.getByLabel('Quantidade em estoque agora').fill('5'); await p.getByLabel(/Preço de venda/).fill('60,00');
+await p.click('dialog[open] button[type=submit]'); await p.waitForSelector('dialog[open]', { state: 'detached' });
+await p.click('text=Shampoo'); await p.click('button:has-text("Vender")');
+await p.getByLabel('Quantidade (un)').fill('1'); await p.selectOption('select[name=profissionalId], dialog[open] select:has(option:text("Ana"))', { label: 'Ana' });
+await p.click('dialog[open] button[type=submit]'); await p.waitForSelector('dialog[open]', { state: 'detached' });
 await p.reload(); await p.waitForSelector('#abas a'); await p.evaluate(() => (location.hash = '#/relatorio'));
 await p.waitForFunction(() => /Comissão da equipe/.test(document.body.innerText) && /0 \+ 1/.test(document.body.innerText));
-ok('relatório mostra a venda de produto na comissão da profissional');
+ok('venda feita pelo formulário entra na comissão da profissional');
 await p.evaluate(() => { document.querySelector('#menu-conta, #btn-menu, [aria-label="Menu"]')?.click(); });
 await p.evaluate(async () => (await import('/src/acess.js')).salvar({ balcao: true }));
 assert.equal(await p.evaluate(() => document.documentElement.dataset.balcao), 'sim');
 assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('button')).minHeight), '52px');
 await p.evaluate(async () => (await import('/src/acess.js')).salvar({ balcao: false }));
 ok('modo balcão aumenta os botões e pode ser desligado');
+
+await p.evaluate(async () => { const db = await import('/src/db.js'); const rg = (await db.listar('config')).find((c) => c.id === 'regras'); await db.salvar('config', { ...rg, endereco: 'Rua das Flores, 10', online: { ...(rg.online || {}), ativo: true, dias: [0, 1, 2, 3, 4, 5, 6], inicio: '09:00', fim: '18:00', antecedenciaH: 0 } }); await (await import('/src/sync.js')).sincronizar(); });
+const pg = await ctx.newPage();
+await pg.goto(base + '/agendar/' + (await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('salao.sessao') || '{}'); return s.usuario?.slug || s.slug; })));
+await pg.waitForSelector('#a-hero'); assert.equal(await pg.locator('#a-servicos li').count() > 0, true); assert.equal(await pg.locator('#a-form').count(), 1);
+ok('página pública mostra capa, serviços com preço e o formulário');
+await pg.close();
 
 assert.deepEqual(erros, [], erros.join(' | '));
 await browser.close();
