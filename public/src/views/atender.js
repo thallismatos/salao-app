@@ -2,7 +2,7 @@ import { h, formulario, aviso, icone, janela } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
-import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante , servicosDoSalao , precoPadraoServico, tokenSeguro } from '../domain.js';
+import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante , servicosDoSalao , precoPadraoServico, tokenSeguro, resumoRecibo } from '../domain.js';
 import { abrirCliente } from './clientes.js';
 import { sugerirRetorno } from './agenda.js';
 import { resumoPreferencias } from './ficha.js';
@@ -12,12 +12,13 @@ function botaoRecibo(a) {
   const c = st.clientes.find((x) => x.id === a.clienteId);
   if (!c || !aceitaMensagens(c)) return null;
   const itens = a.itens?.length ? a.itens : [{ servico: a.servico, valor: a.valor }];
-  const pago = Math.max(0, a.valor - (a.creditoUsado || 0));
+  const r = resumoRecibo(a);
   const texto = [`*Recibo · ${st.regras.salao}*`, `${c.nome.split(' ')[0]}, obrigada pela visita!`, `Data: ${fmtData(a.data)}`, '',
     ...itens.map((i) => `• ${i.servico}: ${fmtBRL(i.valor || 0)}`),
     ...(a.creditoUsado ? [`Crédito usado: -${fmtBRL(a.creditoUsado)}`] : []),
-    `*Total: ${fmtBRL(pago)}* (${a.pagamento}${a.pagamento === 'Fiado' ? ', a pagar' : ''})`,
-    ...(a.giftValor ? [`Gift card: ${fmtBRL(a.giftValor)}${a.pagamentoRestante ? ` · restante em ${a.pagamentoRestante}` : ''}`] : [])].join('\n');
+    ...(r.gift ? [`Gift card: -${fmtBRL(r.gift)}`] : []),
+    ...(r.sinal ? [`Sinal já pago: -${fmtBRL(r.sinal)}`] : []),
+    `*${r.fiado ? 'Em aberto' : 'Total'}: ${fmtBRL(r.total)}* (${r.pagamento})`].join('\n');
   const semLink = linkWhatsApp(c.telefone, texto);
   if (!semLink) return null;
   const botao = h('a', { class: 'botao sec', id: 'btn-recibo', href: semLink, target: '_blank', rel: 'noopener' }, icone('chat', 18), 'Enviar recibo');

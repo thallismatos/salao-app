@@ -122,6 +122,13 @@ const cobertoAntes = (a) => (a.pagamento === 'Pacote' ? (a.valor || 0) : a.pagam
 export const aReceber = (atendimentos) => atendimentos.filter((a) => ehFiado(a) && !a.recebidoEm && liquido(a) > 0).sort((a, b) => a.data.localeCompare(b.data));
 export const totalAReceber = (atendimentos) => arredonda(aReceber(atendimentos).reduce((s, a) => s + liquido(a), 0));
 export const valorLiquido = liquido;
+/** Valores do recibo (página pública e WhatsApp): o que já foi abatido e o que resta. */
+export function resumoRecibo(a) {
+  const valor = Number(a.valor) || 0, credito = Number(a.creditoUsado) || 0, sinal = Number(a.sinalAbatido) || 0;
+  const gift = Number(a.giftValor ?? (a.pagamento === 'Gift card' ? valor - credito : 0)) || 0;
+  const total = Math.max(0, arredonda(valor - credito - gift - sinal));
+  return { credito, gift, sinal, total, pagamento: a.pagamentoRestante || a.pagamento || '', fiado: ehFiado(a) && !a.recebidoEm && total > 0 };
+}
 export function caixaDoDia(data, atendimentos, gastos = [], agendamentos = [], vendas = [], presentes = []) {
   const entradas = {};
   const soma = (forma, v) => { entradas[forma] = arredonda((entradas[forma] || 0) + v); };

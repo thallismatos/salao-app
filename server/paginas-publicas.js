@@ -1,4 +1,4 @@
-import { statsCliente, telefoneWhatsApp as numeroZap } from '../public/src/domain.js';
+import { statsCliente, telefoneWhatsApp as numeroZap, resumoRecibo } from '../public/src/domain.js';
 // Endpoints públicos do salão, cartões, presentes, titularidade e agendamento online.
 // Regras e contratos HTTP permanecem compatíveis com o servidor anterior.
 const TOKEN_OK = /^[a-z2-9]{10,40}$/;
@@ -79,8 +79,7 @@ export function criarHandlerPaginasPublicas(deps) {
         whatsapp: numeroZap(regras.whatsapp),
         fidelidade: { atual: st.carimbosNoCartao, meta: regras.visitasPremio, liberado: st.premioLiberado, premio: regras.premio },
         salao: regras.salao, nome: String(cliente.nome || '').split(' ')[0], data: a.data, itens,
-        credito: Number(a.creditoUsado) || 0, total: Math.max(0, (Number(a.valor) || 0) - (Number(a.creditoUsado) || 0)),
-        pagamento: a.pagamento || '', fiado: a.pagamento === 'Fiado' && !a.recebidoEm,
+        ...resumoRecibo(a),
       });
     }
 
