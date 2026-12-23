@@ -26,7 +26,7 @@ export function vRelatorio() {
   const ym = mesSel();
   const r = relatorioMes(ym, { atendimentos: st.atendimentos, gastos: st.gastos, regras: st.regras, presentes: st.presentes, agendamentos: st.agendamentos, clientes: st.clientes, produtos: st.produtos, vendas: st.vendas, hoje: hojeISO() });
   const s = r.resumo;
-  const comissoes = comissoesMes(ym, st.atendimentos, st.regras, st.vendas);
+  const comissoes = comissoesMes(ym, st.atendimentos, st.regras);
   const canc = cancelamentosPorMes(ym, st.agendamentos);
   const ret = retencaoMes(ym, st.clientes, st.atendimentos, hojeISO());
   const destaque = (rotulo, valor, sub) => h('div', { class: 'rel-kpi' }, h('span', {}, rotulo), h('strong', {}, valor), sub && h('small', {}, sub));
@@ -50,8 +50,8 @@ export function vRelatorio() {
     s.descontos > 0 && h('p', { class: 'rel-linha' }, `Descontos dados em crédito de clientes: ${fmtBRL(s.descontos)}.`),
     tabela('Lucro por serviço', ['Serviço', 'Qtd', 'Receita', 'Produtos', 'Lucro', 'Margem'],
       r.lucroServicos.map((l) => [l.nome, String(l.qtd), fmtBRL(l.receita), fmtBRL(l.custo), fmtBRL(l.lucro), pct(l.margem)]), 'Nenhum atendimento neste mês.'),
-    comissoes.linhas.length > 0 && tabela('Comissão da equipe', ['Profissional', 'Atend. + vendas', 'Receita', '%', 'Comissão'],
-      [...comissoes.linhas.map((l) => [l.nome, `${l.atendimentos}${l.vendas ? ` + ${l.vendas}` : ''}`, fmtBRL(l.receita), `${l.pct}%`, fmtBRL(l.comissao)]), ['Total a pagar', '', '', '', fmtBRL(comissoes.totalComissao)]], ''),
+    comissoes.linhas.length > 0 && tabela('Comissão da equipe', ['Profissional', 'Atend.', 'Receita', '%', 'Comissão'],
+      [...comissoes.linhas.map((l) => [l.nome, String(l.atendimentos), fmtBRL(l.receita), `${l.pct}%`, fmtBRL(l.comissao)]), ['Total a pagar', '', '', '', fmtBRL(comissoes.totalComissao)]], ''),
     tabela('Gastos por categoria', ['Categoria', 'Valor'], r.gastosPorCategoria.map((g) => [g.nome, fmtBRL(g.valor)]), 'Nenhum gasto neste mês.'),
     tabela('Formas de pagamento', ['Forma', 'Valor'], s.porPagamento.map((g) => [g.nome, fmtBRL(g.valor)]), 'Sem pagamentos neste mês.'),
     h('section', { class: 'rel-bloco' },

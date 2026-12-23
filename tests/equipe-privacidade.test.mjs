@@ -105,13 +105,13 @@ test('previsão de caixa e meta por dia calculam semanas e dias restantes', asyn
   assert.equal(m.porDia, 200);
 });
 
-test('comissão inclui venda de produto e meta ignora dias de folga', async () => {
+test('comissão ignora venda de produto e meta ignora dias de folga', async () => {
   const { comissoesMes, csvComissoes, diasFechadosDoMes } = await import('../public/src/domain.js');
   const regras = { profissionais: [{ id: 'p1', nome: 'Ana', comissao: 10 }], bloqueios: [{ id: 'b1', data: '2030-01-15', motivo: 'Folga' }] };
   const c = comissoesMes('2030-01', [{ data: '2030-01-05', valor: 100, profissionalId: 'p1' }], regras, [{ data: '2030-01-06', valor: 50, profissionalId: 'p1' }, { data: '2030-02-01', valor: 999, profissionalId: 'p1' }]);
-  assert.equal(c.linhas[0].receita, 150);
-  assert.equal(c.linhas[0].comissao, 15);
-  assert.equal(c.linhas[0].vendas, 1);
-  assert.match(csvComissoes(c, '2030-01'), /Ana;1;150,00;10%;15,00/);
+  assert.equal(c.linhas[0].receita, 100);
+  assert.equal(c.linhas[0].comissao, 10);
+  assert.equal(c.linhas[0].atendimentos, 1);
+  assert.match(csvComissoes(c, '2030-01'), /Ana;1;100,00;10%;10,00/);
   assert.deepEqual(diasFechadosDoMes(regras, '2030-01-07'), ['2030-01-15']);
 });

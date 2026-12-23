@@ -12,16 +12,14 @@ export function statusPresente(g, atendimentos, hoje) {
   return { usado, saldo, status: saldo <= 0 ? 'Usado' : vencido ? 'Vencido' : 'Ativo', utilizavel: saldo > 0 && !vencido };
 }
 
-export function comissoesMes(ym, atendimentos, regras, vendas = []) {
+export function comissoesMes(ym, atendimentos, regras) {
   const profs = regras?.profissionais || [];
   const doMes = atendimentos.filter((a) => a.data.startsWith(ym) && !a.premio);
-  const vendasDoMes = vendas.filter((v) => (v.data || '').startsWith(ym));
   const linhas = profs.map((p) => {
     const meus = doMes.filter((a) => a.profissionalId === p.id);
-    const minhasVendas = vendasDoMes.filter((v) => v.profissionalId === p.id);
-    const receita = arredonda(meus.reduce((s, a) => s + (a.valor || 0) - (a.creditoUsado || 0), 0) + minhasVendas.reduce((s, v) => s + (v.valor || 0), 0));
+    const receita = arredonda(meus.reduce((s, a) => s + (a.valor || 0) - (a.creditoUsado || 0), 0));
     const pct = Number(p.comissao) || 0;
-    return { id: p.id, nome: p.nome, atendimentos: meus.length, vendas: minhasVendas.length, receita, pct, comissao: arredonda((receita * pct) / 100) };
+    return { id: p.id, nome: p.nome, atendimentos: meus.length, receita, pct, comissao: arredonda((receita * pct) / 100) };
   });
   const semProf = doMes.filter((a) => !a.profissionalId || !profs.some((p) => p.id === a.profissionalId));
   return { linhas, semProfissional: semProf.length, totalComissao: arredonda(linhas.reduce((s, l) => s + l.comissao, 0)) };
