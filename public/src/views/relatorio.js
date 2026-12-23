@@ -1,7 +1,7 @@
 // Relatório do mês: página pensada para imprimir ou "Salvar como PDF" (somente a dona).
 import { h, icone } from '../ui.js';
 import { st } from '../estado.js';
-import { fmtBRL, relatorioMes, fmtData, hojeISO, comissoesMes, csvContador, cancelamentosPorMes, retencaoMes } from '../domain.js';
+import { fmtBRL, relatorioMes, fmtData, hojeISO, comissoesMes, csvContador, csvComissoes, cancelamentosPorMes, retencaoMes } from '../domain.js';
 import { mesSel, seletorMes } from './mes.js';
 
 const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
@@ -37,6 +37,7 @@ export function vRelatorio() {
       h('div', { class: 'acoes' },
         h('button', { id: 'btn-csv-receitas', class: 'sec', onclick: () => baixarCsv(`receitas-${ym}.csv`, csvContador(ym, st).receitas) }, 'Receitas (CSV)'),
         h('button', { id: 'btn-csv-despesas', class: 'sec', onclick: () => baixarCsv(`despesas-${ym}.csv`, csvContador(ym, st).despesas) }, 'Despesas (CSV)')),
+        comissoes.linhas.length > 0 && h('button', { id: 'btn-csv-comissao', class: 'sec', onclick: () => baixarCsv(`comissao-${ym}.csv`, csvComissoes(comissoes, ym)) }, 'Comissão (CSV)'),
       h('p', { class: 'muted pequeno' }, 'Os CSV são para o contador: sem nomes de clientes. Na janela do PDF, escolha "Salvar como PDF" como impressora.')),
     h('header', { class: 'rel-cabeca' }, h('h2', {}, st.regras.salao), h('p', {}, `Relatório de ${nomeMes(ym)}`), h('small', {}, `Gerado em ${fmtData(hojeISO())}`)),
     h('div', { class: 'rel-kpis' },

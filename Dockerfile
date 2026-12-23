@@ -1,5 +1,5 @@
 # node:sqlite (usado pelo app) só dispensa opção experimental a partir da 22.13; a tag 22-slim recebe as correções de segurança.
-FROM node:22.13.0-slim
+FROM node:22-slim
 ENV NODE_ENV=production DATA_DIR=/dados BACKUP_DIR=/backups PORT=8080
 WORKDIR /app
 COPY package.json ./

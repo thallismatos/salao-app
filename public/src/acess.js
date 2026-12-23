@@ -7,6 +7,7 @@ export function aplicar(p = ler()) {
   set('fonte', ['g', 'gg'].includes(p.fonte) ? p.fonte : '');
   set('dens', ['compacta', 'grande'].includes(p.dens) ? p.dens : '');
   set('cor', ['rosa', 'marrom', 'oliva'].includes(p.cor) ? p.cor : '');
+  set('balcao', p.balcao ? 'sim' : '');
   set('tema', ['claro', 'escuro'].includes(p.tema) ? p.tema : '');
   set('contraste', p.contraste ? 'alto' : '');
   set('movimento', p.movimento ? 'menos' : '');

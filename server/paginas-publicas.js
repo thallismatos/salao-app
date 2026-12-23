@@ -1,3 +1,4 @@
+import { statsCliente, telefoneWhatsApp as numeroZap, resumoRecibo } from '../public/src/domain.js';
 // Endpoints públicos do salão, cartões, presentes, titularidade e agendamento online.
 // Regras e contratos HTTP permanecem compatíveis com o servidor anterior.
 const TOKEN_OK = /^[a-z2-9]{10,40}$/;
@@ -62,6 +63,24 @@ export function criarHandlerPaginasPublicas(deps) {
       const b64 = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(f?.img || '')?.[1];
       if (!b64) throw new ErroHttp(404, 'Foto não encontrada');
       return responder(res, 200, Buffer.from(b64, 'base64'), 'image/jpeg', { 'Cache-Control': 'public, max-age=300', 'Cross-Origin-Resource-Policy': 'same-origin' });
+    }
+
+    // Recibo do atendimento: o token do link é o segredo, como no cartão.
+    if ((m = /^GET \/api\/publico\/recibo\/([^/]+)$/.exec(rota))) {
+      limitar(`recibo:${ip}`, 60, 60_000);
+      const achado = /^[A-Za-z0-9_-]{12,64}$/.test(m[1]) ? banco.registroPorToken('atendimentos', m[1]) : null;
+      const a = achado?.dados;
+      const cliente = a && banco.lista(achado.usuarioId, 'clientes').find((c) => c.id === a.clienteId);
+      if (!cliente) throw new ErroHttp(404, 'Recibo não encontrado');
+      const itens = (a.itens?.length ? a.itens : [{ servico: a.servico, valor: a.valor }]).map((i) => ({ servico: i.servico, valor: Number(i.valor) || 0 }));
+      const regras = regrasDe(achado.usuarioId);
+      const st = statsCliente(cliente, banco.lista(achado.usuarioId, 'atendimentos'), regras, hojeNoSalao());
+      return json(res, 200, {
+        whatsapp: numeroZap(regras.whatsapp),
+        fidelidade: { atual: st.carimbosNoCartao, meta: regras.visitasPremio, liberado: st.premioLiberado, premio: regras.premio },
+        salao: regras.salao, nome: String(cliente.nome || '').split(' ')[0], data: a.data, itens,
+        ...resumoRecibo(a),
+      });
     }
 
     // Agendamento online: a cliente vê só horários livres (sem dados de ninguém) e envia um PEDIDO que a dona aprova.

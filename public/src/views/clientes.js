@@ -2,7 +2,7 @@ import { h, formulario, icone, copiar } from '../ui.js';
 import * as db from '../db.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, norm, linkCartao, linkEntrada, ehDona } from '../estado.js';
 import {
-  ORIGENS, fmtData, fmtBRL, kpisCliente, novoId, tokenSeguro, codigoQR, linkWhatsApp, mensagemRetorno, quando, proximoAgendamento, lerAniversario, fmtAniversario } from '../domain.js';
+  ORIGENS, fmtData, fmtBRL, kpisCliente, novoId, tokenSeguro, codigoQR, linkWhatsApp, mensagemRetorno, quando, proximoAgendamento, lerAniversario, fmtAniversario , linhaDoTempo , situacaoMimo } from '../domain.js';
 import { qrSvg } from '../qr.js';
 import { blocoFicha, fotosDa } from './ficha.js';
 import { abrirAgendamento } from './agenda.js';
@@ -120,7 +120,7 @@ export function vCliente(id) {
   const cr = credito(c);
   const parou = !aceitaMensagens(c);
   const linkRetorno = !parou && linkWhatsApp(c.telefone, mensagemRetorno(c, s, st.regras));
-  const linkEnviarCartao = c.token && linkWhatsApp(c.telefone, `Oi ${c.nome.split(' ')[0]}! Este é o seu cartão fidelidade do ${st.regras.salao}: ${linkCartao(c)}`);
+  const linkEnviarCartao = !parou && c.token && linkWhatsApp(c.telefone, `Oi ${c.nome.split(' ')[0]}! Este é o seu cartão fidelidade do ${st.regras.salao}: ${linkCartao(c)}`);
   const prox = proximoAgendamento(st.agendamentos, c.id, hoje());
   const indicadas = st.clientes.filter((x) => x.indicadaPor === c.id);
   const indicadora = c.indicadaPor && clientePorId(c.indicadaPor);
@@ -165,6 +165,8 @@ export function vCliente(id) {
     blocoFicha(c),
     c.obs && h('p', {}, c.obs),
     ehDona() && h('div', { class: 'acoes' }, h('button', { class: 'sec pequeno', onclick: () => exportarCliente(c) }, 'Exportar dados desta cliente')),
+    blocoMimo(c),
+    blocoLinhaDoTempo(c),
     h('h2', {}, 'Histórico'),
     s.historico.length
       ? h('ul', { class: 'lista' }, s.historico.map((a) => h('li', {}, h('button', { class: 'item item-botao', onclick: () => abrirAtendimentoEdicao(a) },
@@ -234,4 +236,32 @@ export function exportarCliente(c) {
   };
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(pacote, null, 2)], { type: 'application/json' })), download: `dados-${c.nome.split(' ')[0].toLowerCase()}.json` });
   document.body.append(a); a.click(); a.remove();
+}
+
+const ICONE_TEMPO = { atendimento: '✂️', recebido: '💰', cancelado: '✖️', faltou: '⚠️', agendado: '📅', foto: '📷', cadastro: '⭐' };
+function blocoLinhaDoTempo(c) {
+  const ev = linhaDoTempo(c, { atendimentos: st.atendimentos, agendamentos: st.agendamentos, fotos: st.fotos || [] });
+  if (ev.length < 2) return null;
+  return h('details', { class: 'cartao', id: 'linha-tempo' },
+    h('summary', {}, `Linha do tempo (${ev.length})`),
+    h('ol', { class: 'lista tempo' }, ev.slice(0, 60).map((e) => h('li', { class: 'item' },
+      h('span', { 'aria-hidden': 'true' }, ICONE_TEMPO[e.tipo] || '•'),
+      h('div', { class: 'cresce' }, h('strong', {}, e.titulo), h('span', { class: 'sub' }, fmtData(e.data))),
+      e.valor ? h('span', {}, fmtBRL(e.valor)) : null))),
+    ev.length > 60 ? h('p', { class: 'muted pequeno' }, `Mostrando os 60 mais recentes de ${ev.length}.`) : null);
+}
+
+function blocoMimo(c) {
+  if (!moduloAtivo(st.regras, 'aniversario')) return null;
+  const m = situacaoMimo(c, hoje());
+  if (!m) return null;
+  const ate = fmtData(m.ate);
+  return h('div', { class: 'cartao', id: 'bloco-mimo' },
+    h('h3', {}, '🎂 Mimo de aniversário'),
+    m.estado === 'usado'
+      ? h('p', { class: 'muted pequeno' }, `Já usado em ${fmtData(m.usadoEm)}.`)
+      : h('p', { class: 'pequeno' }, `${st.regras.mimoAniversario || 'Mimo do mês'} · vale até ${ate}.`),
+    ehDona() && h('div', { class: 'acoes' }, m.estado === 'usado'
+      ? h('button', { class: 'sec pequeno', onclick: async () => { const { mimoUsadoEm, ...r } = c; await db.salvar('clientes', r); app.render(); } }, 'Desfazer')
+      : h('button', { class: 'sec pequeno', id: 'btn-mimo-usado', onclick: async () => { await db.salvar('clientes', { ...c, mimoUsadoEm: hoje() }); app.render(); } }, 'Marcar como usado')));
 }

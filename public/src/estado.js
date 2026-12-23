@@ -1,6 +1,6 @@
 // Estado do app em memória e atalhos usados por todas as telas.
 import * as db from './db.js';
-import { REGRAS_PADRAO, hojeISO, somarDias, statsCliente, saldoCredito, statusPresente, aceitaMensagens, pedidosAbertos, estoqueBaixo, resumoAgenda, aConfirmar, projecaoReceita, diasEntre, aniversariantes, pacotesAtencao, moduloAtivo, tokenSeguro, aReceber, totalAReceber, diasEntre as diasEntreDatas, fmtData as fmtDataCurta } from './domain.js';
+import { fixasParaLancar, REGRAS_PADRAO, hojeISO, somarDias, statsCliente, saldoCredito, statusPresente, aceitaMensagens, pedidosAbertos, estoqueBaixo, resumoAgenda, aConfirmar, projecaoReceita, diasEntre, aniversariantes, pacotesAtencao, moduloAtivo, tokenSeguro, aReceber, totalAReceber, diasEntre as diasEntreDatas, fmtData as fmtDataCurta } from './domain.js';
 
 export const st = {
   conta: null,
@@ -17,6 +17,17 @@ export async function carregar() {
   );
   Object.assign(st, { clientes, atendimentos, gastos, agendamentos, presentes, produtos, fotos, vendas });
   st.regras = { ...REGRAS_PADRAO, salao: st.conta?.salao || REGRAS_PADRAO.salao, ...config.find((c) => c.id === 'regras') };
+  if (st.conta && ehDona()) await lancarFixas();
+}
+
+/** Lança as despesas fixas do mês (uma vez cada), sem sobrescrever um lançamento que já exista. */
+async function lancarFixas() {
+  const pend = fixasParaLancar(st.regras.fixas, hojeISO());
+  if (!pend.length) return;
+  for (const { gasto } of pend) {
+    const novo = await db.criarAutomatico('gastos', gasto);
+    if (novo) st.gastos.push(novo);
+  }
 }
 
 export const hoje = () => hojeISO();

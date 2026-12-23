@@ -2,7 +2,7 @@
 import { h, icone, copiar, aviso } from '../ui.js';
 import * as db from '../db.js';
 import { st, app } from '../estado.js';
-import { SERVICOS, opcoesOnline, parseValor } from '../domain.js';
+import { SERVICOS, opcoesOnline, parseValor , servicosDoSalao } from '../domain.js';
 import { qrSvg } from '../qr.js';
 
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -26,7 +26,7 @@ export function vOnline() {
   const intervalo = h('input', { type: 'text', inputmode: 'numeric', id: 'o-intervalo', value: String(o.intervaloMin), autocomplete: 'off' });
   const maxDias = h('input', { type: 'text', inputmode: 'numeric', id: 'o-max', value: String(o.maxDias), autocomplete: 'off' });
   const dias = DIAS.map((d, i) => ({ i, el: h('input', { type: 'checkbox', checked: o.dias.includes(i), 'aria-label': d }) }));
-  const servs = SERVICOS.filter((s) => s !== 'Outro').map((s) => ({
+  const servs = servicosDoSalao(st.regras).filter((s) => s !== 'Outro').map((s) => ({
     s, oferece: h('input', { type: 'checkbox', checked: o.servicos.includes(s), 'aria-label': `Oferecer ${s}` }),
     dur: h('input', { type: 'text', inputmode: 'numeric', value: String(o.duracoes[s] || 60), 'aria-label': `Duração de ${s} em minutos`, autocomplete: 'off', style: 'width:72px' }),
     preco: h('input', { type: 'text', inputmode: 'decimal', value: o.precos[s] ? String(o.precos[s]).replace('.', ',') : '', placeholder: 'R$', 'aria-label': `Preço de ${s} em reais`, autocomplete: 'off', style: 'width:84px' }),
@@ -60,6 +60,7 @@ export function vOnline() {
       const diasSel = dias.filter((d) => d.el.checked).map((d) => d.i);
       const servicos = servs.filter((x) => x.oferece.checked).map((x) => x.s);
       if (ativo.checked && (!diasSel.length || !servicos.length)) { erro.textContent = 'Escolha pelo menos um dia e um serviço.'; return; }
+      if (st.regras.catalogo?.length) st.regras = { ...st.regras, catalogo: st.regras.catalogo.map((c) => ({ ...c, dur: st.regras.online.duracoes?.[c.nome] || c.dur, preco: st.regras.online.precos?.[c.nome] ?? 0 })) };
       await db.salvar('config', { ...st.regras, online: { ativo: ativo.checked, prazoCancelarH: pz, prazoSinalH: ps, intervaloMin: iv, pix: { chave: pixChave.value.trim(), nome: pixNome.value.trim(), cidade: pixCidade.value.trim(), sinalPct: pct }, inicio: inicio.value, fim: fim.value, passo: Number(passo.value), antecedenciaH: a, maxDias: md, dias: diasSel, servicos, duracoes, precos, politica: politica.value.trim() } });
       aviso('Salvo.');
       app.render();

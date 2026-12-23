@@ -11,6 +11,22 @@ const LIMITE_PAGINA_BYTES = 3_000_000; // tamanho aproximado de cada resposta de
 export const MAX_MUDANCAS = 500;
 const PAGINA = 2000;
 
+/** A funcionária recebe as regras sem a meta de faturamento e sem o percentual de comissão. */
+export function ocultarParaEquipe(regras) {
+  const { meta, fixas, ...resto } = regras;
+  if (Array.isArray(resto.profissionais)) resto.profissionais = resto.profissionais.map(({ comissao, ...p }) => p);
+  return resto;
+}
+
+/** Campos que só a dona altera: em registro existente vale o do servidor; em registro novo são descartados. */
+const SO_DONA = { clientes: ['bloqueioOnline', 'importada'], agendamentos: ['sinal', 'sinalRecebidoEm'] };
+function protegerCamposDaDona(m, existente) {
+  for (const campo of SO_DONA[m.tipo] || []) {
+    if (existente && existente[campo] !== undefined) m.dados[campo] = existente[campo];
+    else delete m.dados[campo];
+  }
+}
+
 export function abrirBanco(caminho, { chave = null } = {}) {
   const cifra = criarCifra(chave);
   const db = new DatabaseSync(caminho);
@@ -82,9 +98,26 @@ export function abrirBanco(caminho, { chave = null } = {}) {
 
   const q = (sql) => db.prepare(sql);
   const ler = (r) => JSON.parse(cifra.decifrar(r.dados));
-  const TOKENS = ['clientes', 'presentes', 'agendamentos'];
+  const TOKENS = ['clientes', 'presentes', 'agendamentos', 'atendimentos'];
   /** O token dos links públicos fica no banco só como hash (SHA-256): um backup vazado não revela os links. Os tokens são aleatórios e longos, então o hash simples basta. */
   const hashToken = (t) => 'h1:' + createHash('sha256').update('salao-token:' + t).digest('hex');
+
+  // Uma única vez: reenvia as regras aos aparelhos, para a equipe trocar a cópia antiga (com meta e comissão) pela filtrada.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (q('PRAGMA user_version').get().user_version < 1) {
+      for (const r of q("SELECT usuario_id FROM registros WHERE tipo = 'config' AND id = 'regras' AND apagado = 0").all()) {
+        const { rev } = q('UPDATE usuarios SET rev = rev + 1 WHERE id = ? RETURNING rev').get(r.usuario_id);
+        q("UPDATE registros SET rev = ?, atualizado = atualizado + 1 WHERE usuario_id = ? AND tipo = 'config' AND id = 'regras'").run(rev, r.usuario_id);
+      }
+      db.exec('PRAGMA user_version = 1');
+    }
+    if (q('PRAGMA user_version').get().user_version < 2) {
+      for (const c of ['aparelho TEXT', 'criada INTEGER', 'ultimo_uso INTEGER']) { try { db.exec(`ALTER TABLE sessoes ADD COLUMN ${c}`); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; } }
+      db.exec('PRAGMA user_version = 2');
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
 
   // Migrações de privacidade: apagados não guardam dados pessoais; token ganha coluna própria; criptografa o que ainda está em texto puro.
   q("UPDATE registros SET dados = '{}', token = NULL WHERE apagado = 1 AND dados != '{}'").run();
@@ -111,12 +144,13 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     }
   }
 
-  function gravar(usuarioId, m) {
+  function gravar(usuarioId, m, porEquipe = false) {
     // Só aceita se for mais novo que o que já existe (último a editar vence).
     const atual = q('SELECT atualizado, dados, apagado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
     if (atual && atual.atualizado >= m.atualizado) return false;
     const tipoMudanca = m.apagado ? 'apagado' : (atual && !atual.apagado ? 'alterado' : 'novo');
     if (atual && !atual.apagado && !m.apagado && !m.titular) preservarDoServidor(m, ler(atual));
+    if (porEquipe && !m.apagado) protegerCamposDaDona(m, atual && !atual.apagado ? ler(atual) : null);
     const rev = q('UPDATE usuarios SET rev = rev + 1 WHERE id = ? RETURNING rev').get(usuarioId).rev;
     // Registro apagado fica só como "lápide" (id + data), sem nenhum dado pessoal.
     const dados = m.apagado ? '{}' : cifra.cifrar(JSON.stringify(m.dados));
@@ -154,10 +188,22 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     usuarioPorId: (id) => q('SELECT * FROM usuarios WHERE id = ?').get(id),
     slugLivre: (slug) => !q('SELECT 1 AS x FROM usuarios WHERE slug = ?').get(slug),
 
-    criarSessao(hash, usuarioId, expira, funcionarioId = null) {
+    criarSessao(hash, usuarioId, expira, funcionarioId = null, aparelho = '') {
       q('DELETE FROM sessoes WHERE expira < ?').run(Date.now());
-      q('INSERT INTO sessoes (hash, usuario_id, expira, funcionario_id) VALUES (?, ?, ?, ?)').run(hash, usuarioId, expira, funcionarioId);
+      const agora = Date.now();
+      q('INSERT INTO sessoes (hash, usuario_id, expira, funcionario_id, aparelho, criada, ultimo_uso) VALUES (?, ?, ?, ?, ?, ?, ?)').run(hash, usuarioId, expira, funcionarioId, String(aparelho).slice(0, 60), agora, agora);
     },
+    /** Aparelhos conectados da dona (ou de uma funcionária). O `id` é o número interno da linha, sem expor o hash. */
+    aparelhos(usuarioId, funcionarioId = null) {
+      const base = 'SELECT rowid AS id, hash, aparelho, criada, ultimo_uso FROM sessoes WHERE usuario_id = ? AND expira > ? AND ';
+      return funcionarioId ? q(base + 'funcionario_id = ? ORDER BY ultimo_uso DESC').all(usuarioId, Date.now(), funcionarioId) : q(base + 'funcionario_id IS NULL ORDER BY ultimo_uso DESC').all(usuarioId, Date.now());
+    },
+    apagarAparelho(usuarioId, funcionarioId, id) {
+      return funcionarioId ? q('DELETE FROM sessoes WHERE rowid = ? AND usuario_id = ? AND funcionario_id = ?').run(id, usuarioId, funcionarioId).changes
+        : q('DELETE FROM sessoes WHERE rowid = ? AND usuario_id = ? AND funcionario_id IS NULL').run(id, usuarioId).changes;
+    },
+    tocarSessao(hash) { q('UPDATE sessoes SET ultimo_uso = ? WHERE hash = ? AND (ultimo_uso IS NULL OR ultimo_uso < ?)').run(Date.now(), hash, Date.now() - 600_000); },
+    /** Dona ou funcionária: os dados são sempre os da conta (usuario_id); `func` identifica a funcionária, se for o caso. */
     /** Dona ou funcionária: os dados são sempre os da conta (usuario_id); `func` identifica a funcionária, se for o caso. */
     usuarioDaSessao(hash) {
       const r = q('SELECT u.*, s.funcionario_id AS func_id FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.hash = ? AND s.expira > ?').get(hash, Date.now());
@@ -217,17 +263,23 @@ export function abrirBanco(caminho, { chave = null } = {}) {
         const resumo = {};
         for (let m of mudancas) {
           if (m.tipo === 'agendamentos' && !m.apagado) {
-            const existente = q('SELECT atualizado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.id);
+            const existente = q('SELECT atualizado, apagado, dados FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
             // Mudanças antigas/duplicadas não devem gerar conflito nem bloquear o lote.
             if (!existente || m.atualizado > existente.atualizado) {
               const novo = m.dados;
+              // Só reavalia o choque quando o horário passa a ser ocupado de outra forma:
+              // mudar o status de um encaixe já autorizado não pede nova autorização.
+              const livre = (s) => ['Cancelado', 'Faltou'].includes(s);
+              const antes = existente && !existente.apagado ? ler(existente) : null;
+              const mudouHorario = !antes || livre(antes.status)
+                || ['data', 'hora', 'duracao', 'profissionalId'].some((c) => String(antes[c] ?? '') !== String(novo[c] ?? ''));
               const ativos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId).map(ler);
               const inicio = (hora) => { const [h, min] = String(hora || '').split(':').map(Number); return h * 60 + min; };
               const ini = inicio(novo.hora), fim = ini + (Number(novo.duracao) || 60);
               const choque = ativos.find((a) => a.id !== m.id && a.data === novo.data && !['Cancelado', 'Faltou'].includes(a.status)
                 && !(novo.profissionalId && a.profissionalId && novo.profissionalId !== a.profissionalId)
                 && ini < inicio(a.hora) + (Number(a.duracao) || 60) && inicio(a.hora) < fim);
-              if (choque && novo.conflitoAutorizado !== true) {
+              if (choque && mudouHorario && !livre(novo.status) && novo.conflitoAutorizado !== true) {
                 const erro = new Error(`Conflito de agenda: o horário ${novo.hora} se sobrepõe a outro agendamento. Atualize a agenda e confirme o conflito, se for intencional.`);
                 erro.codigo = 'CONFLITO_AGENDA';
                 erro.extra = {
@@ -243,7 +295,7 @@ export function abrirBanco(caminho, { chave = null } = {}) {
               m = { ...m, dados };
             }
           }
-          const r = gravar(usuarioId, m);
+          const r = gravar(usuarioId, m, !!permissao);
           if (r) { aceitos++; const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 }); k[r]++; }
         }
         const linhas = db.prepare(`SELECT * FROM registros WHERE usuario_id = ? AND rev > ? AND tipo IN (${tiposLeitura.map(() => '?').join(',')}) ORDER BY rev LIMIT ?`).all(usuarioId, desde, ...tiposLeitura, PAGINA + 1);
@@ -252,6 +304,7 @@ export function abrirBanco(caminho, { chave = null } = {}) {
         for (let i = 0; i < corte; i++) { bytes += (linhas[i].dados || '').length; if (bytes > LIMITE_PAGINA_BYTES && i > 0) { corte = i; break; } }
         const mais = linhas.length > corte;
         const lote = linhas.slice(0, corte).map(linha);
+        if (permissao) for (const m of lote) if (m.tipo === 'config' && !m.apagado) m.dados = ocultarParaEquipe(m.dados);
         const rev = mais ? lote[lote.length - 1].rev : q('SELECT rev FROM usuarios WHERE id = ?').get(usuarioId).rev;
         return { rev, mais, aceitos, recusados, resumo, mudancas: lote };
       } catch (e) {

@@ -1,11 +1,11 @@
 // Gastos, gift cards e retornos.
 import { h, formulario, janela, icone, copiar } from '../ui.js';
 import * as db from '../db.js';
-import { st, app, hoje, statusGift, linkPresente, pendentesRetorno } from '../estado.js';
+import { st, app, hoje, statusGift, linkPresente, pendentesRetorno, ehDona } from '../estado.js';
 import { abrirAgendamento } from './agenda.js';
 import {
   PAGAMENTOS_GASTO, CATEGORIAS, fmtData, fmtBRL, parseValor, novoId, tokenSeguro, somarDias, linkWhatsApp, mensagemRetorno,
-  telefoneWhatsApp,
+  telefoneWhatsApp, totalFixas,
 } from '../domain.js';
 import { mesSel, seletorMes } from './mes.js';
 
@@ -44,7 +44,8 @@ export function vGastos() {
     h('div', { class: 'cartao resumo-gastos' },
       h('div', {}, h('span', { class: 'rotulo' }, 'Gastos do mês'), h('strong', { class: 'grande-num' }, fmtBRL(total))),
       aPagar.length > 0 && h('div', {}, h('span', { class: 'rotulo' }, 'A pagar (todos os meses)'), h('strong', { class: 'grande-num neg' }, fmtBRL(aPagar.reduce((s, g) => s + g.valor, 0))))),
-    h('div', { class: 'acoes' }, h('button', { onclick: () => abrirGasto() }, icone('mais_', 18), 'Novo gasto')),
+    h('div', { class: 'acoes' }, h('button', { onclick: () => abrirGasto() }, icone('mais_', 18), 'Novo gasto'),
+      ehDona() && h('button', { class: 'sec', id: 'btn-fixas', onclick: gerenciarFixas }, 'Despesas fixas')),
     doMes.length ? h('ul', { class: 'lista' }, doMes.map((g) => h('li', { class: 'item' },
       h('div', { class: 'cresce' }, h('strong', {}, g.descricao), h('span', { class: 'sub' }, `${g.categoria} · ${fmtData(g.data)} · ${g.tipo}`)),
       h('div', { class: 'direita' }, h('strong', {}, fmtBRL(g.valor)),
@@ -131,4 +132,39 @@ export function vRetornos() {
     listaRetorno('Prêmio liberado', premios, true),
     listaRetorno('Chamar agora', chamar, false),
     listaRetorno(`Sumidas (${st.regras.diasSumida}+ dias)`, sumidas, false));
+}
+
+function gerenciarFixas() {
+  const caixa = h('div', { class: 'campos' });
+  const salvar = async (lista) => { st.regras = { ...st.regras, fixas: lista }; await db.salvar('config', st.regras); app.render(); };
+  const editar = (f) => formulario({
+    titulo: f ? 'Editar despesa fixa' : 'Nova despesa fixa',
+    campos: [
+      { nome: 'descricao', rotulo: 'Descrição', valor: f?.descricao, obrigatorio: true },
+      { nome: 'categoria', rotulo: 'Categoria', tipo: 'select', opcoes: CATEGORIAS, valor: f?.categoria },
+      { nome: 'valor', rotulo: 'Valor mensal (R$)', tipo: 'valor', valor: f ? String(f.valor).replace('.', ',') : '', obrigatorio: true },
+      { nome: 'dia', rotulo: 'Dia do mês em que vence (1 a 28)', tipo: 'num', valor: String(f?.dia || 5), obrigatorio: true },
+    ],
+    aoSalvar: async (v) => {
+      const valor = parseValor(v.valor); const dia = Math.round(Number(v.dia));
+      if (Number.isNaN(valor) || valor <= 0) throw new Error('Valor inválido');
+      if (!(dia >= 1 && dia <= 28)) throw new Error('O dia precisa estar entre 1 e 28');
+      const nova = { ...(f || { id: novoId() }), descricao: v.descricao.slice(0, 80), categoria: v.categoria || 'Outros', valor, dia };
+      const lista = st.regras.fixas || [];
+      await salvar(f ? lista.map((x) => (x.id === f.id ? nova : x)) : [...lista, nova]);
+    },
+  });
+  const desenhar = () => {
+    const lista = st.regras.fixas || [];
+    caixa.replaceChildren(
+      h('p', { class: 'muted pequeno' }, 'Cada despesa entra sozinha em Gastos, como "A pagar", a partir do dia combinado. Se você apagar o lançamento do mês, ele não volta.'),
+      lista.length ? h('ul', { class: 'lista' }, lista.map((f) => h('li', { class: 'item' },
+        h('div', { class: 'cresce' }, h('strong', {}, f.descricao), h('span', { class: 'sub' }, `${fmtBRL(f.valor)} · todo dia ${f.dia}`)),
+        h('button', { class: 'sec pequeno', onclick: () => { dlg.close(); editar(f); } }, 'Editar'),
+        h('button', { class: 'perigo pequeno', onclick: async () => { dlg.close(); await salvar(lista.filter((x) => x.id !== f.id)); } }, 'Remover')))) : h('p', { class: 'vazio' }, 'Nenhuma despesa fixa ainda. Cadastre aluguel, luz, internet...'),
+      lista.length > 0 && h('p', {}, h('strong', {}, `Total por mês: ${fmtBRL(totalFixas(lista))}`)),
+      h('div', { class: 'acoes' }, h('button', { onclick: () => { dlg.close(); editar(null); } }, icone('mais_', 18), 'Nova despesa fixa'), h('button', { class: 'sec', onclick: () => dlg.close() }, 'Fechar')));
+  };
+  const dlg = janela('Despesas fixas', caixa);
+  desenhar();
 }

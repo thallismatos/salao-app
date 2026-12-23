@@ -45,8 +45,8 @@ import { tokenSeguro, novoId, codigoQR, lerCodigoQR } from './domain/identificad
 import { minutos, horaDe, agendaDoDia, conflito, bloqueiosDoDia, feriadosNacionais, choqueBloqueio, proximoAgendamento, quando, minutosAte } from './domain/agenda.js';
 import { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, motivoSemMensagem, pedidosAbertos, pacoteAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacotesARealizar, pacotesAtencao } from './domain/clientes.js';
 import { consumoDoServico, estoqueAtual, estoqueBaixo, custoDoConsumo, itensDe, lucroPorServico } from './domain/estoque.js';
-import { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, taxaFaltaRecente, projecaoReceita, csvContador, aReceber, totalAReceber, valorLiquido, caixaDoDia, ehFiado } from './domain/financeiro.js';
-export { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, taxaFaltaRecente, projecaoReceita, csvContador, aReceber, totalAReceber, valorLiquido, caixaDoDia, ehFiado };
+import { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, taxaFaltaRecente, projecaoReceita, csvContador, csvComissoes, aReceber, totalAReceber, valorLiquido, resumoRecibo, caixaDoDia, ehFiado } from './domain/financeiro.js';
+export { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, taxaFaltaRecente, projecaoReceita, csvContador, csvComissoes, aReceber, totalAReceber, valorLiquido, caixaDoDia, ehFiado, resumoRecibo };
 export { consumoDoServico, estoqueAtual, estoqueBaixo, custoDoConsumo, itensDe, lucroPorServico };
 export { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, motivoSemMensagem, pedidosAbertos, pacoteAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacotesARealizar, pacotesAtencao };
 
@@ -128,8 +128,25 @@ export function acoesDoHorario(ag, regras, hoje, agora) {
 }
 
 /** Aniversário guardado só como dia e mês ('MM-DD'): não precisamos do ano de nascimento. */
-export function mensagemAniversario(cliente, regras) {
-  return aplicar(regras.mensagemAniversario || REGRAS_PADRAO.mensagemAniversario, { nome: primeiroNome(cliente.nome), salao: regras.salao, mimo: regras.mimoAniversario || REGRAS_PADRAO.mimoAniversario });
+/** Último dia do mês de aniversário no ano de `hoje` (AAAA-MM-DD), ou null sem aniversário. */
+export function validadeMimo(cliente, hoje) {
+  if (!aniversarioValido(cliente.aniversario)) return null;
+  const ano = Number(hoje.slice(0, 4)), mes = Number(cliente.aniversario.slice(0, 2));
+  return `${ano}-${String(mes).padStart(2, '0')}-${String(new Date(ano, mes, 0).getDate()).padStart(2, '0')}`;
+}
+/** Situação do mimo de aniversário: 'disponivel' (no mês do aniversário), 'usado' (já usado neste ano) ou null. */
+export function situacaoMimo(cliente, hoje) {
+  const ate = validadeMimo(cliente, hoje);
+  if (!ate || hoje.slice(0, 7) !== ate.slice(0, 7)) return null;
+  if ((cliente.mimoUsadoEm || '').slice(0, 4) === hoje.slice(0, 4)) return { estado: 'usado', ate, usadoEm: cliente.mimoUsadoEm };
+  return { estado: 'disponivel', ate };
+}
+export function mensagemAniversario(cliente, regras, hoje = hojeISO()) {
+  const ate = validadeMimo(cliente, hoje);
+  const validade = ate ? `${ate.slice(8)}/${ate.slice(5, 7)}` : '';
+  const modelo = regras.mensagemAniversario || REGRAS_PADRAO.mensagemAniversario;
+  const texto = aplicar(modelo, { nome: primeiroNome(cliente.nome), salao: regras.salao, mimo: regras.mimoAniversario || REGRAS_PADRAO.mimoAniversario, validade });
+  return validade && !modelo.includes('{validade}') ? `${texto} Vale até ${validade}.` : texto;
 }
 
 /* ---------- lista de espera (guardada na própria cliente: c.espera) ---------- */
@@ -455,3 +472,132 @@ export const clienteBloqueada = (clientes, telefone) => {
   return !!f && clientes.some((c) => c.bloqueioOnline && foneChave(c.telefone) === f);
 };
 export const faltasDaCliente = (clienteId, agendamentos) => agendamentos.filter((a) => a.clienteId === clienteId && a.status === 'Faltou').length;
+
+/* ---------- despesas fixas ---------- */
+
+/**
+ * Despesas fixas combinadas nos ajustes (`regras.fixas`: {id, descricao, categoria, valor, dia}).
+ * Devolve o que deve ser lançado hoje: só o mês corrente, só a partir do dia combinado e uma única vez por mês
+ * (a fixa guarda `ultimoMes`; assim, apagar o gasto lançado não faz ele voltar sozinho).
+ */
+export function fixasParaLancar(fixas = [], hoje) {
+  const ym = hoje.slice(0, 7);
+  const dia = Number(hoje.slice(8, 10));
+  return fixas
+    .filter((f) => f && f.id && f.ativo !== false && Number(f.valor) > 0 && f.ultimoMes !== ym && dia >= Math.min(28, Math.max(1, Number(f.dia) || 1)))
+    .map((f) => ({
+      fixaId: f.id,
+      ym,
+      gasto: {
+        id: `fx-${f.id}-${ym}`,
+        data: `${ym}-${String(Math.min(28, Math.max(1, Number(f.dia) || 1))).padStart(2, '0')}`,
+        categoria: f.categoria || 'Outros',
+        descricao: f.descricao || 'Despesa fixa',
+        valor: arredonda(Number(f.valor)),
+        tipo: 'Fixo',
+        pagamento: f.pagamento || 'Pix',
+        situacao: 'A pagar',
+        fixaId: f.id,
+      },
+    }));
+}
+
+/** Total mensal previsto das despesas fixas ativas. */
+export const totalFixas = (fixas = []) => arredonda(fixas.filter((f) => f && f.ativo !== false).reduce((s, f) => s + (Number(f.valor) || 0), 0));
+
+
+/* ---------- catálogo de serviços ---------- */
+
+/**
+ * Catálogo de serviços do salão: nome, duração (min) e preço padrão. Vem de `regras.catalogo` (tela "Serviços")
+ * ou, enquanto a dona não editar, da lista inicial. O preço e a duração do agendamento online seguem o catálogo.
+ */
+export const catalogoServicos = (regras) => {
+  const o = opcoesOnline(regras);
+  const lista = Array.isArray(regras?.catalogo) && regras.catalogo.length ? regras.catalogo : SERVICOS.filter((n) => n !== 'Outro').map((nome) => ({ nome }));
+  return lista.filter((x) => x && x.nome && x.nome !== 'Outro').map((x) => ({ nome: x.nome, dur: x.dur || o.duracoes[x.nome] || 60, preco: Number.isFinite(x.preco) ? x.preco : (o.precos[x.nome] || 0) }));
+};
+/** Nomes dos serviços para os seletores (sempre termina em "Outro"); `extra` inclui um nome antigo que saiu do catálogo. */
+export const servicosDoSalao = (regras, extra = '') => {
+  const nomes = catalogoServicos(regras).map((x) => x.nome);
+  if (extra && extra !== 'Outro' && !nomes.includes(extra)) nomes.push(extra);
+  return [...nomes, 'Outro'];
+};
+export const precoPadraoServico = (regras, nome) => catalogoServicos(regras).find((x) => x.nome === nome)?.preco || 0;
+export const duracaoPadraoServico = (regras, nome) => catalogoServicos(regras).find((x) => x.nome === nome)?.dur || 60;
+
+/** Linha do tempo da cliente: atendimentos, horários, fotos, fiado recebido e avisos, do mais recente para o mais antigo. */
+export function linhaDoTempo(cliente, { atendimentos = [], agendamentos = [], fotos = [] }) {
+  const ev = [];
+  for (const a of atendimentos.filter((x) => x.clienteId === cliente.id)) {
+    ev.push({ data: a.data, tipo: 'atendimento', titulo: a.premio ? `${a.servico} (prêmio)` : a.servico, valor: a.valor || 0 });
+    if (a.recebidoEm) ev.push({ data: a.recebidoEm, tipo: 'recebido', titulo: `Fiado recebido (${a.recebidoForma || 'PIX'})`, valor: a.valor || 0 });
+  }
+  for (const g of agendamentos.filter((x) => x.clienteId === cliente.id)) {
+    if (g.status === 'Cancelado') ev.push({ data: g.data, tipo: 'cancelado', titulo: `Horário cancelado: ${g.servico}` });
+    else if (g.status === 'Faltou') ev.push({ data: g.data, tipo: 'faltou', titulo: `Faltou: ${g.servico}` });
+    else if (g.status !== 'Concluído') ev.push({ data: g.data, tipo: 'agendado', titulo: `Horário marcado: ${g.servico}` });
+  }
+  for (const f of fotos.filter((x) => x.clienteId === cliente.id)) ev.push({ data: f.data, tipo: 'foto', titulo: f.legenda ? `Foto: ${f.legenda}` : 'Foto adicionada' });
+  if (cliente.cadastro) ev.push({ data: cliente.cadastro, tipo: 'cadastro', titulo: cliente.origem ? `Cadastro (${cliente.origem})` : 'Cadastro' });
+  return ev.filter((e) => e.data).sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+}
+
+/* ---------- meta por dia e previsão de caixa ---------- */
+
+/** Quanto falta da meta e quanto faturar por dia de atendimento que ainda resta no mês (domingos e dias fechados não contam). */
+export function ritmoDaMeta(meta, realizado, hoje, diasAbertos = [1, 2, 3, 4, 5, 6], fechados = []) {
+  if (!(meta > 0)) return null;
+  const falta = arredonda(Math.max(0, meta - realizado));
+  const ym = hoje.slice(0, 7);
+  const ultimo = Number(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate());
+  let restantes = 0;
+  for (let n = Number(hoje.slice(8, 10)); n <= ultimo; n++) {
+    const d = `${ym}-${String(n).padStart(2, '0')}`;
+    if (diasAbertos.includes(new Date(`${d}T12:00:00`).getDay()) && !fechados.includes(d)) restantes++;
+  }
+  return { falta, diasRestantes: restantes, porDia: falta === 0 ? 0 : restantes > 0 ? arredonda(falta / restantes) : null, batida: falta === 0 };
+}
+
+/**
+ * Previsão de entradas e saídas das próximas `semanas` semanas (padrão 4), semana a semana.
+ * Entradas: horários agendados/confirmados × (1 − taxa de falta), já descontado o sinal recebido. O fiado em aberto
+ * vai à parte (não se sabe quando a cliente paga). Saídas: gastos "A pagar" (os atrasados entram na 1ª semana) e as
+ * despesas fixas que ainda vão ser lançadas dentro da janela.
+ */
+export function fluxoDeCaixa(hoje, { atendimentos = [], agendamentos = [], gastos = [], fixas = [], taxaFalta = 0 } = {}, semanas = 4) {
+  const fimTotal = somarDias(hoje, semanas * 7 - 1);
+  const buckets = Array.from({ length: semanas }, (_, i) => ({ ini: somarDias(hoje, i * 7), fim: somarDias(hoje, i * 7 + 6), entradas: 0, saidas: 0, saldo: 0 }));
+  const onde = (data) => (data < hoje ? 0 : buckets.findIndex((b) => data >= b.ini && data <= b.fim));
+  let atrasadas = 0;
+  for (const a of agendamentos) {
+    if (!['Agendado', 'Confirmado'].includes(a.status) || a.data < hoje || a.data > fimTotal) continue;
+    const resta = Math.max(0, (Number(a.valor) || 0) - (a.sinalRecebidoEm ? Number(a.sinal) || 0 : 0));
+    buckets[onde(a.data)].entradas += resta * (1 - taxaFalta);
+  }
+  for (const g of gastos) {
+    if (g.situacao !== 'A pagar' || g.data > fimTotal) continue;
+    if (g.data < hoje) atrasadas += g.valor || 0;
+    buckets[onde(g.data)].saidas += g.valor || 0;
+  }
+  const lancados = new Set(gastos.map((g) => g.id));
+  for (let d = hoje; d <= fimTotal; d = somarDias(d, 1)) {
+    const ym = d.slice(0, 7);
+    for (const f of fixas) {
+      if (!f || f.ativo === false || !(Number(f.valor) > 0) || f.ultimoMes === ym || lancados.has(`fx-${f.id}-${ym}`)) continue;
+      if (Math.min(28, Math.max(1, Number(f.dia) || 1)) === Number(d.slice(8, 10))) buckets[onde(d)].saidas += Number(f.valor);
+    }
+  }
+  for (const b of buckets) { b.entradas = arredonda(b.entradas); b.saidas = arredonda(b.saidas); b.saldo = arredonda(b.entradas - b.saidas); }
+  const fiado = arredonda(atendimentos.filter((a) => a.pagamento === 'Fiado' && !a.recebidoEm).reduce((s, a) => s + Math.max(0, (a.valor || 0) - (a.creditoUsado || 0) - (a.giftValor || 0) - (a.sinalAbatido || 0)), 0));
+  const entradas = arredonda(buckets.reduce((s, b) => s + b.entradas, 0)), saidas = arredonda(buckets.reduce((s, b) => s + b.saidas, 0));
+  return { semanas: buckets, fiado, atrasadas: arredonda(atrasadas), totais: { entradas, saidas, saldo: arredonda(entradas - saidas), saldoComFiado: arredonda(entradas - saidas + fiado) } };
+}
+
+/** Dias do mês com bloqueio de dia inteiro (folga, viagem): não contam como dia de atendimento na meta. */
+export function diasFechadosDoMes(regras, hoje) {
+  const ym = hoje.slice(0, 7), ultimo = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
+  const dias = [];
+  for (let n = 1; n <= ultimo; n++) { const d = `${ym}-${String(n).padStart(2, '0')}`; if (bloqueiosDoDia(regras, d).some((b) => b.diaInteiro)) dias.push(d); }
+  return dias;
+}

@@ -27,12 +27,12 @@ if (rota === 'POST /api/cadastro') {
   if (banco.usuarioPorEmail(em) || banco.funcionarioPorEmail(em)) throw new ErroHttp(409, 'Já existe uma conta com esse e-mail');
   let slug = slugify(nome);
   while (!banco.slugLivre(slug)) slug = `${slugify(nome).slice(0, 24)}-${tokenSeguro(4)}`;
-  const id = banco.criarUsuario({ email: em, senha: hashSenha(senha), slug, salao: nome });
+  const id = banco.criarUsuario({ email: em, senha: await hashSenha(senha), slug, salao: nome });
   const codigoRecuperacao = novoCodigoRecuperacao();
   banco.guardarCodigo(id, hashCodigo(codigoRecuperacao));
   banco.aceitar(id, VERSAO_LEGAL);
   banco.auditar(id, 'conta_criada', ipMascarado(ip));
-  return json(res, 201, { ...abrirSessao(id, { papel: 'dona', email: em, slug, salao: nome, aceiteOk: true }), codigoRecuperacao });
+  return json(res, 201, { ...abrirSessao(id, { papel: 'dona', email: em, slug, salao: nome, aceiteOk: true }, null, req.headers['user-agent']), codigoRecuperacao });
 }
 
 if (rota === 'POST /api/entrar') {
@@ -43,7 +43,7 @@ if (rota === 'POST /api/entrar') {
   const dona = banco.usuarioPorEmail(em);
   const func = dona ? null : banco.funcionarioPorEmail(em);
   const alvo = dona || func;
-  const ok = conferirSenha(String(senha || ''), alvo ? alvo.senha : SENHA_FALSA);
+  const ok = await conferirSenha(String(senha || ''), alvo ? alvo.senha : SENHA_FALSA);
   if (!alvo || !ok || (func && !func.ativo)) {
     registrarFalha(em);
     if (alvo) banco.auditar(dona ? dona.id : func.usuario_id, 'login_falhou', ipMascarado(ip), func ? func.nome : null);
@@ -62,10 +62,10 @@ if (rota === 'POST /api/entrar') {
     const d = banco.usuarioPorId(func.usuario_id);
     banco.acessoFuncionario(func.id);
     banco.auditar(d.id, 'login_funcionaria', ipMascarado(ip), func.nome);
-    return json(res, 200, abrirSessao(d.id, publicoUsuario({ ...d, func }), func.id));
+    return json(res, 200, abrirSessao(d.id, publicoUsuario({ ...d, func }), func.id, req.headers['user-agent']));
   }
   banco.auditar(dona.id, 'login', ipMascarado(ip));
-  return json(res, 200, abrirSessao(dona.id, publicoUsuario({ ...dona, func: null })));
+  return json(res, 200, abrirSessao(dona.id, publicoUsuario({ ...dona, func: null }), null, req.headers['user-agent']));
 }
 
 if (rota === 'POST /api/sair') {
@@ -88,24 +88,24 @@ if (rota === 'POST /api/recuperar') {
   if (u.totp_ativo && !segundoFatorOk(u, codigo2fa)) { registrarFalha(`rec:${em}`); throw Object.assign(new ErroHttp(401, 'Esta conta usa verificação em dois fatores: informe também o código do app ou um código de reserva'), { extra: { precisa2fa: true } }); }
   limparFalhas(`rec:${em}`);
   banco.auditar(u.id, 'senha_recuperada', ipMascarado(ip));
-  banco.trocarSenha(u.id, hashSenha(novaSenha));
+  banco.trocarSenha(u.id, await hashSenha(novaSenha));
   banco.apagarSessoesDe(u.id);
   const novo = novoCodigoRecuperacao(); // o código usado deixa de valer
   banco.guardarCodigo(u.id, hashCodigo(novo));
-  return json(res, 200, { ...abrirSessao(u.id, publicoUsuario({ ...u, func: null })), codigoRecuperacao: novo });
+  return json(res, 200, { ...abrirSessao(u.id, publicoUsuario({ ...u, func: null }), null, req.headers['user-agent']), codigoRecuperacao: novo });
 }
 
 if (rota === 'POST /api/senha') {
   const u = usuarioLogado(req);
   limitar(`senha:${u.id}`, 5, 600_000);
   const { atual, nova } = await corpoJson(req, 10_000);
-  if (!conferirSenha(String(atual || ''), u.func ? u.func.senha : u.senha)) throw new ErroHttp(401, 'A senha atual está incorreta');
+  if (!await conferirSenha(String(atual || ''), u.func ? u.func.senha : u.senha)) throw new ErroHttp(401, 'A senha atual está incorreta');
   validarSenha(nova);
   if (u.func) {
-    banco.definirSenhaFuncionario(u.func.id, hashSenha(nova), false);
+    banco.definirSenhaFuncionario(u.func.id, await hashSenha(nova), false);
     banco.apagarSessoesFuncionario(u.func.id, hashToken(tokenDe(req)));
   } else {
-    banco.trocarSenha(u.id, hashSenha(nova));
+    banco.trocarSenha(u.id, await hashSenha(nova));
     banco.apagarSessoesDe(u.id, hashToken(tokenDe(req)));
   }
   banco.auditar(u.id, 'senha_trocada', ipMascarado(ip), u.func ? u.func.nome : null);
@@ -124,7 +124,7 @@ if (rota === 'POST /api/codigo-recuperacao') {
   const u = exigirDono(usuarioLogado(req));
   limitar(`senha:${u.id}`, 5, 600_000);
   const { senha } = await corpoJson(req, 10_000);
-  if (!conferirSenha(String(senha || ''), u.senha)) throw new ErroHttp(401, 'A senha está incorreta');
+  if (!await conferirSenha(String(senha || ''), u.senha)) throw new ErroHttp(401, 'A senha está incorreta');
   const novo = novoCodigoRecuperacao();
   banco.guardarCodigo(u.id, hashCodigo(novo));
   banco.auditar(u.id, 'codigo_recuperacao_novo', ipMascarado(ip));
@@ -148,7 +148,7 @@ if (rota === 'POST /api/excluir-conta') {
   const u = exigirDono(usuarioLogado(req));
   limitar(`senha:${u.id}`, 5, 600_000);
   const { senha } = await corpoJson(req, 10_000);
-  if (!conferirSenha(String(senha || ''), u.senha)) throw new ErroHttp(401, 'A senha está incorreta');
+  if (!await conferirSenha(String(senha || ''), u.senha)) throw new ErroHttp(401, 'A senha está incorreta');
   banco.excluirUsuario(u.id);
   log('info', 'conta_excluida');
   return json(res, 200, { ok: true });
@@ -165,7 +165,7 @@ if (rota === 'POST /api/2fa/iniciar') {
   const u = exigirDono(usuarioLogado(req));
   limitar(`senha:${u.id}`, 5, 600_000);
   const { senha } = await corpoJson(req, 2_000);
-  if (!conferirSenha(String(senha || ''), u.senha)) throw new ErroHttp(401, 'A senha está incorreta');
+  if (!await conferirSenha(String(senha || ''), u.senha)) throw new ErroHttp(401, 'A senha está incorreta');
   if (u.totp_ativo) throw new ErroHttp(400, 'A verificação em dois fatores já está ativa');
   const segredo = novoSegredo();
   banco.totpGuardarPendente(u.id, segredo);
@@ -187,7 +187,7 @@ if (rota === 'POST /api/2fa/desativar') {
   const u = exigirDono(usuarioLogado(req));
   limitar(`senha:${u.id}`, 5, 600_000);
   const { senha, codigo } = await corpoJson(req, 2_000);
-  if (!conferirSenha(String(senha || ''), u.senha)) throw new ErroHttp(401, 'A senha está incorreta');
+  if (!await conferirSenha(String(senha || ''), u.senha)) throw new ErroHttp(401, 'A senha está incorreta');
   if (u.totp_ativo && !segundoFatorOk(u, codigo)) throw new ErroHttp(401, 'Código incorreto ou já usado');
   banco.totpDesativar(u.id);
   banco.auditar(u.id, '2fa_desativado', ipMascarado(ip));
@@ -210,7 +210,7 @@ if (rota === 'POST /api/equipe') {
   validarSenha(senha);
   if (banco.usuarioPorEmail(em) || banco.funcionarioPorEmail(em)) throw new ErroHttp(409, 'Já existe uma conta com esse e-mail');
   if (banco.funcionarios(u.id).length >= 10) throw new ErroHttp(400, 'Limite de 10 funcionárias por salão');
-  const id = banco.criarFuncionario(u.id, { nome: n, email: em, senha: hashSenha(senha) });
+  const id = banco.criarFuncionario(u.id, { nome: n, email: em, senha: await hashSenha(senha) });
   banco.auditar(u.id, 'equipe_criada', ipMascarado(ip), n);
   return json(res, 201, { id });
 }
@@ -225,7 +225,7 @@ if ((m0 = /^POST \/api\/equipe\/(\d+)\/(ativo|senha|excluir)$/.exec(rota))) {
     banco.auditar(u.id, corpo.ativo === true ? 'equipe_reativada' : 'equipe_desativada', ipMascarado(ip), f.nome);
   } else if (m0[2] === 'senha') {
     validarSenha(corpo.senha);
-    banco.definirSenhaFuncionario(f.id, hashSenha(corpo.senha), true);
+    banco.definirSenhaFuncionario(f.id, await hashSenha(corpo.senha), true);
     banco.apagarSessoesFuncionario(f.id);
     banco.auditar(u.id, 'equipe_senha_redefinida', ipMascarado(ip), f.nome);
   } else {

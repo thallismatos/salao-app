@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 // Primitivas HTTP compartilhadas pelo servidor. Mantém os contratos atuais de resposta.
 export class ErroHttp extends Error {
   constructor(status, mensagem) {
@@ -34,6 +35,11 @@ export function cabecalhos(res, extra = {}) {
 export function responder(res, status, corpo, tipo = MIME['.json'], extra = {}) {
   cabecalhos(res, { 'Content-Type': tipo, ...extra });
   res.statusCode = status;
+  if (/\bgzip\b/.test(res.req?.headers?.['accept-encoding'] || '') && Buffer.byteLength(corpo || '') > 1024) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    return res.end(gzipSync(corpo));
+  }
   res.end(corpo);
 }
 

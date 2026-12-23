@@ -1,11 +1,11 @@
 // Páginas legais servidas pelo próprio app (/privacidade, /termos, /cookies). Os dados da empresa vêm de variáveis de ambiente.
-export const VERSAO_LEGAL = '2026-12-19';
+export const VERSAO_LEGAL = '2026-12-22';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const PAGINAS = {
   privacidade: { titulo: 'Política de Privacidade', corpo: (e) => `
-<p class="muted">Versão ${VERSAO_LEGAL}. Vale para o aplicativo Meu Salão e para as páginas públicas das clientes (cartão fidelidade, gift card e cadastro pelo QR).</p>
+<p class="muted">Versão ${VERSAO_LEGAL}. Vale para o aplicativo Meu Salão e para as páginas públicas das clientes (cartão fidelidade, gift card, cadastro pelo QR e recibo do atendimento).</p>
 
 <h2>1. Quem é quem</h2>
 <p><strong>Salões (quem usa o app).</strong> Para os dados da conta do salão (e-mail, nome do salão, histórico de acessos), a controladora é ${e.nome}${e.cnpj ? ` (CNPJ ${e.cnpj})` : ''}.</p>
@@ -17,12 +17,15 @@ const PAGINAS = {
 <tr><th>Dado</th><th>Para quê</th><th>Base legal (LGPD, art. 7º)</th></tr>
 <tr><td>Salão: e-mail, senha (guardada só como hash), nome do salão, aceite dos termos</td><td>Criar e proteger a conta, fornecer o app</td><td>Execução de contrato (V)</td></tr>
 <tr><td>Funcionárias: nome, e-mail e senha (em hash), criados pela dona do salão; data do último acesso</td><td>Dar acesso limitado ao app para quem trabalha no salão</td><td>Execução de contrato (V) e legítimo interesse (IX)</td></tr>
+<tr><td>Salão e equipe: aparelhos conectados (tipo de aparelho e navegador, data de entrada e do último uso)</td><td>Mostrar onde a conta está aberta e permitir desconectar um aparelho</td><td>Legítimo interesse (IX)</td></tr>
 <tr><td>Salão: endereço IP truncado e data de acessos e alterações de segurança</td><td>Segurança e prevenção a fraude, mostrar a atividade da conta</td><td>Legítimo interesse (IX)</td></tr>
+<tr><td>Cliente: primeiro nome, serviços, valores e forma de pagamento na página de recibo, aberta por quem tiver o link</td><td>Comprovar o atendimento</td><td>Execução de contrato entre cliente e salão (V)</td></tr>
 <tr><td>Cliente: nome, telefone/WhatsApp, origem do cadastro, observações do salão</td><td>Agenda, atendimento, cartão fidelidade, cashback, indicação</td><td>Execução de contrato entre cliente e salão (V)</td></tr>
 <tr><td>Cliente: histórico de atendimentos e valores</td><td>Fidelidade, crédito, controle financeiro do salão; guarda de registros financeiros</td><td>Execução de contrato (V) e obrigação legal/regulatória (II)</td></tr>
 <tr><td>Cliente: consentimento (data, canal, versão do texto) </td><td>Enviar mensagens de lembrete e promoção por WhatsApp</td><td>Consentimento (I)</td></tr>
 <tr><td>Cliente, opcional: cuidados de saúde (por exemplo, alergias ou sensibilidade da pele e das unhas) e a data em que ela concordou com esse registro</td><td>Atender com segurança, escolhendo produtos e técnicas adequados</td><td>Consentimento específico para dado sensível (art. 11, I)</td></tr>
-<tr><td>Cliente, opcional: fotos de referência da ficha, com data e legenda</td><td>Repetir o trabalho e mostrar o histórico para a própria cliente</td><td>Execução de contrato (V)</td></tr>
+<tr><td>Cliente, opcional: dia e mês do aniversário (sem o ano)</td><td>Oferecer o mimo de aniversário no mês e avisar a cliente</td><td>Consentimento (I), pode ser retirado a qualquer momento</td></tr>
+<tr><td>Cliente, opcional: fotos de referência e de antes e depois na ficha, com data e legenda</td><td>Repetir o trabalho, comparar resultados e mostrar o histórico para a própria cliente</td><td>Execução de contrato (V)</td></tr>
 </table>
 <p>O único dado sensível que o app comporta é o campo <strong>opcional de cuidados de saúde</strong> da ficha da cliente (por exemplo, alergias). O salão só pode preenchê-lo se a cliente concordar, e esse acordo fica registrado com a data. A cliente pode pedir a correção ou a exclusão desse registro a qualquer momento. Não coletamos biometria, não coletamos dados de crianças de propósito e não vendemos dados. Não usamos inteligência artificial para decidir nada sobre você nem para criar perfis.</p>
 
@@ -56,7 +59,7 @@ const PAGINAS = {
 <h2>1. Quem oferece o serviço</h2>
 <p>O Meu Salão é oferecido por ${e.nome}${e.cnpj ? `, CNPJ ${e.cnpj}` : ''}, contato <a href="mailto:${e.email}">${e.email}</a> (“nós”). Ao criar a conta você (“salão”) aceita estes termos e a <a href="/privacidade">Política de Privacidade</a>.</p>
 <h2>2. O que o app faz</h2>
-<p>Agenda, cadastro de clientes, registro de atendimentos e gastos, resumo financeiro, cartão fidelidade com QR, gift card, indicação, cashback e lembretes de retorno. As mensagens de WhatsApp são abertas no seu aparelho e enviadas por você: não enviamos mensagens em seu nome.</p>
+<p>Agenda, cadastro de clientes, registro de atendimentos e gastos, resumo financeiro, cartão fidelidade com QR, gift card, indicação, cashback, lembretes de retorno, catálogo de serviços, despesas fixas, recibo do atendimento, comissão da equipe com venda de produtos e previsão de caixa. As mensagens de WhatsApp são abertas no seu aparelho e enviadas por você: não enviamos mensagens em seu nome.</p>
 <h2>3. Sua conta</h2>
 <ul>
 <li>Você é responsável por guardar a senha e o <strong>código de recuperação</strong>. Sem eles não conseguimos devolver o acesso.</li>
@@ -89,7 +92,7 @@ const PAGINAS = {
 <tr><td>Código do cartão da cliente</td><td>Armazenamento local (localStorage), só nas páginas públicas do cartão e do cadastro pelo QR</td><td>Abrir o cartão dela de novo, sem pedir o cadastro outra vez</td><td>Até ela limpar os dados do navegador</td></tr>
 <tr><td>Arquivos do app</td><td>Cache do navegador (service worker)</td><td>Abrir o app sem internet</td><td>Atualizado a cada versão</td></tr>
 </table>
-<p>As páginas públicas da cliente (cartão, gift card, cadastro) não usam cookies nem rastreadores e não são colocadas em cache. Elas guardam apenas o código do cartão (linha acima), que dá acesso ao cartão daquela cliente naquele aparelho.</p>
+<p>As páginas públicas da cliente (cartão, gift card, cadastro, recibo) não usam cookies nem rastreadores e não são colocadas em cache. Elas guardam apenas o código do cartão (linha acima), que dá acesso ao cartão daquela cliente naquele aparelho.</p>
 <p>Em aparelho compartilhado ou emprestado, a cliente deve limpar os dados do navegador depois de usar o cartão; a dona e as funcionárias devem usar “Sair e limpar este aparelho”.</p>` },
 };
 

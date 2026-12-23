@@ -90,6 +90,8 @@ export const doisFatoresIniciar = (senha) => api('/api/2fa/iniciar', { senha });
 export const doisFatoresAtivar = async (codigo) => (await api('/api/2fa/ativar', { codigo })).codigosReserva;
 export const doisFatoresDesativar = (senha, codigo) => api('/api/2fa/desativar', { senha, codigo });
 export const trocarSenha = (atual, nova) => api('/api/senha', { atual, nova });
+export const listarAparelhos = () => api('/api/aparelhos', undefined, { metodo: 'GET' });
+export const desconectarAparelho = (id) => api('/api/aparelhos/sair', { id });
 export const sairDeTodos = () => api('/api/sair-todos', {});
 export const novoCodigo = async (senha) => (await api('/api/codigo-recuperacao', { senha })).codigoRecuperacao;
 export const entrar = async (email, senha, codigo) => abrirConta(await api('/api/entrar', { email, senha, codigo }, { semSessao: true }));

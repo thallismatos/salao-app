@@ -1,10 +1,38 @@
 import { h, formulario, aviso, icone, janela } from '../ui.js';
 import * as db from '../db.js';
+import * as sync from '../sync.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
-import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante } from '../domain.js';
+import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante , servicosDoSalao , precoPadraoServico, tokenSeguro, resumoRecibo } from '../domain.js';
 import { abrirCliente } from './clientes.js';
 import { sugerirRetorno } from './agenda.js';
 import { resumoPreferencias } from './ficha.js';
+
+/** Recibo pronto para o WhatsApp, só para quem autorizou mensagens. */
+function botaoRecibo(a) {
+  const c = st.clientes.find((x) => x.id === a.clienteId);
+  if (!c || !aceitaMensagens(c)) return null;
+  const itens = a.itens?.length ? a.itens : [{ servico: a.servico, valor: a.valor }];
+  const r = resumoRecibo(a);
+  const texto = [`*Recibo · ${st.regras.salao}*`, `${c.nome.split(' ')[0]}, obrigada pela visita!`, `Data: ${fmtData(a.data)}`, '',
+    ...itens.map((i) => `• ${i.servico}: ${fmtBRL(i.valor || 0)}`),
+    ...(a.creditoUsado ? [`Crédito usado: -${fmtBRL(a.creditoUsado)}`] : []),
+    ...(r.gift ? [`Gift card: -${fmtBRL(r.gift)}`] : []),
+    ...(r.sinal ? [`Sinal já pago: -${fmtBRL(r.sinal)}`] : []),
+    `*${r.fiado ? 'Em aberto' : 'Total'}: ${fmtBRL(r.total)}* (${r.pagamento})`].join('\n');
+  const semLink = linkWhatsApp(c.telefone, texto);
+  if (!semLink) return null;
+  const botao = h('a', { class: 'botao sec', id: 'btn-recibo', href: semLink, target: '_blank', rel: 'noopener' }, icone('chat', 18), 'Enviar recibo');
+  // O link da página só entra na mensagem depois que o servidor recebeu o atendimento; sem internet vai só o texto.
+  (async () => {
+    const token = a.token || tokenSeguro(16);
+    if (!a.token) { a.token = token; await db.salvar('atendimentos', a); }
+    await sync.sincronizar();
+    if ((await db.pendentes()).some((m) => m.tipo === 'atendimentos' && m.id === a.id)) return;
+    botao.href = linkWhatsApp(c.telefone, `${texto}\n\nSeu recibo: ${location.origin}/r/${token}`);
+    botao.dataset.link = '1';
+  })().catch(() => {});
+  return botao;
+}
 
 export function abrirEdicaoAtendimento(a) {
   formulario({
@@ -12,14 +40,14 @@ export function abrirEdicaoAtendimento(a) {
     campos: [
       { nome: 'data', rotulo: 'Data', tipo: 'data', valor: a.data, obrigatorio: true },
       ...(a.itens?.length > 1 ? [] : [
-        { nome: 'servico', rotulo: 'Serviço', tipo: 'select', opcoes: SERVICOS, valor: a.servico },
+        { nome: 'servico', rotulo: 'Serviço', tipo: 'select', opcoes: servicosDoSalao(st.regras, a.servico), valor: a.servico },
         { nome: 'valor', rotulo: 'Valor do serviço (R$)', tipo: 'valor', valor: String(a.valor).replace('.', ',') },
       ]),
       { nome: 'pagamento', rotulo: 'Pagamento', tipo: 'select', opcoes: a.pacoteId ? PAGAMENTOS : PAGAMENTOS.filter((x) => x !== 'Pacote'), valor: a.pagamento },
       { nome: 'nota', rotulo: 'Nota da cliente (1 a 5)', tipo: 'select', opcoes: NOTAS.map(([valor, rotulo]) => ({ valor, rotulo })), valor: String(a.nota || '') },
       { nome: 'comentario', rotulo: 'O que ela disse (opcional)', tipo: 'area', valor: a.comentario || '' },
     ],
-    rodape: (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para mudar isso, exclua e registre de novo.`) : null,
+    rodape: h('div', { class: 'coluna' }, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para mudar isso, exclua e registre de novo.`) : null, botaoRecibo(a)),
     aoSalvar: async (v) => {
       const multi = a.itens?.length > 1;
       const valor = multi ? a.valor : parseValor(v.valor);
@@ -99,8 +127,8 @@ export function vAtender() {
   }
   const selCliente = h('select', { id: 'cli' }, [h('option', { value: '' }, 'Escolha a cliente'), ...st.clientes.slice().sort(porNome).map((c) => h('option', { value: c.id }, c.nome))]);
   selCliente.value = clientePorId(pre.clienteId) ? pre.clienteId : '';
-  const selServico = h('select', {}, SERVICOS.map((x) => h('option', { value: x }, x)));
-  if (SERVICOS.includes(pre.servico)) selServico.value = pre.servico;
+  const selServico = h('select', {}, servicosDoSalao(st.regras).map((x) => h('option', { value: x }, x)));
+  if (servicosDoSalao(st.regras).includes(pre.servico)) selServico.value = pre.servico;
   const selPag = h('select', { id: 'pag' }, PAGAMENTOS.filter((x) => x !== 'Pacote' || moduloAtivo(st.regras, 'pacotes')).map((x) => h('option', { value: x }, x)));
   const valor = h('input', { type: 'text', inputmode: 'decimal', placeholder: '0,00', autocomplete: 'off', id: 'valor-atendimento', value: pre.valor ? String(pre.valor).replace('.', ',') : '' });
   const data = h('input', { type: 'date', value: pre.data || hoje() });
@@ -109,6 +137,11 @@ export function vAtender() {
   const selGift = h('select', { id: 'gift' });
   const erro = h('p', { class: 'pequeno neg', role: 'alert' });
   const dica = h('p', { class: 'pequeno muted' });
+  let valorAuto = !pre.valor;
+  const preencherPreco = () => { if (!valorAuto) return; const pr = precoPadraoServico(st.regras, selServico.value); valor.value = pr > 0 ? String(pr).replace('.', ',') : ''; valor.dispatchEvent(new Event('input')); };
+  valor.addEventListener('input', (e) => { if (e.isTrusted) valorAuto = false; });
+  selServico.addEventListener('change', preencherPreco);
+  queueMicrotask(preencherPreco);
   const blocoCredito = h('label', { class: 'check', hidden: true }, usarCredito, h('span', {}));
   const blocoGift = h('label', { hidden: true }, 'Qual gift card?', selGift);
   const selResto = h('select', { id: 'pag-restante' }, h('option', { value: '' }, 'Escolha'), ...['PIX', 'Dinheiro', 'Débito', 'Crédito', 'Fiado'].map((x) => h('option', { value: x }, x)));
@@ -121,7 +154,7 @@ export function vAtender() {
   const listaExtras = h('div', { class: 'coluna', id: 'extras' });
   const extrasValor = () => extras.reduce((t, x) => t + (Number.isNaN(parseValor(x.val.value)) ? 0 : parseValor(x.val.value)), 0);
   const addExtra = () => {
-    const x = { sel: h('select', { 'aria-label': 'Outro serviço' }, SERVICOS.map((n) => h('option', { value: n }, n))), val: h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Valor (R$)', autocomplete: 'off', 'aria-label': 'Valor do outro serviço' }) };
+    const x = { sel: h('select', { 'aria-label': 'Outro serviço' }, servicosDoSalao(st.regras).map((n) => h('option', { value: n }, n))), val: h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Valor (R$)', autocomplete: 'off', 'aria-label': 'Valor do outro serviço' }) };
     x.linha = h('div', { class: 'duas extra-linha' }, x.sel, x.val, h('button', { type: 'button', class: 'sec pequeno', 'aria-label': 'Remover serviço', onclick: () => { extras.splice(extras.indexOf(x), 1); x.linha.remove(); calc(); } }, icone('fechar', 16)));
     x.val.addEventListener('input', () => calc());
     extras.push(x); listaExtras.append(x.linha);
@@ -224,8 +257,9 @@ export function vAtender() {
       await new Promise((ok) => setTimeout(ok, 0));
       aviso(`${c.nome} atendida. Registrado!`);
       app.ir(ag ? '#/agenda' : '#/atender');
+      const recibo = botaoRecibo(reg);
       app.render();
-      if (!premio.checked) sugerirRetorno(c, { servico: reg.servico, valor: reg.valor || (ag?.valor ?? 0), data: reg.data, hora: ag?.hora || '' });
+      if (!premio.checked) sugerirRetorno(c, { servico: reg.servico, valor: reg.valor || (ag?.valor ?? 0), data: reg.data, hora: ag?.hora || '' }, recibo);
     },
   },
   h('label', {}, 'Cliente', selCliente), dica,
