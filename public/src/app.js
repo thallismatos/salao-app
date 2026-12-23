@@ -1,6 +1,5 @@
 import { h, icone, marca, aviso, mostrarCodigo, janela } from './ui.js';
 import * as acess from './acess.js';
-import { vServicos } from './views/servicos.js';
 import { abrirBusca } from './busca.js';
 import * as sync from './sync.js';
 import { st, app, carregar, alertasSalao, ehDona } from './estado.js';
@@ -9,29 +8,22 @@ import { vInicio } from './views/inicio.js';
 import { vAgenda } from './views/agenda.js';
 import { vAtender } from './views/atender.js';
 import { vClientes, vCliente } from './views/clientes.js';
-import { vGastos, vPresentes, vRetornos } from './views/financeiro.js';
-import { vLembretes } from './views/lembretes.js';
-import { vPortfolio } from './views/portfolio.js';
-import { vMais, vQrSalao, vConfig, vConta } from './views/mais.js';
-import { vPrivacidade } from './views/privacidade.js';
-import { vEquipe } from './views/equipe.js';
 import { vEstoque } from './views/estoque.js';
-import { vCaixa } from './views/caixa.js';
-import { vOnline } from './views/online.js';
 import { vComecar } from './views/comecar.js';
-import { vRelatorio } from './views/relatorio.js';
 import { vAlertas } from './views/alertas.js';
 import { vAuth } from './views/auth.js';
 
 const raiz = document.getElementById('app');
+/** Telas pouco usadas só são baixadas quando abertas (o app abre mais rápido). */
+const tela = (arquivo, nome) => ({ carregarTela: () => import(`./views/${arquivo}.js`).then((m) => m[nome]) });
 const ROTAS = {
-  caixa: [vCaixa, 'Caixa', 'mais'],
+  caixa: [tela('caixa', 'vCaixa'), 'Caixa', 'mais'],
   inicio: [vInicio, 'Início', 'inicio'], agenda: [vAgenda, 'Agenda', 'agenda'], atender: [vAtender, 'Atender', 'atender'],
   clientes: [vClientes, 'Clientes', 'clientes'], cliente: [vCliente, 'Cliente', 'clientes'],
-  mais: [vMais, 'Mais', 'mais'], retornos: [vRetornos, 'Retornos', 'mais'], gastos: [vGastos, 'Gastos', 'mais'],
-  servicos: [vServicos, 'Serviços', 'mais'], presentes: [vPresentes, 'Gift cards', 'mais'], 'qr-salao': [vQrSalao, 'QR do salão', 'mais'], config: [vConfig, 'Ajustes', 'mais'], conta: [vConta, 'Conta e backup', 'mais'], privacidade: [vPrivacidade, 'Privacidade', 'mais'], equipe: [vEquipe, 'Equipe', 'mais'], estoque: [vEstoque, 'Estoque', 'mais'], online: [vOnline, 'Agendamento online', 'mais'], relatorio: [vRelatorio, 'Relatório do mês', 'mais'], alertas: [vAlertas, 'Alertas', 'alertas'], lembretes: [vLembretes, 'Lembretes', 'mais'], portfolio: [vPortfolio, 'Portfólio', 'mais'], comecar: [vComecar, 'Começar', 'mais'],
+  mais: [tela('mais', 'vMais'), 'Mais', 'mais'], retornos: [tela('financeiro', 'vRetornos'), 'Retornos', 'mais'], gastos: [tela('financeiro', 'vGastos'), 'Gastos', 'mais'],
+  servicos: [tela('servicos', 'vServicos'), 'Serviços', 'mais'], presentes: [tela('financeiro', 'vPresentes'), 'Gift cards', 'mais'], 'qr-salao': [tela('mais', 'vQrSalao'), 'QR do salão', 'mais'], config: [tela('mais', 'vConfig'), 'Ajustes', 'mais'], conta: [tela('mais', 'vConta'), 'Conta e backup', 'mais'], privacidade: [tela('privacidade', 'vPrivacidade'), 'Privacidade', 'mais'], equipe: [tela('equipe', 'vEquipe'), 'Equipe', 'mais'], estoque: [vEstoque, 'Estoque', 'mais'], online: [tela('online', 'vOnline'), 'Agendamento online', 'mais'], relatorio: [tela('relatorio', 'vRelatorio'), 'Relatório do mês', 'mais'], alertas: [vAlertas, 'Alertas', 'alertas'], lembretes: [tela('lembretes', 'vLembretes'), 'Lembretes', 'mais'], portfolio: [tela('portfolio', 'vPortfolio'), 'Portfólio', 'mais'], comecar: [vComecar, 'Começar', 'mais'],
 };
-const SO_DONA = new Set(['caixa', 'gastos', 'config', 'privacidade', 'equipe', 'estoque', 'online', 'relatorio', 'portfolio', 'comecar']);
+const SO_DONA = new Set(['servicos', 'caixa', 'gastos', 'config', 'privacidade', 'equipe', 'estoque', 'online', 'relatorio', 'portfolio', 'comecar']);
 const ABAS = [['inicio', 'Início', 'inicio'], ['agenda', 'Agenda', 'agenda'], ['atender', 'Atender', 'zap'], ['clientes', 'Clientes', 'clientes']];
 const TEXTO_ESTADO = { ok: 'Sincronizado', sincronizando: 'Sincronizando', offline: 'Sem internet', erro: 'Falha ao sincronizar', conflito: 'Revisar agenda', parado: '' };
 
@@ -146,12 +138,19 @@ function atualizarSelo() {
   sino.setAttribute('aria-label', n ? `Alertas: ${n} ${n === 1 ? 'pedindo atenção' : 'pedindo atenção'}` : 'Alertas');
 }
 
-function desenhar() {
+let desenhoAtual = 0;
+async function desenhar() {
   if (!logado) return;
+  const id = ++desenhoAtual;
   const [nome, arg] = location.hash.replace(/^#\//, '').split('/');
   if (SO_DONA.has(nome) && st.conta?.papel === 'funcionaria') { location.hash = '#/inicio'; return; }
-  const [vista, titulo, aba] = ROTAS[nome] || ROTAS.inicio;
+  const [definicao, titulo, aba] = ROTAS[nome] || ROTAS.inicio;
   const rotaAtual = location.hash;
+  let vista = definicao;
+  if (definicao.carregarTela) {
+    try { vista = await definicao.carregarTela(); } catch { aviso('Sem internet para abrir esta tela pela primeira vez. Tente de novo quando voltar.'); return; }
+    if (id !== desenhoAtual || !logado) return;
+  }
   raiz.replaceChildren(vista(arg));
   document.getElementById('titulo').textContent = nome === 'inicio' || !ROTAS[nome] ? st.regras.salao : titulo;
   document.title = `${titulo} · ${st.regras.salao}`;
@@ -161,7 +160,7 @@ function desenhar() {
   if (rotaAtual !== ultimaRota) { ultimaRota = rotaAtual; raiz.focus({ preventScroll: true }); }
 }
 
-app.render = async () => { if (!logado) return; await carregar(); desenhar(); };
+app.render = async () => { if (!logado) return; await carregar(); await desenhar(); };
 app.ir = (hash) => { if (location.hash === hash) app.render(); else location.hash = hash; };
 
 /** Atualiza a tela quando chegam dados novos, sem atrapalhar quem está digitando. */

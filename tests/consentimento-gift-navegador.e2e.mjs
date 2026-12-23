@@ -152,7 +152,8 @@ await p.evaluate(async () => (await import('/src/sync.js')).sincronizar()); awai
 const pub = await ctx.newPage();
 await pub.goto(base + '/r/' + hrefRecibo.split('/r/')[1]); await pub.waitForSelector('#recibo');
 assert.match(await pub.locator('#recibo').innerText(), /Total/);
-assert.match(await pub.locator('#recibo-fidelidade').innerText(), /Cartão fidelidade|prêmio/); await pub.close();
+assert.match(await pub.locator('#recibo-fidelidade').innerText(), /Cartão fidelidade|prêmio/);
+assert.equal(await pub.locator('#btn-imprimir').count(), 1); await pub.close();
 ok('link do recibo abre a página para a cliente');
 
 await p.reload(); await p.waitForSelector('#abas a');

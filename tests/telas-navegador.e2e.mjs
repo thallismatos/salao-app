@@ -16,8 +16,8 @@ const browser = await chromium.launch();
 
 // rotas declaradas em app.js
 const app = readFileSync(join(publico, 'src/app.js'), 'utf8');
-const bloco = app.slice(app.indexOf('const ROTAS = {'), app.indexOf('};', app.indexOf('const ROTAS = {')));
-const rotas = [...bloco.matchAll(/(?:'([\w-]+)'|\b(\w+)):\s*\[v/g)].map((m) => m[1] || m[2]);
+const bloco = app.slice(app.indexOf('const ROTAS = {'), app.indexOf('\n};', app.indexOf('const ROTAS = {')));
+const rotas = [...bloco.matchAll(/(?:'([\w-]+)'|\b(\w+)):\s*\[(?:v|tela\()/g)].map((m) => m[1] || m[2]);
 const soDona = new Set([...app.match(/const SO_DONA = new Set\(\[([^\]]*)\]/)[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]));
 assert.ok(rotas.length >= 20, 'rotas lidas de app.js: ' + rotas.length);
 

@@ -591,3 +591,5 @@ body[data-modo="auth"] .menu, body[data-modo="publico"] .menu, body[data-modo="a
 .cta-fixo { position: fixed; left: 16px; right: 16px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 40; text-align: center; padding: 16px; border-radius: 16px; background: var(--brand); color: var(--on-brand); font-weight: 700; text-decoration: none; box-shadow: var(--sombra); }
 .cta-fixo[hidden] { display: none; }
 .recibo-total { display: flex; justify-content: space-between; align-items: baseline; margin: 10px 0 4px; }
+
+@media print { #recibo a, #recibo button, #abas, header { display: none !important; } #recibo { color: #000; } }
