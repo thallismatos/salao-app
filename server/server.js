@@ -42,7 +42,7 @@ export function criarServidor({
   fusoHorario = process.env.SALAO_TZ || 'America/Sao_Paulo',
   limites = true,
 } = {}) {
-  const banco = dadosDir === ':memory:' ? abrirBanco(':memory:', { chave }) : (mkdirSync(dadosDir, { recursive: true }), abrirBanco(path.join(dadosDir, 'salao.db'), { chave }));
+  const banco = dadosDir === ':memory:' ? abrirBanco(':memory:', { chave, fusoHorario }) : (mkdirSync(dadosDir, { recursive: true }), abrirBanco(path.join(dadosDir, 'salao.db'), { chave, fusoHorario }));
   const metricas = { requisicoes: 0, erros5xx: 0, erros4xx: 0, limitados: 0, loginsFalhos: 0, bloqueios: 0 };
 
   /* ---------- logs sem dados pessoais (uma linha JSON por evento) ---------- */

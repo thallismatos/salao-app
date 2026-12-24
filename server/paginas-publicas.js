@@ -137,7 +137,8 @@ export function criarHandlerPaginasPublicas(deps) {
       const dono = banco.usuarioPorId(achado.usuarioId);
       const regras = regrasDe(dono.id);
       const ag = banco.registroPorToken('agendamentos', m[2])?.dados || achado.dados;
-      const acoes = acoesDoHorario(ag, regras, hojeNoSalao(), agoraNoSalao());
+      const acoesBrutas = acoesDoHorario(ag, regras, hojeNoSalao(), agoraNoSalao());
+      const acoes = { ...acoesBrutas, cancelar: false, remarcar: false };
       if (m[1] === 'GET' && !m[3]) {
         return json(res, 200, { salao: regras.salao, whatsapp: regras.whatsapp || '', endereco: regras.endereco || '', servico: ag.servico, data: ag.data, hora: ag.hora, duracao: ag.duracao || 60,
           status: ag.status, valor: ag.valor || 0, sinal: ag.sinal || 0, sinalRecebidoEm: ag.sinalRecebidoEm || null,
@@ -145,11 +146,12 @@ export function criarHandlerPaginasPublicas(deps) {
           expiraEm: ag.status === 'Solicitado' && ag.sinal > 0 && !ag.sinalRecebidoEm && opcoesOnline(regras).prazoSinalH > 0 && ag.criadoEm ? ag.criadoEm + opcoesOnline(regras).prazoSinalH * 3600_000 : null, politica: opcoesOnline(regras).politica || '', acoes, slug: dono.slug });
       }
       if (m[1] === 'GET' && m[3] === 'horarios') {
-        if (!acoes.remarcar) throw new ErroHttp(409, 'Este horário não pode ser remarcado pelo link');
-        const outros = banco.lista(dono.id, 'agendamentos').filter((a) => a.id !== ag.id);
-        return json(res, 200, { horarios: horariosLivres({ data: url.searchParams.get('data') || '', servico: ag.servico, regras, agendamentos: outros, hoje: hojeNoSalao(), agora: agoraNoSalao() }) });
+        throw new ErroHttp(403, 'Cancelamento e reagendamento não são feitos pelo link da cliente');
       }
       if (m[1] !== 'POST' || !m[3] || m[3] === 'horarios') throw new ErroHttp(405, 'Método não permitido');
+      if (m[3] === 'cancelar' || m[3] === 'remarcar') {
+        throw new ErroHttp(403, 'Cancelamento e reagendamento só podem ser feitos pela equipe');
+      }
       limitar(`horario-acao:${achado.usuarioId}`, 200, 24 * 3600_000);
       const agora = Date.now();
       if (m[3] === 'confirmar') {

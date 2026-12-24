@@ -164,7 +164,7 @@ test('sincronização ignora agendamentos cancelados ao detectar sobreposição'
   const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
   try {
     const base = Date.now();
-    const primeiro = agendamento('a1', '10:00', { status: 'Cancelado' });
+    const primeiro = agendamento('a1', '10:00', { status: 'Cancelado', cancelamentoConfirmado: true, cancelamentoMotivo: 'Solicitação da cliente', cancelamentoResponsavel: 'Dona' });
     const segundo = agendamento('b1', '10:30');
     banco.sincronizar(usuarioId, 0, [
       { tipo: 'agendamentos', id: primeiro.id, dados: primeiro, atualizado: base, apagado: false },

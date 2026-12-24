@@ -212,9 +212,13 @@ function horario(d, chave) {
     area.replaceChildren();
     const a = d.acoes || {};
     if (a.confirmar) area.append(h('button', { class: 'grande', id: 'm-confirmar', onclick: () => agir('confirmar', {}, 'Presença confirmada. Até lá!') }, 'Confirmar presença'));
-    if (a.remarcar) area.append(h('button', { class: 'sec', id: 'm-remarcar', onclick: abrirRemarcar }, 'Remarcar'));
-    if (a.cancelar) area.append(h('button', { class: 'sec perigo', id: 'm-cancelar', onclick: () => { if (confirm('Cancelar este horário?')) agir('cancelar', {}, 'Horário cancelado. Esperamos você em outra ocasião!'); } }, 'Cancelar horário'));
-    if (a.foraDoPrazo) area.append(h('p', { class: 'muted' }, `Faltam menos de ${a.prazoH} horas: para cancelar ou remarcar, fale com o salão.`));
+    if (d.whatsapp) {
+      const cancelarTexto = `Oi! Quero solicitar o cancelamento do meu horário de ${d.servico} em ${fmtData(d.data)} às ${d.hora}. Aguardo a confirmação do salão.`;
+      const remarcarTexto = `Oi! Quero solicitar reagendamento do meu horário de ${d.servico} em ${fmtData(d.data)} às ${d.hora}. Gostaria de combinar outro dia e horário.`;
+      area.append(h('button', { class: 'sec perigo', id: 'm-solicitar-cancelar', onclick: () => window.open(wa(d.whatsapp, cancelarTexto), '_blank', 'noopener') }, 'Solicitar cancelamento'));
+      area.append(h('button', { class: 'sec', id: 'm-solicitar-remarcar', onclick: () => window.open(wa(d.whatsapp, remarcarTexto), '_blank', 'noopener') }, 'Solicitar reagendamento'));
+      area.append(h('p', { class: 'muted pequeno' }, 'Esta ação apenas abre o WhatsApp. Seu agendamento continua como está até a equipe confirmar.'));
+    }
     if (d.whatsapp) area.append(h('a', { class: 'botao sec', href: wa(d.whatsapp, `Oi! Sobre meu horário de ${d.servico} em ${fmtData(d.data)} às ${d.hora}.`), target: '_blank', rel: 'noopener' }, icone('chat', 18), 'Falar com o salão'));
     if (d.endereco) area.append(h('p', { class: 'muted' }, `Endereço: ${d.endereco}`));
   };

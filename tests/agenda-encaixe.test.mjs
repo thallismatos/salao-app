@@ -16,7 +16,8 @@ test('encaixe autorizado pode mudar de status sem travar a sincronização', asy
     assert.equal((await enviar('g1', { hora: '10:00' })).status, 200);
     assert.equal((await enviar('g2', { hora: '10:30', conflitoAutorizado: true })).status, 200);
     for (const status of ['Confirmado', 'Concluído']) assert.equal((await enviar('g2', { hora: '10:30', status })).status, 200, status);
-    assert.equal((await enviar('g1', { hora: '10:00', status: 'Cancelado' })).status, 200);
+    assert.equal((await enviar('g2', { hora: '10:30', status: 'Cancelado', cancelamentoConfirmado: true, cancelamentoMotivo: 'Outro', cancelamentoResponsavel: 'Dona' })).status, 400);
+    assert.equal((await enviar('g1', { hora: '10:00', status: 'Cancelado', cancelamentoConfirmado: true, cancelamentoMotivo: 'Solicitação da cliente', cancelamentoResponsavel: 'Dona' })).status, 200);
     assert.equal((await enviar('g1', { hora: '10:00' })).status, 409, 'reativar sobre outro horário ainda exige autorização');
     assert.equal((await enviar('g2', { hora: '11:00' })).status, 200);
     assert.equal((await enviar('g3', { hora: '11:15' })).status, 409, 'choque novo continua bloqueado');

@@ -21,7 +21,7 @@ export function ocultarParaEquipe(regras) {
 }
 
 /** Campos que só a dona altera: em registro existente vale o do servidor; em registro novo são descartados. */
-const SO_DONA = { clientes: ['bloqueioOnline', 'importada'], agendamentos: ['sinal', 'sinalRecebidoEm'] };
+const SO_DONA = { clientes: ['bloqueioOnline', 'importada'], agendamentos: ['sinal', 'sinalRecebidoEm', 'sinalEstado', 'sinalDecisao', 'cancelamentoFinanceiro', 'politicaSinal'] };
 function protegerCamposDaDona(m, existente) {
   for (const campo of SO_DONA[m.tipo] || []) {
     if (existente && existente[campo] !== undefined) m.dados[campo] = existente[campo];
@@ -29,7 +29,7 @@ function protegerCamposDaDona(m, existente) {
   }
 }
 
-export function abrirBanco(caminho, { chave = null } = {}) {
+export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_Paulo' } = {}) {
   const cifra = criarCifra(chave);
   const db = new DatabaseSync(caminho);
   db.exec(`
@@ -146,12 +146,59 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     }
   }
 
+  function instanteLocal(data, hora) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data || '') || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hora || '')) return null;
+    const [ano, mes, dia] = data.split('-').map(Number);
+    const [h, min] = hora.split(':').map(Number);
+    const desejado = Date.UTC(ano, mes - 1, dia, h, min, 0);
+    const formato = new Intl.DateTimeFormat('en-US', {
+      timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    });
+    let resultado = desejado;
+    for (let i = 0; i < 3; i++) {
+      const partes = Object.fromEntries(formato.formatToParts(new Date(resultado)).filter((p) => p.type !== 'literal').map((p) => [p.type, p.value]));
+      const visto = Date.UTC(Number(partes.year), Number(partes.month) - 1, Number(partes.day), Number(partes.hour), Number(partes.minute), Number(partes.second));
+      const ajuste = desejado - visto;
+      if (ajuste === 0) break;
+      resultado += ajuste;
+    }
+    return resultado;
+  }
+
   function gravar(usuarioId, m, porEquipe = false) {
     // Só aceita se for mais novo que o que já existe (último a editar vence).
     const atual = q('SELECT atualizado, dados, apagado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
     if (atual && atual.atualizado >= m.atualizado) return false;
     if (atual && TIPOS_ACRESCIMO.has(m.tipo)) return false;
     const tipoMudanca = m.apagado ? 'apagado' : (atual && !atual.apagado ? 'alterado' : 'novo');
+    if (!m.apagado && m.tipo === 'agendamentos') {
+      const antes = atual && !atual.apagado ? ler(atual) : null;
+      const novo = m.dados;
+      if (antes?.status === 'Concluído' && novo.status === 'Cancelado') throw new Error('Atendimento concluído não pode ser cancelado sem correção autorizada');
+      if (novo.status === 'Cancelado') {
+        if (novo.canceladoPor !== 'expirou' && (!novo.cancelamentoConfirmado || !novo.cancelamentoMotivo?.trim() || !novo.cancelamentoResponsavel)) {
+          throw new Error('Cancelamento administrativo exige confirmação, motivo e responsável');
+        }
+        const instante = instanteLocal(novo.data, novo.hora);
+        if (instante !== null) {
+          const diferenca = instante - Date.now();
+          const limite = 24 * 60 * 60 * 1000;
+          const categoria = diferenca === limite ? 'no_limite_exato' : diferenca < limite ? 'menos_de_24h' : 'mais_de_24h';
+          novo.cancelamentoAntecedencia = {
+            categoria,
+            diferencaMs: diferenca,
+            calculadoEm: new Date().toISOString(),
+          };
+        }
+        if (novo.sinalRecebidoEm && novo.sinal > 0 && !novo.sinalDecisao) {
+          novo.sinalEstado = 'aguardando_decisao';
+          novo.cancelamentoFinanceiro = { estado: 'aguardando_decisao', decisaoEm: null, motivo: null };
+        }
+      }
+      if (novo.status === 'Concluído' && antes?.status === 'Faltou') throw new Error('Transição Faltou -> Concluído exige correção autorizada');
+      if (antes?.status === 'Cancelado' && novo.status === 'Concluído') throw new Error('Cancelado não pode virar Concluído');
+    }
     if (atual && !atual.apagado && !m.apagado && !m.titular) preservarDoServidor(m, ler(atual));
     if (porEquipe && !m.apagado) protegerCamposDaDona(m, atual && !atual.apagado ? ler(atual) : null);
     const rev = q('UPDATE usuarios SET rev = rev + 1 WHERE id = ? RETURNING rev').get(usuarioId).rev;
@@ -161,6 +208,28 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     q(`INSERT INTO registros (usuario_id, tipo, id, dados, atualizado, rev, apagado, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (usuario_id, tipo, id) DO UPDATE SET dados = excluded.dados, atualizado = excluded.atualizado, rev = excluded.rev, apagado = excluded.apagado, token = excluded.token`)
       .run(usuarioId, m.tipo, m.id, dados, m.atualizado, rev, m.apagado ? 1 : 0, token);
+    if (!m.apagado && m.tipo === 'agendamentos') {
+      const antes = atual && !atual.apagado ? ler(atual) : null;
+      if (m.dados.status === 'Cancelado' && antes?.status !== 'Cancelado') {
+        q("INSERT INTO auditoria (usuario_id, em, evento, detalhe) VALUES (?, ?, 'agendamento_cancelado', ?)").run(
+          usuarioId, new Date().toISOString(),
+          JSON.stringify({
+            id: m.id, dataAntes: antes?.data || null, horaAntes: antes?.hora || null,
+            motivo: m.dados.cancelamentoMotivo || null,
+            responsavel: m.dados.cancelamentoResponsavel || (porEquipe ? 'funcionaria' : 'dona'),
+            antecedencia: m.dados.cancelamentoAntecedencia?.categoria || null,
+            sinalEstado: m.dados.sinalEstado || null,
+          }),
+        );
+      }
+      if (Array.isArray(m.dados.reagendamentos) && m.dados.reagendamentos.length && (antes?.reagendamentos?.length || 0) < m.dados.reagendamentos.length) {
+        const ultima = m.dados.reagendamentos[m.dados.reagendamentos.length - 1];
+        q("INSERT INTO auditoria (usuario_id, em, evento, detalhe) VALUES (?, ?, 'agendamento_reagendado', ?)").run(
+          usuarioId, new Date().toISOString(),
+          JSON.stringify({ id: m.id, de: ultima.de, para: ultima.para, responsavel: ultima.responsavel, em: ultima.em }),
+        );
+      }
+    }
     if (m.tipo === 'recebimentos') {
       const antes = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND id != ? AND apagado = 0").all(usuarioId, m.id)
         .map((r) => ler(r))

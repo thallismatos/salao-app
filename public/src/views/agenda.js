@@ -6,7 +6,7 @@ import { abrirEspera, avisarVaga, sairDaEspera } from './espera.js';
 import {
   SERVICOS, agendaDoDia, conflito, minutos, horaDe, somarDias, diaSemana, fmtBRL, parseValor, novoId, linkWhatsApp,
   mensagemConfirmacao, mensagemCancelamento, mensagemProximo, quando, fmtData, proximoAgendamento, inicioSemana, resumoAgenda, aConfirmar, aceitaMensagens, telefoneWhatsApp, tokenSeguro,
-  bloqueiosDoDia, choqueBloqueio, calendarioMes, feriadosNacionais, moduloAtivo, servicosDoSalao } from '../domain.js';
+  bloqueiosDoDia, choqueBloqueio, calendarioMes, feriadosNacionais, moduloAtivo, servicosDoSalao, antecedenciaCancelamento } from '../domain.js';
 
 let diaSel = null;
 const visiveis = () => (profSel ? st.agendamentos.filter((a) => a.profissionalId === profSel) : st.agendamentos);
@@ -45,6 +45,19 @@ export function abrirAgendamento({ clienteId = '', data = null, ag = null, servi
         if (!confirm(`Esse horário já tem ${clientePorId(choque.clienteId)?.nome || 'outro agendamento'} às ${choque.hora}. Agendar mesmo assim?`)) throw new Error('Escolha outro horário.');
         // Sinal de autorização pontual, validado no servidor durante a sincronização.
         novo.conflitoAutorizado = true;
+      }
+      if (edicao && (ag.data !== novo.data || ag.hora !== novo.hora)) {
+        const historico = Array.isArray(ag.reagendamentos) ? [...ag.reagendamentos] : [];
+        const remarcacao = {
+          de: { data: ag.data, hora: ag.hora },
+          para: { data: novo.data, hora: novo.hora },
+          responsavel: st.conta?.nome || st.conta?.email || 'Equipe',
+          em: new Date().toISOString(),
+        };
+        novo.remarcadoDe = remarcacao.de;
+        novo.remarcadoPor = 'salao';
+        novo.remarcadoEm = Date.now();
+        novo.reagendamentos = [...historico, remarcacao];
       }
       await db.salvar('agendamentos', novo);
       if (!edicao && novo.clienteId) await sairDaEspera(novo.clienteId);
@@ -88,9 +101,108 @@ async function mudarStatus(ag, status) {
   if (['Cancelado', 'Faltou'].includes(status) && ag.data >= hoje() && moduloAtivo(st.regras, 'espera')) avisarVaga(ag);
 }
 
+function abrirCancelamento(ag) {
+  if (ag.status === 'Concluído') { aviso('Atendimento concluído não pode ser cancelado sem correção autorizada.'); return; }
+  if (ag.status === 'Cancelado') { aviso('Este horário já está cancelado.'); return; }
+  const calc = antecedenciaCancelamento(ag);
+  const rotulo = calc?.categoria === 'no_limite_exato' ? 'No limite exato de 24 h'
+    : calc?.categoria === 'menos_de_24h' ? 'Menos de 24 h'
+    : calc?.categoria === 'mais_de_24h' ? 'Mais de 24 h'
+    : 'Antecedência indisponível';
+  const sugestao = ag.sinalRecebidoEm && ag.sinal > 0
+    ? (calc?.categoria === 'menos_de_24h' ? 'Sugestão: reter o sinal; a dona decide.'
+      : calc?.categoria === 'mais_de_24h' ? 'Sugestão: devolver o sinal; a dona decide.'
+      : 'Sem sugestão automática no limite exato.')
+    : 'Sem sinal recebido.';
+  formulario({
+    titulo: 'Cancelar horário',
+    campos: [
+      { nome: 'clienteInfo', rotulo: 'Cliente', valor: clientePorId(ag.clienteId)?.nome || 'Cliente removida', obrigatorio: false },
+      { nome: 'procedimentoInfo', rotulo: 'Procedimento', valor: ag.servico || 'Não informado', obrigatorio: false },
+      { nome: 'horarioInfo', rotulo: 'Data e hora', valor: `${fmtData(ag.data)} às ${ag.hora}`, obrigatorio: false },
+      { nome: 'valorInfo', rotulo: 'Valor total', valor: ag.valor ? fmtBRL(ag.valor) : 'Não informado', obrigatorio: false },
+      { nome: 'sinalInfo', rotulo: 'Sinal recebido', valor: ag.sinalRecebidoEm && ag.sinal ? fmtBRL(ag.sinal) : 'Sem sinal recebido', obrigatorio: false },
+      { nome: 'antecedenciaInfo', rotulo: 'Antecedência', valor: rotulo, dica: sugestao, obrigatorio: false },
+      { nome: 'motivo', rotulo: 'Motivo', tipo: 'select', opcoes: ['Solicitação da cliente', 'Indisponibilidade da profissional', 'Problema operacional', 'Emergência', 'Saúde', 'Reagendamento', 'Outro'], obrigatorio: true },
+      { nome: 'obs', rotulo: 'Observação', tipo: 'area' },
+    ],
+    aoSalvar: async (v) => {
+      if (!v.motivo) throw new Error('Informe o motivo do cancelamento.');
+      const agora = Date.now();
+      const novo = {
+        ...ag,
+        status: 'Cancelado',
+        canceladoPor: 'salao',
+        canceladoEm: agora,
+        cancelamentoConfirmado: true,
+        cancelamentoMotivo: v.motivo,
+        cancelamentoObs: (v.obs || '').trim(),
+        cancelamentoResponsavel: st.conta?.nome || st.conta?.email || 'Equipe',
+        cancelamentoAntecedencia: { categoria: calc?.categoria || null, calculadoEm: new Date(agora).toISOString() },
+        ...(ag.sinalRecebidoEm && ag.sinal > 0 ? {
+          sinalEstado: 'aguardando_decisao',
+          cancelamentoFinanceiro: { estado: 'aguardando_decisao', decisaoEm: null, motivo: null, valorAntes: ag.sinal, valorDepois: ag.sinal },
+        } : {}),
+      };
+      await db.salvar('agendamentos', novo);
+      if (ag.data >= hoje() && moduloAtivo(st.regras, 'espera')) avisarVaga(novo);
+      app.render();
+      aviso('Cancelamento registrado. Horário liberado.');
+    },
+  });
+}
+
+function decidirSinal(ag) {
+  if (!ehDona()) { aviso('Só a dona pode decidir sobre o sinal.'); return; }
+  if (!ag.sinalRecebidoEm || ag.sinal <= 0) { aviso('Não há sinal recebido neste agendamento.'); return; }
+  formulario({
+    titulo: 'Decidir sobre o sinal',
+    campos: [
+      { nome: 'decisao', rotulo: 'Decisão', tipo: 'select', opcoes: ['Devolver tudo', 'Reter tudo', 'Retenção parcial'], obrigatorio: true },
+      { nome: 'valor', rotulo: 'Valor parcial retido (R$)', tipo: 'valor', dica: 'Obrigatório se a decisão for retenção parcial.' },
+      { nome: 'motivo', rotulo: 'Motivo', tipo: 'area', obrigatorio: true },
+    ],
+    aoSalvar: async (v) => {
+      if (!v.motivo?.trim()) throw new Error('Informe o motivo da decisão.');
+      let estado = v.decisao === 'Devolver tudo' ? 'devolvido' : v.decisao === 'Reter tudo' ? 'retido' : 'parcial';
+      let valorRetido = 0;
+      if (v.decisao === 'Reter tudo') valorRetido = ag.sinal;
+      if (v.decisao === 'Retenção parcial') {
+        valorRetido = parseValor(v.valor);
+        if (Number.isNaN(valorRetido) || valorRetido < 0 || valorRetido > ag.sinal) throw new Error(`Informe um valor entre R$ 0,00 e ${fmtBRL(ag.sinal)}.`);
+      }
+      const novo = {
+        ...ag,
+        sinalEstado: estado,
+        sinalDecisao: {
+          decisao: v.decisao,
+          valorRetido,
+          valorAntes: ag.sinal,
+          valorDepois: Math.max(0, ag.sinal - valorRetido),
+          motivo: v.motivo.trim(),
+          responsavel: st.conta?.nome || st.conta?.email || 'Dona',
+          decididoEm: new Date().toISOString(),
+        },
+        cancelamentoFinanceiro: {
+          estado,
+          decisaoEm: new Date().toISOString(),
+          motivo: v.motivo.trim(),
+          valorAntes: ag.sinal,
+          valorDepois: ag.sinal - valorRetido,
+        },
+      };
+      await db.salvar('agendamentos', novo);
+      app.render();
+      aviso('Decisão registrada na trilha do agendamento.');
+    },
+  });
+}
+
 const blocoSinal = (ag, aoMudar) => ag.sinal > 0 && h('div', { class: 'cartao destaque-suave', id: 'bloco-sinal' },
   h('p', {}, h('strong', {}, `Sinal combinado: ${fmtBRL(ag.sinal)}`), ' · ', ag.sinalRecebidoEm ? 'recebido ✓' : 'ainda não recebido'),
-  ag.sinalRecebidoEm && ['Cancelado', 'Faltou'].includes(ag.status) && h('p', { class: 'muted pequeno' }, 'Horário não realizado: devolva ou mantenha o sinal conforme a sua política de cancelamento.'),
+  ag.sinalEstado === 'aguardando_decisao' && h('p', { class: 'pequeno neg', id: 'sinal-aguardando' }, 'Sinal: aguardando decisão da dona. Nada foi devolvido ou retido.'),
+  ag.sinalEstado && ag.sinalEstado !== 'aguardando_decisao' && h('p', { class: 'muted pequeno' }, `Decisão do sinal: ${ag.sinalEstado}.`),
+  ag.sinalEstado === 'aguardando_decisao' && ehDona() && h('button', { class: 'sec pequeno', id: 'btn-decidir-sinal', onclick: () => decidirSinal(ag) }, 'Decidir sinal'),
   h('button', { class: 'sec pequeno', id: 'btn-sinal', onclick: async () => { await db.salvar('agendamentos', { ...ag, sinalRecebidoEm: ag.sinalRecebidoEm ? null : Date.now() }); aoMudar(); } }, ag.sinalRecebidoEm ? 'Desfazer "sinal recebido"' : 'Marcar sinal recebido'));
 
 function detalhe(ag) {
@@ -129,8 +241,9 @@ function detalhe(ag) {
       ag.status === 'Cancelado' && c && aceitaMensagens(c) && linkWhatsApp(c.telefone, mensagemCancelamento(ag, c, st.regras, hoje())) && h('a', { class: 'botao sec', id: 'btn-avisar-cancel', href: linkWhatsApp(c.telefone, mensagemCancelamento(ag, c, st.regras, hoje())), target: '_blank', rel: 'noopener', onclick: () => fechar(dlg) }, icone('chat', 18), 'Avisar cancelamento'),
       ag.status === 'Concluído' && c && aceitaMensagens(c) && st.conta?.slug && st.regras.online?.ativo && linkWhatsApp(c.telefone, 'x') && h('a', { class: 'botao sec', id: 'btn-proximo', href: linkWhatsApp(c.telefone, mensagemProximo(c, st.regras, `${location.origin}/agendar/${st.conta.slug}`)), target: '_blank', rel: 'noopener', onclick: () => fechar(dlg) }, icone('chat', 18), 'Convidar para o próximo'),
       aberto && bt('Faltou', () => mudarStatus(ag, 'Faltou')),
-      aberto && bt('Cancelar horário', () => mudarStatus(ag, 'Cancelado')),
+      aberto && bt('Cancelar horário', () => abrirCancelamento(ag)),
       !aberto && ag.status !== 'Concluído' && bt('Reabrir', () => mudarStatus(ag, 'Agendado')),
+      aberto && h('button', { class: 'sec', id: 'btn-reagendar', onclick: () => { fechar(dlg); abrirAgendamento({ ag }); } }, 'Reagendar'),
       h('button', { class: 'sec', onclick: () => { fechar(dlg); abrirAgendamento({ ag }); } }, 'Editar'),
       h('button', { class: 'sec', onclick: () => fechar(dlg) }, 'Fechar'))));
 }

@@ -65,17 +65,16 @@ assert.match(await pc.textContent('#m-status'), /Aguardando/);
 await semRolagem(pc, 'm');
 await pc.click('#m-confirmar'); await pc.waitForSelector('#m-msg:has-text("confirmada")');
 assert.match(await pc.textContent('#m-status'), /Confirmado/);
-await pc.click('#m-cancelar'.replace('#m-cancelar', '#m-cancelar'), { trial: true }).catch(() => {});
-pc.once('dialog', (d) => d.accept());
-await pc.click('#m-cancelar'); await pc.waitForSelector('#m-msg:has-text("cancelado")');
-assert.match(await pc.textContent('#m-status'), /Cancelado/);
+assert.equal(await pc.locator('#m-solicitar-cancelar').count(), 1);
+assert.equal(await pc.locator('#m-solicitar-remarcar').count(), 1);
+assert.equal(await pc.locator('#m-cancelar').count(), 0);
 await pc.screenshot({ path: join(fotos, 'm.png') });
 await pc.goto(base + '/m/naoexistenaoexiste'); await pc.waitForSelector('text=Não encontramos');
 
-// o app da dona vê a mudança feita pela cliente
+// o app da dona vê apenas a confirmação feita pela cliente
 await p.evaluate(async () => { const s = await import('/src/sync.js'); await s.sincronizar(); });
 const ag = await p.evaluate(async () => (await (await import('/src/db.js')).listar('agendamentos')).find((a) => a.id === 'ag1'));
-assert.equal(ag.status, 'Cancelado'); assert.equal(ag.canceladoPor, 'cliente');
+assert.equal(ag.status, 'Confirmado'); assert.equal(ag.confirmadoPor, 'cliente');
 
 // 3) Pix na página pública de agendamento
 const pp = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(); vigiar(pp);

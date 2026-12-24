@@ -434,6 +434,19 @@ export function sinalValor(regras, preco) {
   return Math.round(preco * Math.min(100, Number(regras.online.pix.sinalPct))) / 100;
 }
 
+/** Cálculo exibido na tela; a decisão e a classificação oficial são validadas no servidor pelo fuso do salão. */
+export function antecedenciaCancelamento(ag, agoraMs = Date.now()) {
+  if (!ag?.data || !ag?.hora) return null;
+  const atendimento = new Date(`${ag.data}T${ag.hora}:00`).getTime();
+  if (!Number.isFinite(atendimento)) return null;
+  const diferenca = atendimento - agoraMs;
+  const limite = 24 * 60 * 60 * 1000;
+  return {
+    diferencaMs: diferenca,
+    categoria: diferenca === limite ? 'no_limite_exato' : diferenca < limite ? 'menos_de_24h' : 'mais_de_24h',
+  };
+}
+
 
 /* ----- Cancelamentos, retenção e lista de bloqueio ----- */
 /** Mesmo telefone, com ou sem 55 e com ou sem o 9 extra. */

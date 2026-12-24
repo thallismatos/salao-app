@@ -479,21 +479,14 @@ test('link do horário: cliente confirma, remarca e cancela dentro do prazo; for
   assert.equal(info.servico, 'Esmaltação'); assert.equal(info.acoes.confirmar, true); assert.ok(!JSON.stringify(info).includes('cx'));
   assert.equal((await c.chamar('POST', '/api/publico/horario/tokaaabcdefghij/confirmar', {})).dados.status, 'Confirmado');
   assert.equal((await c.chamar('POST', '/api/publico/horario/tokaaabcdefghij/confirmar', {})).status, 409, 'já confirmado');
-  // remarcar: horário ocupado por outro é recusado; livre é aceito; confirmado volta a "Agendado"
-  assert.equal((await c.chamar('POST', '/api/publico/horario/tokaaabcdefghij/remarcar', { data: alvo, hora: '15:00' })).status, 409);
-  assert.equal((await c.chamar('POST', '/api/publico/horario/tokaaabcdefghij/remarcar', { data: alvo, hora: '11:00' })).dados.status, 'Agendado');
-  assert.ok(!(await c.chamar('GET', `/api/publico/horario/tokaaabcdefghij/horarios?data=${alvo}`)).dados.horarios.includes('15:00'));
+  // cancelamento e reagendamento pela cliente foram bloqueados no servidor
+  assert.equal((await c.chamar('POST', '/api/publico/horario/tokaaabcdefghij/remarcar', { data: alvo, hora: '11:00' })).status, 403);
+  assert.equal((await c.chamar('GET', `/api/publico/horario/tokaaabcdefghij/horarios?data=${alvo}`)).status, 403);
+  assert.equal((await c.chamar('POST', '/api/publico/horario/tokabbcdefghij/cancelar', {})).status, 403);
   const salvo = (await sync(c, token, [])).dados.mudancas.find((m) => m.id === 'a1').dados;
-  assert.equal(salvo.hora, '11:00'); assert.equal(salvo.remarcadoPor, 'cliente'); assert.equal(salvo.remarcadoDe.hora, '10:00');
-  // cancelar dentro do prazo
-  assert.equal((await c.chamar('POST', '/api/publico/horario/tokabbcdefghij/cancelar', {})).dados.status, 'Cancelado');
-  assert.equal((await c.chamar('POST', '/api/publico/horario/tokabbcdefghij/cancelar', {})).status, 409);
-  const cancel = (await sync(c, token, [])).dados.mudancas.find((m) => m.id === 'a2').dados;
-  assert.equal(cancel.canceladoPor, 'cliente');
-  // fora do prazo (horário daqui a menos de 2h ou já passou): recusa
-  const fora = await c.chamar('POST', '/api/publico/horario/tokaccdefghij/cancelar', {});
-  assert.equal(fora.status, 409, 'faltam menos de 2h: só pelo WhatsApp');
-  assert.equal((await c.chamar('GET', '/api/publico/horario/tokaccdefghij')).dados.acoes.foraDoPrazo, true);
+  assert.equal(salvo.status, 'Confirmado');
+  assert.equal(salvo.hora, '10:00');
+  assert.ok(!((await c.chamar('GET', '/api/publico/horario/tokabbcdefghij')).dados.acoes.cancelar));
   await c.fechar();
 });
 
