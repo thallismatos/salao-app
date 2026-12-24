@@ -13,5 +13,8 @@
     "e2e": "node --no-warnings tests/e2e.mjs && node --no-warnings tests/e2e2.mjs && node --no-warnings tests/db-sync-navegador.e2e.mjs && node --no-warnings tests/telas-navegador.e2e.mjs && node --no-warnings tests/consentimento-gift-navegador.e2e.mjs && node --no-warnings tests/convergencia-navegador.e2e.mjs 1 120 && node --no-warnings tests/convergencia-navegador.e2e.mjs 2 120 && node --no-warnings tests/convergencia-navegador.e2e.mjs 3 120",
     "admin": "node --no-warnings scripts/admin.mjs",
     "conferir-publicacao": "node --no-warnings scripts/verificar-publicacao.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
   }
 }

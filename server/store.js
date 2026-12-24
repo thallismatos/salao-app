@@ -3,13 +3,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { criarCifra } from './cripto.js';
 
-export const TIPOS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas'];
+export const TIPOS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos'];
 const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
 const LIMITE_DADOS = 20_000; // bytes por registro
 const LIMITE_FOTO = 160_000; // fotos (JPEG em base64) são maiores
 const LIMITE_PAGINA_BYTES = 3_000_000; // tamanho aproximado de cada resposta de sincronização
 export const MAX_MUDANCAS = 500;
 const PAGINA = 2000;
+const TIPOS_ACRESCIMO = new Set(['recebimentos', 'estornos']);
+const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', 'Transferência', 'Outro']);
 
 /** A funcionária recebe as regras sem a meta de faturamento e sem o percentual de comissão. */
 export function ocultarParaEquipe(regras) {
@@ -148,6 +150,7 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     // Só aceita se for mais novo que o que já existe (último a editar vence).
     const atual = q('SELECT atualizado, dados, apagado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
     if (atual && atual.atualizado >= m.atualizado) return false;
+    if (atual && TIPOS_ACRESCIMO.has(m.tipo)) return false;
     const tipoMudanca = m.apagado ? 'apagado' : (atual && !atual.apagado ? 'alterado' : 'novo');
     if (atual && !atual.apagado && !m.apagado && !m.titular) preservarDoServidor(m, ler(atual));
     if (porEquipe && !m.apagado) protegerCamposDaDona(m, atual && !atual.apagado ? ler(atual) : null);
@@ -161,7 +164,7 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     return tipoMudanca;
   }
 
-  function validar(m) {
+  function validar(usuarioId, m, mudancasDoLote = []) {
     if (!m || typeof m !== 'object') return 'registro inválido';
     if (!TIPOS.includes(m.tipo)) return 'tipo desconhecido';
     if (typeof m.id !== 'string' || !ID_OK.test(m.id)) return 'id inválido';
@@ -169,6 +172,54 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     if (!Number.isFinite(m.atualizado) || m.atualizado <= 0) return 'data de atualização inválida';
     if (!m.dados || typeof m.dados !== 'object' || Array.isArray(m.dados)) return 'dados inválidos';
     if (JSON.stringify(m.dados).length > (m.tipo === 'fotos' ? LIMITE_FOTO : LIMITE_DADOS)) return 'registro grande demais';
+    if (TIPOS_ACRESCIMO.has(m.tipo)) {
+      if (m.apagado) return 'registro financeiro só de acréscimo não pode ser apagado';
+      const d = m.dados;
+      if (!Number.isFinite(d.valor) || d.valor <= 0 || d.valor > 1_000_000) return 'valor financeiro inválido';
+      if (Math.abs(d.valor * 100 - Math.round(d.valor * 100)) > 0.0001) return 'valor financeiro inválido';
+      if (typeof d.data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.data)) return 'data financeira inválida';
+    }
+    if (m.tipo === 'recebimentos') {
+      const d = m.dados;
+      if (!METODOS_RECEBIMENTO.has(d.metodo)) return 'forma de pagamento inválida';
+      if (typeof d.atendimentoId !== 'string' && typeof d.agendamentoId !== 'string') return 'recebimento sem vínculo';
+      if (d.atendimentoId) {
+        const linha = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'atendimentos' AND id = ? AND apagado = 0").get(usuarioId, d.atendimentoId);
+        const novoAtendimento = mudancasDoLote.find((x) => x.tipo === 'atendimentos' && x.id === d.atendimentoId && !x.apagado);
+        if (!linha && !novoAtendimento) return 'atendimento do recebimento não encontrado';
+        const a = linha ? ler(linha) : novoAtendimento.dados;
+        const devido = Math.max(0, Math.round(((a.valor || 0) - (a.creditoUsado || 0) - (a.giftValor || (a.pagamento === 'Gift card' ? a.valor || 0 : 0)) - (a.sinalAbatido || 0)) * 100) / 100);
+        const recebido = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
+          .map((r) => ler(r))
+          .filter((r) => r.atendimentoId === d.atendimentoId)
+          .reduce((s, r) => s + r.valor, 0);
+        const estornado = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
+          .map((r) => ler(r))
+          .filter((r) => r.atendimentoId === d.atendimentoId)
+          .reduce((s, r) => s + r.valor, 0);
+        const noLote = mudancasDoLote
+          .filter((x) => x.tipo === 'recebimentos' && !x.apagado && x.dados?.atendimentoId === d.atendimentoId)
+          .reduce((s, x) => s + (Number(x.dados?.valor) || 0), 0);
+        if (Math.round((recebido - estornado + noLote) * 100) > Math.round(devido * 100)) return 'recebimento maior que o saldo do atendimento';
+      }
+    }
+    if (m.tipo === 'estornos') {
+      const d = m.dados;
+      if (typeof d.recebimentoId !== 'string') return 'estorno sem recebimento original';
+      if (typeof d.motivo !== 'string' || d.motivo.trim().length < 3) return 'motivo do estorno obrigatório';
+      const original = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND id = ? AND apagado = 0").get(usuarioId, d.recebimentoId);
+      const novoRecebimento = mudancasDoLote.find((x) => x.tipo === 'recebimentos' && x.id === d.recebimentoId && !x.apagado);
+      if (!original && !novoRecebimento) return 'recebimento original não encontrado';
+      const recebido = original ? ler(original) : novoRecebimento.dados;
+      const estornado = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
+        .map((r) => ler(r))
+        .filter((r) => r.recebimentoId === d.recebimentoId)
+        .reduce((s, r) => s + r.valor, 0);
+      const noLote = mudancasDoLote
+        .filter((x) => x.tipo === 'estornos' && !x.apagado && x.dados?.recebimentoId === d.recebimentoId)
+        .reduce((s, x) => s + (Number(x.dados?.valor) || 0), 0);
+      if (Math.round((estornado + noLote) * 100) > Math.round(recebido.valor * 100)) return 'estorno maior que o recebimento original';
+    }
     return null;
   }
 
@@ -246,7 +297,14 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     /** Recebe mudanças do aparelho e devolve tudo que mudou desde a revisão `desde`. */
     sincronizar(usuarioId, desde, mudancas, permissao = null) {
       if (mudancas.length > MAX_MUDANCAS) throw new Error('mudanças demais de uma vez');
-      for (const m of mudancas) { const e = validar(m); if (e) throw new Error(e); }
+        for (const m of mudancas) {
+          if (TIPOS_ACRESCIMO.has(m.tipo)) {
+            const existente = q('SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
+            if (existente) continue;
+          }
+          const e = validar(usuarioId, m, mudancas);
+          if (e) throw new Error(e);
+        }
       // Funcionária: só lê/escreve os tipos permitidos e não apaga cliente nem atendimento (as mudanças proibidas são ignoradas).
       let recusados = 0;
       if (permissao) {
@@ -328,7 +386,7 @@ export function abrirBanco(caminho, { chave = null } = {}) {
         }
         const existente = q("SELECT atualizado FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND id = ?").get(usuarioId, agendamento.id);
         const m = { tipo: 'agendamentos', id: agendamento.id, dados: agendamento, atualizado: Math.max(Date.now(), (existente?.atualizado || 0) + 1), apagado: false };
-        const erro = validar(m);
+        const erro = validar(usuarioId, m);
         if (erro) throw new Error(erro);
         gravar(usuarioId, m);
         db.exec('COMMIT');
@@ -347,7 +405,7 @@ export function abrirBanco(caminho, { chave = null } = {}) {
         // A gravação do servidor precisa vencer sempre. Se um aparelho mandou uma data no futuro (relógio adiantado), passa à frente dela;
         // senão a revogação de mensagens, a confirmação de horário etc. seriam descartadas em silêncio.
         const m = { tipo, id, dados, atualizado: Math.max(Date.now(), (atual?.atualizado || 0) + 1), apagado: false, titular };
-        const e = validar(m);
+        const e = validar(usuarioId, m);
         if (e) throw new Error(e);
         if (gravar(usuarioId, m) === false) throw new Error('A gravação do servidor não foi aceita');
         db.exec('COMMIT');

@@ -4,7 +4,7 @@ import { fixasParaLancar, REGRAS_PADRAO, hojeISO, somarDias, statsCliente, saldo
 
 export const st = {
   conta: null,
-  clientes: [], atendimentos: [], gastos: [], agendamentos: [], presentes: [], produtos: [], fotos: [], vendas: [],
+  clientes: [], atendimentos: [], gastos: [], agendamentos: [], presentes: [], produtos: [], fotos: [], vendas: [], recebimentos: [], estornos: [],
   regras: { ...REGRAS_PADRAO },
 };
 
@@ -12,10 +12,10 @@ export const st = {
 export const app = { render() {}, ir(hash) { location.hash = hash; }, preencher: null };
 
 export async function carregar() {
-  const [clientes, atendimentos, gastos, agendamentos, presentes, config, produtos, fotos, vendas] = await Promise.all(
-    ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas'].map(db.listar),
+  const [clientes, atendimentos, gastos, agendamentos, presentes, config, produtos, fotos, vendas, recebimentos, estornos] = await Promise.all(
+    ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos'].map(db.listar),
   );
-  Object.assign(st, { clientes, atendimentos, gastos, agendamentos, presentes, produtos, fotos, vendas });
+  Object.assign(st, { clientes, atendimentos, gastos, agendamentos, presentes, produtos, fotos, vendas, recebimentos, estornos });
   st.regras = { ...REGRAS_PADRAO, salao: st.conta?.salao || REGRAS_PADRAO.salao, ...config.find((c) => c.id === 'regras') };
   if (st.conta && ehDona()) await lancarFixas();
 }
@@ -81,10 +81,10 @@ export function alertasSalao() {
     add('aviso', n(doLink.length, 'mudança feita pela cliente', 'mudanças feitas pelas clientes'), `${nm} ${a.canceladoPor === 'cliente' ? 'cancelou' : 'remarcou'} pelo link (${fmtDataCurta(a.data)} ${a.hora}).`, '#/lembretes', 'agenda');
   }
   if (dona) {
-    const fiados = aReceber(st.atendimentos);
+    const fiados = aReceber(st.atendimentos, st.recebimentos, st.estornos);
     if (fiados.length) {
       const velho = fiados.filter((a) => diasEntreDatas(a.data, h) > 7).length;
-      add(velho ? 'aviso' : 'info', `${n(fiados.length, 'valor a receber', 'valores a receber')} no fiado (R$ ${totalAReceber(st.atendimentos).toFixed(2).replace('.', ',')})`, velho ? `${n(velho, 'está', 'estão')} há mais de 7 dias. Hora de lembrar a cliente.` : 'Quando receber, marque em Caixa e a receber.', '#/caixa', 'caixa');
+      add(velho ? 'aviso' : 'info', `${n(fiados.length, 'valor a receber', 'valores a receber')} no fiado (R$ ${totalAReceber(st.atendimentos, st.recebimentos, st.estornos).toFixed(2).replace('.', ',')})`, velho ? `${n(velho, 'está', 'estão')} há mais de 7 dias. Hora de lembrar a cliente.` : 'Quando receber, marque em Caixa e a receber.', '#/caixa', 'caixa');
     }
   }
   const amanha = aConfirmar(st.agendamentos, somarDias(h, 1)).length;

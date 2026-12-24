@@ -117,8 +117,37 @@ const liquido = (a) => Math.max(0, arredonda((a.valor || 0) - (a.creditoUsado ||
 export const ehFiado = (a) => a.pagamento === 'Fiado' || (a.pagamento === 'Gift card' && a.pagamentoRestante === 'Fiado');
 /** Parte do atendimento paga antes (gift card ou pacote): não entra no caixa do dia. */
 const cobertoAntes = (a) => (a.pagamento === 'Pacote' ? (a.valor || 0) : a.pagamento === 'Gift card' ? Math.min(a.valor || 0, a.giftValor ?? (a.valor || 0)) : 0);
-export const aReceber = (atendimentos) => atendimentos.filter((a) => ehFiado(a) && !a.recebidoEm && liquido(a) > 0).sort((a, b) => a.data.localeCompare(b.data));
-export const totalAReceber = (atendimentos) => arredonda(aReceber(atendimentos).reduce((s, a) => s + liquido(a), 0));
+export function recebidoAtendimento(atendimento, recebimentos = [], estornos = []) {
+  const novos = recebimentos.filter((r) => r.atendimentoId === atendimento.id);
+  if (novos.length) {
+    const recebido = novos.reduce((s, r) => s + (Number(r.valor) || 0), 0);
+    const ids = new Set(novos.map((r) => r.id));
+    const estornado = estornos.filter((e) => ids.has(e.recebimentoId)).reduce((s, e) => s + (Number(e.valor) || 0), 0);
+    return arredonda(recebido - estornado);
+  }
+  return atendimento.recebidoEm ? liquido(atendimento) : 0;
+}
+export function situacaoFinanceira(atendimento, recebimentos = [], estornos = []) {
+  const devido = liquido(atendimento);
+  const recebido = recebidoAtendimento(atendimento, recebimentos, estornos);
+  const novos = recebimentos.filter((r) => r.atendimentoId === atendimento.id);
+  const ids = new Set(novos.map((r) => r.id));
+  const estornado = estornos.filter((e) => ids.has(e.recebimentoId)).reduce((s, e) => s + (Number(e.valor) || 0), 0);
+  if (estornado > 0) {
+    const bruto = novos.reduce((s, r) => s + (Number(r.valor) || 0), 0);
+    if (estornado >= bruto) return 'estornado_total';
+    return recebido < devido ? 'estornado_parcial' : 'pago';
+  }
+  if (atendimento.pagamento === 'Pacote') return 'sem_nova_receita';
+  if (recebido <= 0) return devido > 0 ? 'nao_pago' : 'nao_aplicavel';
+  if (recebido >= devido) return 'pago';
+  return 'parcial';
+}
+export const aReceber = (atendimentos, recebimentos = [], estornos = []) => atendimentos.filter((a) =>
+  ehFiado(a) && situacaoFinanceira(a, recebimentos, estornos) !== 'pago' && liquido(a) - recebidoAtendimento(a, recebimentos, estornos) > 0
+).sort((a, b) => a.data.localeCompare(b.data));
+export const totalAReceber = (atendimentos, recebimentos = [], estornos = []) => arredonda(aReceber(atendimentos, recebimentos, estornos)
+  .reduce((s, a) => s + Math.max(0, liquido(a) - recebidoAtendimento(a, recebimentos, estornos)), 0));
 export const valorLiquido = liquido;
 /** Valores do recibo (página pública e WhatsApp): o que já foi abatido e o que resta. */
 export function resumoRecibo(a) {
@@ -127,11 +156,17 @@ export function resumoRecibo(a) {
   const total = Math.max(0, arredonda(valor - credito - gift - sinal));
   return { credito, gift, sinal, total, pagamento: a.pagamentoRestante || a.pagamento || '', fiado: ehFiado(a) && !a.recebidoEm && total > 0 };
 }
-export function caixaDoDia(data, atendimentos, gastos = [], agendamentos = [], vendas = [], presentes = []) {
+export function caixaDoDia(data, atendimentos, gastos = [], agendamentos = [], vendas = [], presentes = [], recebimentos = [], estornos = []) {
   const entradas = {};
   const soma = (forma, v) => { entradas[forma] = arredonda((entradas[forma] || 0) + v); };
   let semEntrada = 0, fiadoDoDia = 0, restanteSemForma = 0, qtd = 0;
   for (const a of atendimentos) {
+    if (recebimentos.some((r) => r.atendimentoId === a.id)) {
+      if (a.data === data && a.pagamento === 'Gift card') {
+        semEntrada = arredonda(semEntrada + cobertoAntes(a));
+      }
+      continue;
+    }
     if (ehFiado(a)) {
       if (a.data === data) { semEntrada = arredonda(semEntrada + cobertoAntes(a)); if (!a.recebidoEm) fiadoDoDia = arredonda(fiadoDoDia + liquido(a)); }
       if (a.recebidoEm === data) { soma(a.recebidoForma || 'PIX', liquido(a)); qtd++; }
@@ -151,6 +186,16 @@ export function caixaDoDia(data, atendimentos, gastos = [], agendamentos = [], v
   }
   for (const v of vendas) if (v.data === data) { soma(v.pagamento || 'PIX', v.valor || 0); qtd++; }
   for (const g of presentes) if (g.pagamento && g.criadoEm === data) { soma(g.pagamento, g.valor || 0); qtd++; }
+  for (const r of recebimentos) {
+    if (r.data === data) {
+      const estornadoNaData = estornos.filter((e) => e.recebimentoId === r.id && e.data === data)
+        .reduce((s, e) => s + (Number(e.valor) || 0), 0);
+      const total = Math.max(0, arredonda((Number(r.valor) || 0) - estornadoNaData));
+      if (total > 0) soma(r.metodo || r.forma || 'PIX', total);
+      qtd++;
+    }
+  }
+  for (const e of estornos) if (e.data === data) soma(e.metodo || 'PIX', -Math.abs(Number(e.valor) || 0));
   for (const ag of agendamentos) if (ag.sinal > 0 && ag.sinalRecebidoEm && new Date(ag.sinalRecebidoEm).toLocaleDateString('sv-SE') === data) soma('PIX', ag.sinal);
   const saidas = {};
   for (const g of gastos) if (g.data === data && g.situacao !== 'A pagar') saidas[g.pagamento || 'PIX'] = arredonda((saidas[g.pagamento || 'PIX'] || 0) + (g.valor || 0));

@@ -124,8 +124,8 @@ export function criarServidor({
   }
   const exigirDono = (u) => { if (u.func) throw new ErroHttp(403, 'Só a dona do salão pode fazer isso'); return u; };
   const PERMISSAO_FUNCIONARIA = {
-    leitura: ['clientes', 'atendimentos', 'agendamentos', 'presentes', 'config', 'fotos'],
-    escrita: ['clientes', 'atendimentos', 'agendamentos', 'presentes', 'fotos'],
+    leitura: ['clientes', 'atendimentos', 'agendamentos', 'presentes', 'config', 'fotos', 'recebimentos'],
+    escrita: ['clientes', 'atendimentos', 'agendamentos', 'presentes', 'fotos', 'recebimentos'],
     naoApagar: ['clientes', 'atendimentos', 'presentes'],
   };
   const tokenDe = (req) => (/^Bearer (.+)$/.exec(req.headers.authorization || '') || [])[1] || '';

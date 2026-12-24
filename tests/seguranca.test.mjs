@@ -299,6 +299,54 @@ test('funcionária: pode atender e cadastrar, mas não mexe em gastos, config ne
   await c.fechar();
 });
 
+test('funcionária não pode criar estorno financeiro', async () => {
+  const { c, dona, func } = await comEquipe();
+  await sync(c, dona.token, [atend('a-func')]);
+  await sync(c, dona.token, [{
+    tipo: 'recebimentos', id: 'rec-func', atualizado: Date.now(), apagado: false,
+    dados: { id: 'rec-func', atendimentoId: 'a-func', valor: 20, metodo: 'PIX', data: '2026-12-24' },
+  }]);
+  const r = await sync(c, func, [{
+    tipo: 'estornos', id: 'est-func', atualizado: Date.now(), apagado: false,
+    dados: { id: 'est-func', recebimentoId: 'rec-func', atendimentoId: 'a-func', valor: 10, metodo: 'PIX', data: '2026-12-24', motivo: 'Tentativa indevida' },
+  }]);
+  assert.equal(r.dados.recusados, 1);
+  await c.fechar();
+});
+
+test('pagamentos append-only impedem duplicidade, excedente e estorno acima do recebido', async () => {
+  const c = await subir();
+  const { token } = await conta(c);
+  assert.equal((await sync(c, token, [atend('a-fin')])).status, 200);
+
+  const recebimento = {
+    tipo: 'recebimentos', id: 'rec-fin-1', atualizado: Date.now(),
+    apagado: false,
+    dados: { id: 'rec-fin-1', atendimentoId: 'a-fin', valor: 20, metodo: 'PIX', data: '2026-12-24', origem: 'caixa' },
+  };
+  assert.equal((await sync(c, token, [recebimento])).dados.aceitos, 1);
+  assert.equal((await sync(c, token, [{ ...recebimento, atualizado: Date.now() + 1 }])).dados.aceitos, 0);
+
+  const excedente = await sync(c, token, [{
+    tipo: 'recebimentos', id: 'rec-fin-2', atualizado: Date.now() + 2, apagado: false,
+    dados: { id: 'rec-fin-2', atendimentoId: 'a-fin', valor: 31, metodo: 'PIX', data: '2026-12-24', origem: 'caixa' },
+  }]);
+  assert.equal(excedente.status, 400);
+  assert.match(excedente.dados.erro, /saldo/);
+
+  const estorno = {
+    tipo: 'estornos', id: 'est-fin-1', atualizado: Date.now() + 3, apagado: false,
+    dados: { id: 'est-fin-1', recebimentoId: 'rec-fin-1', atendimentoId: 'a-fin', valor: 10, metodo: 'PIX', data: '2026-12-24', motivo: 'Cliente solicitou estorno' },
+  };
+  assert.equal((await sync(c, token, [estorno])).dados.aceitos, 1);
+  assert.equal((await sync(c, token, [{ ...estorno, atualizado: Date.now() + 4 }])).dados.aceitos, 0);
+
+  const total = await sync(c, token, []);
+  assert.equal(total.dados.mudancas.filter((m) => m.tipo === 'recebimentos').length, 1);
+  assert.equal(total.dados.mudancas.filter((m) => m.tipo === 'estornos').length, 1);
+  await c.fechar();
+});
+
 test('funcionária: custo e estoque (produtos) ficam só com a dona', async () => {
   const { c, dona, func } = await comEquipe();
   const prod = { tipo: 'produtos', id: 'p1', atualizado: Date.now(), apagado: false, dados: { id: 'p1', nome: 'Gel construtor', custo: 3.2, qtd: 10 } };

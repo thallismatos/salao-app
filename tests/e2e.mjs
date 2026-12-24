@@ -5,12 +5,13 @@ import { criarServidor } from '../server/server.js';
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { codigoTotp } from '../server/totp.js';
 
 const fotos = process.argv[2] || join(tmpdir(), 'salao-fotos');
 mkdirSync(fotos, { recursive: true });
-const srv = criarServidor({ dadosDir: mkdtempSync(join(tmpdir(), 'salao-')), publicDir: new URL('../public', import.meta.url).pathname, cadastroAberto: true, silencioso: true });
+const srv = criarServidor({ dadosDir: mkdtempSync(join(tmpdir(), 'salao-')), publicDir: fileURLToPath(new URL('../public', import.meta.url)), cadastroAberto: true, silencioso: true });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${srv.address().port}`;
 const browser = await chromium.launch();

@@ -1,8 +1,8 @@
 // A receber (fiado) e fechamento do caixa do dia — somente a dona.
-import { h, icone, aviso, copiar, janela } from '../ui.js';
+import { h, icone, aviso, copiar, janela, formulario } from '../ui.js';
 import * as db from '../db.js';
 import { st, app, hoje , ehDona } from '../estado.js';
-import { FORMAS_RECEBER, aReceber, totalAReceber, valorLiquido, caixaDoDia, fmtBRL, fmtData, parseValor, diasEntre, linkWhatsApp, aceitaMensagens, motivoSemMensagem , fluxoDeCaixa, taxaFaltaRecente } from '../domain.js';
+import { FORMAS_RECEBER, aReceber, totalAReceber, valorLiquido, caixaDoDia, fmtBRL, fmtData, parseValor, diasEntre, linkWhatsApp, aceitaMensagens, motivoSemMensagem, fluxoDeCaixa, taxaFaltaRecente, novoId } from '../domain.js';
 
 let dia = null;
 
@@ -10,18 +10,66 @@ function receber(a) {
   const c = st.clientes.find((x) => x.id === a.clienteId);
   let dlg;
   const forma = h('select', { id: 'rec-forma' }, FORMAS_RECEBER.map((f) => h('option', { value: f }, f)));
+  const valor = valorLiquido(a) - (st.recebimentos.filter((r) => r.atendimentoId === a.id).reduce((s, r) => s + r.valor, 0));
   dlg = janela(`Receber de ${c?.nome || 'cliente'}`, h('div', { class: 'coluna' },
-    h('p', { class: 'muted' }, `${a.servico} · ${fmtData(a.data)} · ${fmtBRL(valorLiquido(a))}`),
+    h('p', { class: 'muted' }, `${a.servico} · ${fmtData(a.data)} · saldo ${fmtBRL(valor)}`),
     h('label', {}, 'Recebido por', forma),
     h('div', { class: 'acoes' },
       h('button', { id: 'rec-ok', onclick: async () => {
-        const novo = { ...a, recebidoEm: hoje(), recebidoForma: forma.value };
-        await db.salvar('atendimentos', novo);
-        const i = st.atendimentos.findIndex((x) => x.id === a.id); if (i >= 0) st.atendimentos[i] = novo;
+        if (!(valor > 0)) { aviso('Este atendimento não tem saldo em aberto.'); return; }
+        const registro = {
+          id: `rec-atendimento-${a.id}-${hoje()}`,
+          atendimentoId: a.id,
+          valor,
+          metodo: forma.value,
+          data: hoje(),
+          recebidoEm: Date.now(),
+          origem: 'caixa',
+        };
+        const salvo = await db.salvar('recebimentos', registro);
+        st.recebimentos.push(salvo);
         dlg.close(); aviso('Recebimento registrado.'); app.render();
       } }, icone('ok', 18), 'Marcar como recebido'),
       h('button', { class: 'sec', onclick: () => dlg.close() }, 'Cancelar'))));
 }
+
+function estornar(r) {
+  const estornado = st.estornos.filter((e) => e.recebimentoId === r.id).reduce((s, e) => s + (Number(e.valor) || 0), 0);
+  const saldo = Math.max(0, arredondar(r.valor - estornado));
+  if (!(saldo > 0)) { aviso('Este recebimento já foi estornado por completo.'); return; }
+  formulario({
+    titulo: 'Estornar recebimento',
+    campos: [
+      { nome: 'valor', rotulo: `Valor a estornar (saldo ${fmtBRL(saldo)})`, tipo: 'valor', valor: String(saldo).replace('.', ','), obrigatorio: true },
+      { nome: 'motivo', rotulo: 'Motivo', obrigatorio: true },
+    ],
+    aoSalvar: async (v) => {
+      const valor = parseValor(v.valor);
+      if (Number.isNaN(valor) || valor <= 0) throw new Error('Informe o valor do estorno.');
+      if (valor > saldo) throw new Error(`O estorno não pode passar de ${fmtBRL(saldo)}.`);
+      const motivo = String(v.motivo || '').trim();
+      if (motivo.length < 3) throw new Error('Informe o motivo do estorno.');
+      const registro = {
+        id: `est-rec-${r.id}-${hoje()}-${Math.round(valor * 100)}`,
+        recebimentoId: r.id,
+        atendimentoId: r.atendimentoId,
+        agendamentoId: r.agendamentoId,
+        valor,
+        metodo: r.metodo || r.forma || 'PIX',
+        data: hoje(),
+        motivo,
+        responsavel: st.conta?.nome || st.conta?.email || 'Dona',
+        criadoEm: Date.now(),
+      };
+      const salvo = await db.salvar('estornos', registro);
+      st.estornos.push(salvo);
+      aviso('Estorno registrado.');
+      app.render();
+    },
+  });
+}
+
+const arredondar = (v) => Math.round((Number(v) || 0) * 100) / 100;
 
 export function resumoTexto(cx) {
   const linhas = [`Caixa de ${fmtData(cx.data)} (${st.regras.salao})`, ...Object.entries(cx.entradas).map(([f, v]) => `${f}: ${fmtBRL(v)}`), `Entradas: ${fmtBRL(cx.total)}`];
@@ -33,8 +81,8 @@ export function resumoTexto(cx) {
 
 export function vCaixa() {
   const d = dia || hoje();
-  const cx = caixaDoDia(d, st.atendimentos, st.gastos, st.agendamentos, st.vendas, st.presentes);
-  const lista = aReceber(st.atendimentos);
+  const cx = caixaDoDia(d, st.atendimentos, st.gastos, st.agendamentos, st.vendas, st.presentes, st.recebimentos, st.estornos);
+  const lista = aReceber(st.atendimentos, st.recebimentos, st.estornos);
   const contado = h('input', { id: 'cx-contado', type: 'text', inputmode: 'decimal', placeholder: '0,00', autocomplete: 'off' });
   const diff = h('p', { class: 'pequeno', id: 'cx-diff', role: 'status' });
   contado.addEventListener('input', () => {
@@ -56,7 +104,7 @@ export function vCaixa() {
       h('label', {}, `Dinheiro contado na gaveta (esperado: ${fmtBRL(cx.dinheiroEsperado)})`, contado), diff,
       h('button', { class: 'sec', id: 'cx-copiar', onclick: () => copiar(resumoTexto(cx), 'Resumo copiado') }, icone('chat', 16), 'Copiar resumo')),
     ehDona() && blocoFluxo(),
-    h('section', { class: 'cartao', id: 'a-receber' }, h('h2', {}, `A receber (fiado): ${fmtBRL(totalAReceber(st.atendimentos))}`),
+    h('section', { class: 'cartao', id: 'a-receber' }, h('h2', {}, `A receber (fiado): ${fmtBRL(totalAReceber(st.atendimentos, st.recebimentos, st.estornos))}`),
       lista.length ? h('ul', { class: 'lista' }, lista.map((a) => {
         const c = st.clientes.find((x) => x.id === a.clienteId);
         const dias = diasEntre(a.data, hoje());
@@ -65,7 +113,15 @@ export function vCaixa() {
           h('strong', {}, fmtBRL(valorLiquido(a))),
           cobrar && h('a', { class: 'botao sec pequeno', href: cobrar, target: '_blank', rel: 'noopener', 'aria-label': 'Lembrar pelo WhatsApp' }, icone('chat', 16)),
           h('button', { class: 'pequeno btn-receber', onclick: () => receber(a) }, 'Recebi')));
-      })) : h('p', { class: 'muted' }, 'Ninguém devendo. Para vender no fiado, escolha "Fiado" no pagamento ao registrar o atendimento.')));
+      })) : h('p', { class: 'muted' }, 'Ninguém devendo. Para vender no fiado, escolha "Fiado" no pagamento ao registrar o atendimento.')),
+    ehDona() && st.recebimentos.length > 0 && h('section', { class: 'cartao', id: 'recebimentos-recentes' }, h('h2', {}, 'Recebimentos registrados'),
+      h('ul', { class: 'lista' }, st.recebimentos.slice().sort((a, b) => (b.data || '').localeCompare(a.data || '')).slice(0, 20).map((r) => {
+        const estornado = st.estornos.filter((e) => e.recebimentoId === r.id).reduce((s, e) => s + (Number(e.valor) || 0), 0);
+        const saldo = Math.max(0, arredondar((Number(r.valor) || 0) - estornado));
+        return h('li', { class: 'item' },
+          h('div', { class: 'cresce' }, h('strong', {}, fmtBRL(r.valor)), h('span', { class: 'sub' }, `${r.metodo || r.forma || 'Método'} · ${fmtData(r.data)}${estornado > 0 ? ` · estornado ${fmtBRL(estornado)}` : ''}`)),
+          saldo > 0 && h('button', { class: 'sec pequeno', onclick: () => estornar(r) }, 'Estornar'));
+      }))));
 }
 
 function blocoFluxo() {

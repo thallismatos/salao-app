@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { criarServidor } from '../server/server.js';
@@ -165,7 +166,7 @@ test('o servidor não inicia com configuração inválida', () => {
   }
 });
 test('verificar-config reprova valores inválidos (código 1) e aprova configuração correta (código 0)', () => {
-  const rodar = (env) => spawnSync(process.execPath, ['--no-warnings', 'scripts/admin.mjs', 'verificar-config'], { env: { PATH: process.env.PATH, DATA_DIR: mkdtempSync(join(tmpdir(), 'salao-')), ...env }, encoding: 'utf8', cwd: new URL('..', import.meta.url).pathname });
+  const rodar = (env) => spawnSync(process.execPath, ['--no-warnings', 'scripts/admin.mjs', 'verificar-config'], { env: { PATH: process.env.PATH, DATA_DIR: mkdtempSync(join(tmpdir(), 'salao-')), ...env }, encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) });
   const base = { EMPRESA_NOME: 'Studio', CONTATO_EMAIL: 'a@b.co', BACKUP_DIR: tmpdir() };
   const ruim = rodar({ ...base, SALAO_CHAVE: 'z'.repeat(40), FORCE_HTTPS: 'sim', TRUST_PROXY: 'banana' });
   assert.equal(ruim.status, 1, ruim.stdout);

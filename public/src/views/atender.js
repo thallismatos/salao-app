@@ -251,6 +251,29 @@ export function vAtender() {
         ...((itens ? itens.flatMap((i) => i.consumo || []) : consumoDoServico(st.regras, selServico.value)).length ? { consumo: itens ? itens.flatMap((i) => i.consumo || []) : consumoDoServico(st.regras, selServico.value) } : {}),
       };
       await db.salvar('atendimentos', reg);
+      if (resto > 0 && selPag.value !== 'Fiado' && selPag.value !== 'Pacote') {
+        const metodo = restoComGift ? selResto.value : selPag.value;
+        if (['PIX', 'Dinheiro', 'Débito', 'Crédito'].includes(metodo)) {
+          await db.salvar('recebimentos', {
+            id: `rec-atendimento-${reg.id}-pagamento`,
+            atendimentoId: reg.id,
+            valor: resto,
+            metodo,
+            data: reg.data,
+            recebidoEm: Date.now(),
+            origem: 'atendimento',
+          });
+          st.recebimentos.push({
+            id: `rec-atendimento-${reg.id}-pagamento`,
+            atendimentoId: reg.id,
+            valor: resto,
+            metodo,
+            data: reg.data,
+            recebidoEm: Date.now(),
+            origem: 'atendimento',
+          });
+        }
+      }
       if (pk) await db.salvar('clientes', { ...c, pacotes: c.pacotes.map((p) => (p.id === pk.id ? { ...p, usadas: (p.usadas || 0) + 1 } : p)) });
       const ag = st.agendamentos.find((x) => x.id === pre.agendamentoId);
       if (ag) await db.salvar('agendamentos', { ...ag, status: 'Concluído', atendimentoId: reg.id });

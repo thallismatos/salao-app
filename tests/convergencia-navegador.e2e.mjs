@@ -6,6 +6,7 @@ import { criarServidor } from '../server/server.js';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 const semente = Number(process.argv[2]) || 12345;
@@ -14,7 +15,7 @@ const mulberry = (a) => () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.i
 const rnd = mulberry(semente);
 
 const { chromium } = await carregarPlaywright();
-const srv = criarServidor({ dadosDir: mkdtempSync(join(tmpdir(), 'salao-')), publicDir: new URL('../public', import.meta.url).pathname, cadastroAberto: true, silencioso: true, limites: false });
+const srv = criarServidor({ dadosDir: mkdtempSync(join(tmpdir(), 'salao-')), publicDir: fileURLToPath(new URL('../public', import.meta.url)), cadastroAberto: true, silencioso: true, limites: false });
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${srv.address().port}`;
 const browser = await chromium.launch();

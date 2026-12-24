@@ -41,6 +41,20 @@ test('a receber, comissão e projeção', () => {
   assert.deepEqual([p.realizado, p.agendado, p.projecao], [255, 150, 405]);
 });
 
+test('recebimentos append-only calculam saldo, estorno e caixa novo sem alterar o legado', () => {
+  const atendimento = { id: 'novo-a1', data: '2026-12-23', servico: 'Gel', valor: 42, pagamento: 'Fiado' };
+  const recebimentos = [
+    { id: 'rec-1', atendimentoId: 'novo-a1', valor: 20, metodo: 'PIX', data: '2026-12-20' },
+    { id: 'rec-2', atendimentoId: 'novo-a1', valor: 22, metodo: 'Dinheiro', data: '2026-12-23' },
+  ];
+  const estornos = [{ id: 'est-1', recebimentoId: 'rec-1', atendimentoId: 'novo-a1', valor: 10, metodo: 'PIX', data: '2026-12-24' }];
+  assert.equal(d.recebidoAtendimento(atendimento, recebimentos, estornos), 32);
+  assert.equal(d.situacaoFinanceira(atendimento, recebimentos, estornos), 'estornado_parcial');
+  assert.equal(d.totalAReceber([atendimento], recebimentos, estornos), 10);
+  const caixa = d.caixaDoDia('2026-12-23', [atendimento], [], [], [], [], recebimentos, estornos);
+  assert.deepEqual(caixa.entradas, { Dinheiro: 22 });
+});
+
 test('previsão de caixa', () => {
   const f = d.fluxoDeCaixa(HOJE, { atendimentos, agendamentos, gastos });
   assert.deepEqual(f.totais, { entradas: 120, saidas: 0, saldo: 120, saldoComFiado: 200 });

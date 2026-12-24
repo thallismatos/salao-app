@@ -1,7 +1,7 @@
 // Armazenamento local (IndexedDB) com marcas para sincronizar com o servidor.
 // Cada registro guarda `atualizado` (quando mudou), `apagado` (exclusão) e `sujo` (ainda não enviado).
 
-export const LOJAS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas'];
+export const LOJAS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos'];
 let nomeBanco = null;
 const bancosAbertos = new Map();
 const ouvintes = new Set();
