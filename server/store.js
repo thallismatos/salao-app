@@ -161,6 +161,32 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     q(`INSERT INTO registros (usuario_id, tipo, id, dados, atualizado, rev, apagado, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (usuario_id, tipo, id) DO UPDATE SET dados = excluded.dados, atualizado = excluded.atualizado, rev = excluded.rev, apagado = excluded.apagado, token = excluded.token`)
       .run(usuarioId, m.tipo, m.id, dados, m.atualizado, rev, m.apagado ? 1 : 0, token);
+    if (m.tipo === 'recebimentos') {
+      const antes = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND id != ? AND apagado = 0").all(usuarioId, m.id)
+        .map((r) => ler(r))
+        .filter((r) => r.atendimentoId === m.dados.atendimentoId || r.agendamentoId === m.dados.agendamentoId)
+        .reduce((s, r) => s + (Number(r.valor) || 0), 0);
+      const depois = antes + (Number(m.dados.valor) || 0);
+      q("INSERT INTO auditoria (usuario_id, em, evento, detalhe) VALUES (?, ?, 'recebimento_registrado', ?)")
+        .run(usuarioId, new Date().toISOString(), JSON.stringify({
+          id: m.id, vinculo: m.dados.atendimentoId ? `atendimento:${m.dados.atendimentoId}` : `agendamento:${m.dados.agendamentoId}`,
+          metodo: m.dados.metodo, dataReal: m.dados.data, valorAntes: antes, valor: m.dados.valor, valorDepois: depois,
+          responsavel: porEquipe ? 'funcionaria' : 'dona',
+        }));
+    }
+    if (m.tipo === 'estornos') {
+      const antes = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND id != ? AND apagado = 0").all(usuarioId, m.id)
+        .map((r) => ler(r))
+        .filter((r) => r.recebimentoId === m.dados.recebimentoId)
+        .reduce((s, r) => s + (Number(r.valor) || 0), 0);
+      const depois = antes + (Number(m.dados.valor) || 0);
+      q("INSERT INTO auditoria (usuario_id, em, evento, detalhe) VALUES (?, ?, 'estorno_registrado', ?)")
+        .run(usuarioId, new Date().toISOString(), JSON.stringify({
+          id: m.id, recebimentoId: m.dados.recebimentoId, motivo: m.dados.motivo,
+          valorAntes: antes, valor: m.dados.valor, valorDepois: depois,
+          responsavel: porEquipe ? 'funcionaria' : 'dona',
+        }));
+    }
     return tipoMudanca;
   }
 
@@ -197,10 +223,34 @@ export function abrirBanco(caminho, { chave = null } = {}) {
           .map((r) => ler(r))
           .filter((r) => r.atendimentoId === d.atendimentoId)
           .reduce((s, r) => s + r.valor, 0);
-        const noLote = mudancasDoLote
-          .filter((x) => x.tipo === 'recebimentos' && !x.apagado && x.dados?.atendimentoId === d.atendimentoId)
-          .reduce((s, x) => s + (Number(x.dados?.valor) || 0), 0);
+        const idsNoLote = new Set();
+        let noLote = 0;
+        for (const x of mudancasDoLote) {
+          if (x.tipo === 'recebimentos' && !x.apagado && x.dados?.atendimentoId === d.atendimentoId && !idsNoLote.has(x.id)) {
+            idsNoLote.add(x.id);
+            noLote += Number(x.dados?.valor) || 0;
+          }
+        }
         if (Math.round((recebido - estornado + noLote) * 100) > Math.round(devido * 100)) return 'recebimento maior que o saldo do atendimento';
+      }
+      if (d.agendamentoId) {
+        const linha = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND id = ? AND apagado = 0").get(usuarioId, d.agendamentoId);
+        if (!linha) return 'agendamento do recebimento não encontrado';
+        const ag = ler(linha);
+        const devido = Math.max(0, Number(ag.sinal) || 0);
+        const recebido = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
+          .map((r) => ler(r))
+          .filter((r) => r.agendamentoId === d.agendamentoId)
+          .reduce((s, r) => s + r.valor, 0);
+        const idsNoLote = new Set();
+        let noLote = 0;
+        for (const x of mudancasDoLote) {
+          if (x.tipo === 'recebimentos' && !x.apagado && x.dados?.agendamentoId === d.agendamentoId && !idsNoLote.has(x.id)) {
+            idsNoLote.add(x.id);
+            noLote += Number(x.dados?.valor) || 0;
+          }
+        }
+        if (Math.round((recebido + noLote) * 100) > Math.round(devido * 100)) return 'recebimento maior que o sinal do agendamento';
       }
     }
     if (m.tipo === 'estornos') {
@@ -211,13 +261,20 @@ export function abrirBanco(caminho, { chave = null } = {}) {
       const novoRecebimento = mudancasDoLote.find((x) => x.tipo === 'recebimentos' && x.id === d.recebimentoId && !x.apagado);
       if (!original && !novoRecebimento) return 'recebimento original não encontrado';
       const recebido = original ? ler(original) : novoRecebimento.dados;
+      if (d.atendimentoId && recebido.atendimentoId !== d.atendimentoId) return 'estorno não pertence ao atendimento';
+      if (d.agendamentoId && recebido.agendamentoId !== d.agendamentoId) return 'estorno não pertence ao agendamento';
       const estornado = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
         .map((r) => ler(r))
         .filter((r) => r.recebimentoId === d.recebimentoId)
         .reduce((s, r) => s + r.valor, 0);
-      const noLote = mudancasDoLote
-        .filter((x) => x.tipo === 'estornos' && !x.apagado && x.dados?.recebimentoId === d.recebimentoId)
-        .reduce((s, x) => s + (Number(x.dados?.valor) || 0), 0);
+      const idsNoLote = new Set();
+      let noLote = 0;
+      for (const x of mudancasDoLote) {
+        if (x.tipo === 'estornos' && !x.apagado && x.dados?.recebimentoId === d.recebimentoId && !idsNoLote.has(x.id)) {
+          idsNoLote.add(x.id);
+          noLote += Number(x.dados?.valor) || 0;
+        }
+      }
       if (Math.round((estornado + noLote) * 100) > Math.round(recebido.valor * 100)) return 'estorno maior que o recebimento original';
     }
     return null;
@@ -297,14 +354,6 @@ export function abrirBanco(caminho, { chave = null } = {}) {
     /** Recebe mudanças do aparelho e devolve tudo que mudou desde a revisão `desde`. */
     sincronizar(usuarioId, desde, mudancas, permissao = null) {
       if (mudancas.length > MAX_MUDANCAS) throw new Error('mudanças demais de uma vez');
-        for (const m of mudancas) {
-          if (TIPOS_ACRESCIMO.has(m.tipo)) {
-            const existente = q('SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
-            if (existente) continue;
-          }
-          const e = validar(usuarioId, m, mudancas);
-          if (e) throw new Error(e);
-        }
       // Funcionária: só lê/escreve os tipos permitidos e não apaga cliente nem atendimento (as mudanças proibidas são ignoradas).
       let recusados = 0;
       if (permissao) {
@@ -313,6 +362,14 @@ export function abrirBanco(caminho, { chave = null } = {}) {
           if (!ok) recusados++;
           return ok;
         });
+      }
+      for (const m of mudancas) {
+        if (TIPOS_ACRESCIMO.has(m.tipo)) {
+          const existente = q('SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
+          if (existente) continue;
+        }
+        const e = validar(usuarioId, m, mudancas);
+        if (e) throw new Error(e);
       }
       const tiposLeitura = permissao ? permissao.leitura : TIPOS;
       db.exec('BEGIN IMMEDIATE');

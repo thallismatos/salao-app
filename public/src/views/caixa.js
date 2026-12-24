@@ -10,7 +10,11 @@ function receber(a) {
   const c = st.clientes.find((x) => x.id === a.clienteId);
   let dlg;
   const forma = h('select', { id: 'rec-forma' }, FORMAS_RECEBER.map((f) => h('option', { value: f }, f)));
-  const valor = valorLiquido(a) - (st.recebimentos.filter((r) => r.atendimentoId === a.id).reduce((s, r) => s + r.valor, 0));
+  const recebidos = st.recebimentos.filter((r) => r.atendimentoId === a.id);
+  const recebido = recebidos.reduce((s, r) => s + r.valor, 0);
+  const ids = new Set(recebidos.map((r) => r.id));
+  const estornado = st.estornos.filter((e) => ids.has(e.recebimentoId)).reduce((s, e) => s + e.valor, 0);
+  const valor = Math.max(0, valorLiquido(a) - recebido + estornado);
   dlg = janela(`Receber de ${c?.nome || 'cliente'}`, h('div', { class: 'coluna' },
     h('p', { class: 'muted' }, `${a.servico} · ${fmtData(a.data)} · saldo ${fmtBRL(valor)}`),
     h('label', {}, 'Recebido por', forma),
@@ -50,7 +54,7 @@ function estornar(r) {
       const motivo = String(v.motivo || '').trim();
       if (motivo.length < 3) throw new Error('Informe o motivo do estorno.');
       const registro = {
-        id: `est-rec-${r.id}-${hoje()}-${Math.round(valor * 100)}`,
+        id: `est-rec-${r.id}-${novoId()}-${Math.round(valor * 100)}`,
         recebimentoId: r.id,
         atendimentoId: r.atendimentoId,
         agendamentoId: r.agendamentoId,

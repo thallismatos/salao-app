@@ -319,6 +319,13 @@ test('pagamentos append-only impedem duplicidade, excedente e estorno acima do r
   const { token } = await conta(c);
   assert.equal((await sync(c, token, [atend('a-fin')])).status, 200);
 
+  const loteDuplicado = {
+    tipo: 'recebimentos', id: 'rec-lote-duplicado', atualizado: Date.now(),
+    apagado: false,
+    dados: { id: 'rec-lote-duplicado', atendimentoId: 'a-fin', valor: 10, metodo: 'PIX', data: '2026-12-24', origem: 'caixa' },
+  };
+  assert.equal((await sync(c, token, [loteDuplicado, { ...loteDuplicado }])).dados.aceitos, 1);
+
   const recebimento = {
     tipo: 'recebimentos', id: 'rec-fin-1', atualizado: Date.now(),
     apagado: false,
@@ -342,8 +349,33 @@ test('pagamentos append-only impedem duplicidade, excedente e estorno acima do r
   assert.equal((await sync(c, token, [{ ...estorno, atualizado: Date.now() + 4 }])).dados.aceitos, 0);
 
   const total = await sync(c, token, []);
-  assert.equal(total.dados.mudancas.filter((m) => m.tipo === 'recebimentos').length, 1);
+  assert.equal(total.dados.mudancas.filter((m) => m.tipo === 'recebimentos').length, 2);
   assert.equal(total.dados.mudancas.filter((m) => m.tipo === 'estornos').length, 1);
+  const audit = await c.chamar('GET', '/api/auditoria', null, token);
+  assert.ok(audit.dados.eventos.some((e) => e.evento === 'recebimento_registrado'));
+  assert.ok(audit.dados.eventos.some((e) => e.evento === 'estorno_registrado'));
+  await c.fechar();
+});
+
+test('recebimento de sinal vinculado ao agendamento respeita o limite e a duplicidade', async () => {
+  const c = await subir();
+  const { token } = await conta(c);
+  const agendamento = {
+    tipo: 'agendamentos', id: 'ag-sinal', atualizado: Date.now(), apagado: false,
+    dados: { id: 'ag-sinal', clienteId: 'c1', data: '2026-12-30', hora: '14:00', duracao: 60, servico: 'Gel', valor: 85, sinal: 25, status: 'Agendado' },
+  };
+  assert.equal((await sync(c, token, [agendamento])).dados.aceitos, 1);
+  const sinal = {
+    tipo: 'recebimentos', id: 'rec-sinal-1', atualizado: Date.now() + 1, apagado: false,
+    dados: { id: 'rec-sinal-1', agendamentoId: 'ag-sinal', valor: 25, metodo: 'PIX', data: '2026-12-24', origem: 'sinal' },
+  };
+  assert.equal((await sync(c, token, [sinal, { ...sinal }])).dados.aceitos, 1);
+  const excedente = await sync(c, token, [{
+    tipo: 'recebimentos', id: 'rec-sinal-2', atualizado: Date.now() + 2, apagado: false,
+    dados: { id: 'rec-sinal-2', agendamentoId: 'ag-sinal', valor: 1, metodo: 'PIX', data: '2026-12-24', origem: 'sinal' },
+  }]);
+  assert.equal(excedente.status, 400);
+  assert.match(excedente.dados.erro, /sinal/);
   await c.fechar();
 });
 
