@@ -43,8 +43,10 @@ test('a receber, comissão e projeção', () => {
 
 test('previsão de caixa', () => {
   const f = d.fluxoDeCaixa(HOJE, { atendimentos, agendamentos, gastos });
-  assert.deepEqual(f.totais, { entradas: 120, saidas: 0, saldo: 120, saldoComFiado: 160 });
-  assert.equal(f.fiado, 40);
+  assert.deepEqual(f.totais, { entradas: 120, saidas: 0, saldo: 120, saldoComFiado: 200 });
+  // inclui o fiado que sobrou depois do gift card: é o mesmo total da lista "a receber"
+  assert.equal(f.fiado, 80);
+  assert.equal(f.fiado, d.totalAReceber(atendimentos));
 });
 
 test('CSV de receitas para o contador', () => {

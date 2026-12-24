@@ -589,7 +589,7 @@ export function fluxoDeCaixa(hoje, { atendimentos = [], agendamentos = [], gasto
     }
   }
   for (const b of buckets) { b.entradas = arredonda(b.entradas); b.saidas = arredonda(b.saidas); b.saldo = arredonda(b.entradas - b.saidas); }
-  const fiado = arredonda(atendimentos.filter((a) => a.pagamento === 'Fiado' && !a.recebidoEm).reduce((s, a) => s + Math.max(0, (a.valor || 0) - (a.creditoUsado || 0) - (a.giftValor || 0) - (a.sinalAbatido || 0)), 0));
+  const fiado = totalAReceber(atendimentos); // inclui o restante em fiado depois do gift card
   const entradas = arredonda(buckets.reduce((s, b) => s + b.entradas, 0)), saidas = arredonda(buckets.reduce((s, b) => s + b.saidas, 0));
   return { semanas: buckets, fiado, atrasadas: arredonda(atrasadas), totais: { entradas, saidas, saldo: arredonda(entradas - saidas), saldoComFiado: arredonda(entradas - saidas + fiado) } };
 }
