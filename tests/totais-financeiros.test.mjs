@@ -1,0 +1,57 @@
+// Congela os totais financeiros calculados a partir de registros no formato atual.
+// Depois da mudança para recebimentos, os mesmos dados antigos precisam dar os mesmos números.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as d from '../public/src/domain.js';
+
+const HOJE = '2026-12-23';
+const sinalEm = Date.parse('2026-12-20T12:00:00-03:00');
+const atendimentos = [
+  { id: 'a1', data: '2026-12-23', servico: 'Gel', valor: 85, pagamento: 'PIX', sinalAbatido: 25, profissionalId: 'p1', clienteId: 'c1' },
+  { id: 'a2', data: '2026-12-23', servico: 'Gel', valor: 100, pagamento: 'Gift card', giftValor: 60, pagamentoRestante: 'Fiado', clienteId: 'c2' },
+  { id: 'a3', data: '2026-12-10', servico: 'Pé', valor: 50, pagamento: 'Fiado', creditoUsado: 10, profissionalId: 'p1', clienteId: 'c1' },
+  { id: 'a4', data: '2026-11-15', servico: 'Mão', valor: 40, pagamento: 'Dinheiro', clienteId: 'c2' },
+  { id: 'a5', data: '2026-12-23', servico: 'Mão', valor: 30, pagamento: 'Pacote', clienteId: 'c3' },
+];
+const gastos = [{ id: 'g1', data: '2026-12-23', categoria: 'Material', valor: 20, pagamento: 'Dinheiro' }];
+const agendamentos = [
+  { id: 'x1', data: '2026-12-28', status: 'Agendado', valor: 90, sinal: 30, sinalRecebidoEm: sinalEm },
+  { id: 'x2', data: '2026-12-29', status: 'Confirmado', valor: 60 },
+];
+const regras = { profissionais: [{ id: 'p1', nome: 'Ana', comissao: 10 }] };
+
+test('resumo do mês, série e relatório por forma de pagamento', () => {
+  const r = d.resumoMes('2026-12', atendimentos, gastos, regras, [], HOJE, []);
+  assert.deepEqual([r.faturamento, r.descontos, r.receitas, r.gastos, r.resultado, r.atendimentos, r.ticket], [265, 10, 255, 20, 235, 4, 66.25]);
+  assert.deepEqual(r.porPagamento.map((p) => [p.nome, p.valor]), [['Gift card', 100], ['PIX', 85], ['Fiado', 50], ['Pacote', 30]]);
+  assert.deepEqual(d.serieMeses(2, '2026-12', atendimentos, gastos).map((m) => [m.ym, m.receita, m.gasto]), [['2026-11', 40, 0], ['2026-12', 255, 20]]);
+});
+
+test('caixa do dia, inclusive o dia em que o sinal entrou', () => {
+  const c = d.caixaDoDia(HOJE, atendimentos, gastos, agendamentos);
+  assert.deepEqual([c.entradas, c.saidas, c.total, c.saldo, c.dinheiroEsperado, c.semEntrada, c.fiadoDoDia], [{ PIX: 60 }, { Dinheiro: 20 }, 60, 40, -20, 90, 40]);
+  assert.deepEqual(d.caixaDoDia('2026-12-20', atendimentos, gastos, agendamentos).entradas, { PIX: 30 });
+});
+
+test('a receber, comissão e projeção', () => {
+  assert.equal(d.totalAReceber(atendimentos), 80);
+  const com = d.comissoesMes('2026-12', atendimentos, regras);
+  assert.deepEqual([com.linhas[0].receita, com.totalComissao, com.semProfissional], [125, 12.5, 2]);
+  const p = d.projecaoReceita('2026-12', { atendimentos, agendamentos, regras, hoje: HOJE });
+  assert.deepEqual([p.realizado, p.agendado, p.projecao], [255, 150, 405]);
+});
+
+test('previsão de caixa', () => {
+  const f = d.fluxoDeCaixa(HOJE, { atendimentos, agendamentos, gastos });
+  assert.deepEqual(f.totais, { entradas: 120, saidas: 0, saldo: 120, saldoComFiado: 160 });
+  assert.equal(f.fiado, 40);
+});
+
+test('CSV de receitas para o contador', () => {
+  assert.deepEqual(d.csvContador('2026-12', { atendimentos, gastos }).receitas.trim().split('\r\n').slice(1), [
+    '2026-12-10;Pé;50,00;10,00;40,00;Fiado (a receber)',
+    '2026-12-23;Gel;85,00;0,00;85,00;PIX',
+    '2026-12-23;Gel;100,00;0,00;100,00;Fiado (a receber)',
+    '2026-12-23;Mão;30,00;0,00;30,00;Pacote',
+  ]);
+});
