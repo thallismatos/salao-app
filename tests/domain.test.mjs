@@ -516,6 +516,20 @@ test('pedido com sinal expira e intervalo entre atendimentos afasta horários', 
   assert.ok(!com.includes('09:00') && !com.includes('11:00') && com.includes('12:00'));
 });
 
+test('pacotes append-only escolhem vencimento mais próximo e calculam saldo', async () => {
+  const { saldoPacote, escolherPacoteElegivel, migrarPacoteLegado } = await import('../public/src/domain.js');
+  const consumos = [{ pacoteId: 'p1', atendimentoId: 'a1' }];
+  const estornos = [{ pacoteId: 'p1', consumoId: 'c1' }];
+  assert.equal(saldoPacote({ id: 'p1', total: 4 }, consumos, estornos), 4);
+  const cliente = { id: 'c1', pacotes: [{ id: 'legado', total: 4, usadas: 1, validade: '2026-12-31' }] };
+  const contratos = [
+    { id: 'p6', clienteId: 'c1', total: 6, validadeEm: '2027-01-10T10:00:00.000Z' },
+    { id: 'p4', clienteId: 'c1', total: 4, validadeEm: '2026-12-25T10:00:00.000Z' },
+  ];
+  assert.equal(escolherPacoteElegivel(cliente, '2026-12-24', contratos, [], []).id, 'p4');
+  assert.equal(migrarPacoteLegado({ id: 'l1', total: 4, usadas: 1, preco: 200, validade: '2026-12-31' }, 'c1').id, 'contrato-legado-l1');
+});
+
 test('cancelamentos por origem, retenção e lista de bloqueio', async () => {
   const { cancelamentosPorMes, retencaoMes, clienteBloqueada } = await import('../public/src/domain.js');
   const ags = [{ status: 'Cancelado', data: '2026-12-05', canceladoPor: 'cliente' }, { status: 'Cancelado', data: '2026-12-06', canceladoPor: 'salao' }, { status: 'Cancelado', data: '2026-12-07' }, { status: 'Cancelado', data: '2026-12-08', canceladoPor: 'expirou' }, { status: 'Agendado', data: '2026-12-09' }];

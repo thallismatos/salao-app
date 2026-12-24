@@ -97,7 +97,12 @@ async function responderPedido(ag, aprovar) {
 const marcarPedido = (ag) => db.salvar('agendamentos', { ...ag, confirmacaoPedidaEm: Date.now() });
 
 async function mudarStatus(ag, status) {
-  await db.salvar('agendamentos', { ...ag, status, ...(status === 'Cancelado' ? { canceladoPor: 'salao', canceladoEm: Date.now() } : {}) });
+  let novo = { ...ag, status, ...(status === 'Cancelado' ? { canceladoPor: 'salao', canceladoEm: Date.now() } : {}) };
+  if (status === 'Faltou') {
+    const elegivel = st.contratosPacote.find((p) => p.clienteId === ag.clienteId && (p.validadeEm || p.validade) >= hoje() && p.total > st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length);
+    if (elegivel) novo = { ...novo, pacoteFaltaEstado: 'aguardando_decisao', pacoteFaltaPacoteId: elegivel.id };
+  }
+  await db.salvar('agendamentos', novo);
   if (['Cancelado', 'Faltou'].includes(status) && ag.data >= hoje() && moduloAtivo(st.regras, 'espera')) avisarVaga(ag);
 }
 
@@ -198,6 +203,40 @@ function decidirSinal(ag) {
   });
 }
 
+function decidirFaltaPacote(ag) {
+  if (!ehDona()) { aviso('Só a dona pode decidir sobre consumo da falta.'); return; }
+  formulario({
+    titulo: 'Decidir falta com pacote',
+    campos: [
+      { nome: 'decisao', rotulo: 'Decisão', tipo: 'select', opcoes: ['Consumir uma sessão', 'Não consumir'], obrigatorio: true },
+      { nome: 'motivo', rotulo: 'Motivo', tipo: 'area', obrigatorio: true },
+    ],
+    aoSalvar: async (v) => {
+      if (!v.motivo?.trim()) throw new Error('Informe o motivo.');
+      if (v.decisao === 'Consumir uma sessão') {
+        const pacoteId = ag.pacoteFaltaPacoteId;
+        await db.salvar('consumosPacote', {
+          id: `consumo-falta-${ag.id}`, clienteId: ag.clienteId, pacoteId,
+          atendimentoId: ag.atendimentoId || ag.id, agendamentoId: ag.id,
+          data: hoje(), tipo: 'falta_decidida', registradoEm: new Date().toISOString(),
+          motivo: v.motivo.trim(), responsavel: st.conta?.nome || st.conta?.email || 'Dona',
+        });
+      }
+      await db.salvar('agendamentos', {
+        ...ag,
+        pacoteFaltaEstado: v.decisao === 'Consumir uma sessão' ? 'sessao_consumida' : 'sessao_nao_consumida',
+        pacoteFaltaDecisao: {
+          decisao: v.decisao, motivo: v.motivo.trim(),
+          responsavel: st.conta?.nome || st.conta?.email || 'Dona',
+          decididoEm: new Date().toISOString(),
+        },
+      });
+      app.render();
+      aviso('Decisão registrada no agendamento.');
+    },
+  });
+}
+
 const blocoSinal = (ag, aoMudar) => ag.sinal > 0 && h('div', { class: 'cartao destaque-suave', id: 'bloco-sinal' },
   h('p', {}, h('strong', {}, `Sinal combinado: ${fmtBRL(ag.sinal)}`), ' · ', ag.sinalRecebidoEm ? 'recebido ✓' : 'ainda não recebido'),
   ag.sinalEstado === 'aguardando_decisao' && h('p', { class: 'pequeno neg', id: 'sinal-aguardando' }, 'Sinal: aguardando decisão da dona. Nada foi devolvido ou retido.'),
@@ -231,6 +270,8 @@ function detalhe(ag) {
     h('p', { class: 'muted' }, `${ag.servico} · ${quando(ag, hoje())} · ${ag.duracao || 60} min${ag.valor ? ` · ${fmtBRL(ag.valor)}` : ''}${nomeProf(ag.profissionalId) ? ` · com ${nomeProf(ag.profissionalId)}` : ''}`),
     ag.obs && h('p', {}, ag.obs),
     blocoSinal(ag, () => fechar(dlg)),
+    ag.pacoteFaltaEstado === 'aguardando_decisao' && h('p', { class: 'cartao destaque-suave pequeno', id: 'falta-pacote-aguardando' }, 'Falta com pacote: aguardando decisão da dona. Nenhuma sessão foi consumida.',
+      ehDona() && h('button', { class: 'sec pequeno', onclick: () => decidirFaltaPacote(ag) }, 'Decidir falta')),
     resumoPreferencias(c) && h('p', { class: 'cartao destaque-suave pequeno' }, h('strong', {}, 'Preferências: '), resumoPreferencias(c)),
     c?.cuidados && h('p', { class: 'aviso-cuidado pequeno' }, h('strong', {}, 'Cuidados: '), c.cuidados),
     h('p', {}, h('span', { class: `pilula ${classeStatus[ag.status]}` }, ag.status)),

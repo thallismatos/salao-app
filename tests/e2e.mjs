@@ -411,12 +411,13 @@ await rec.waitForSelector('.grade-clientes a, .grade-clientes button');
 await rec.locator('.grade-clientes a, .grade-clientes button').first().click();
 await rec.waitForSelector('#btn-vender-pacote');
 await rec.click('#btn-vender-pacote');
-{ const d = rec.locator('dialog[open]').last(); const ins = d.locator('input'); await ins.nth(2).fill('200'); await d.locator('button[type=submit]').click(); }
+{ const d = rec.locator('dialog[open]').last(); const ins = d.locator('input'); await ins.nth(1).fill('200'); await d.locator('button[type=submit]').click(); }
 await rec.waitForSelector('#pacotes-cliente:has-text("0 de 4")');
 await rec.locator('button:has-text("Atendimento")').first().click();
 await rec.waitForSelector('select:has(option[value="Pacote"])');
 await rec.locator('select:has(option[value="Pacote"])').selectOption('Pacote');
 await rec.waitForSelector('label:has-text("Qual pacote?") select');
+await rec.locator('label:has-text("Qual pacote?") select').selectOption({ index: 1 });
 await rec.click('button:has-text("Registrar atendimento")');
 await rec.waitForSelector('text=atendida');
 await rec.evaluate(() => (location.hash = '#/clientes'));

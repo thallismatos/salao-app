@@ -1,10 +1,11 @@
 // Estado do app em memória e atalhos usados por todas as telas.
 import * as db from './db.js';
-import { fixasParaLancar, REGRAS_PADRAO, hojeISO, somarDias, statsCliente, saldoCredito, statusPresente, aceitaMensagens, pedidosAbertos, estoqueBaixo, resumoAgenda, aConfirmar, projecaoReceita, diasEntre, aniversariantes, pacotesAtencao, moduloAtivo, tokenSeguro, aReceber, totalAReceber, diasEntre as diasEntreDatas, fmtData as fmtDataCurta } from './domain.js';
+import { fixasParaLancar, REGRAS_PADRAO, hojeISO, somarDias, statsCliente, saldoCredito, statusPresente, aceitaMensagens, pedidosAbertos, estoqueBaixo, resumoAgenda, aConfirmar, projecaoReceita, diasEntre, aniversariantes, pacotesAtencao, moduloAtivo, tokenSeguro, aReceber, totalAReceber, diasEntre as diasEntreDatas, fmtData as fmtDataCurta, migrarPacoteLegado } from './domain.js';
 
 export const st = {
   conta: null,
   clientes: [], atendimentos: [], gastos: [], agendamentos: [], presentes: [], produtos: [], fotos: [], vendas: [], recebimentos: [], estornos: [],
+  contratosPacote: [], consumosPacote: [], estornosPacote: [], intencoesRenovacao: [],
   regras: { ...REGRAS_PADRAO },
 };
 
@@ -12,11 +13,21 @@ export const st = {
 export const app = { render() {}, ir(hash) { location.hash = hash; }, preencher: null };
 
 export async function carregar() {
-  const [clientes, atendimentos, gastos, agendamentos, presentes, config, produtos, fotos, vendas, recebimentos, estornos] = await Promise.all(
-    ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos'].map(db.listar),
+  const [clientes, atendimentos, gastos, agendamentos, presentes, config, produtos, fotos, vendas, recebimentos, estornos, contratosPacote, consumosPacote, estornosPacote, intencoesRenovacao] = await Promise.all(
+    ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'].map(db.listar),
   );
-  Object.assign(st, { clientes, atendimentos, gastos, agendamentos, presentes, produtos, fotos, vendas, recebimentos, estornos });
+  Object.assign(st, { clientes, atendimentos, gastos, agendamentos, presentes, produtos, fotos, vendas, recebimentos, estornos, contratosPacote, consumosPacote, estornosPacote, intencoesRenovacao });
   st.regras = { ...REGRAS_PADRAO, salao: st.conta?.salao || REGRAS_PADRAO.salao, ...config.find((c) => c.id === 'regras') };
+  for (const cliente of st.clientes) {
+    for (const legado of cliente.pacotes || []) {
+      const id = `contrato-legado-${legado.id}`;
+      if (!st.contratosPacote.some((p) => p.id === id)) {
+        const contrato = migrarPacoteLegado(legado, cliente.id);
+        await db.criarAutomatico('contratosPacote', contrato);
+        st.contratosPacote.push(contrato);
+      }
+    }
+  }
   if (st.conta && ehDona()) await lancarFixas();
 }
 

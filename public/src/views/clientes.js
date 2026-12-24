@@ -180,17 +180,78 @@ function venderPacote(c) {
     titulo: `Vender pacote para ${c.nome.split(' ')[0]}`,
     campos: [
       { nome: 'nome', rotulo: 'Nome do pacote', valor: 'Manutenção mensal', obrigatorio: true },
-      { nome: 'total', rotulo: 'Quantidade de sessões', tipo: 'num', valor: '4', obrigatorio: true },
+      { nome: 'total', rotulo: 'Quantidade de sessões', tipo: 'select', opcoes: ['4', '6'], valor: '4', obrigatorio: true },
       { nome: 'preco', rotulo: 'Preço do pacote (R$)', tipo: 'valor', obrigatorio: true },
-      { nome: 'validadeDias', rotulo: 'Validade (dias)', tipo: 'num', valor: '90', dica: 'Depois disso as sessões que sobrarem não podem mais ser usadas.' },
+      { nome: 'validadeDias', rotulo: 'Validade (dias)', tipo: 'num', valor: '30', dica: 'Pacotes mensais novos têm 30 dias corridos.' },
     ],
     aoSalvar: async (v) => {
       const total = Math.floor(Number(v.total)), preco = parseValor(v.preco), dias = Math.floor(Number(v.validadeDias));
-      if (!(total >= 1 && total <= 60)) throw new Error('Sessões: de 1 a 60.');
+      if (![4, 6].includes(total)) throw new Error('Pacotes novos devem ter 4 ou 6 sessões.');
       if (Number.isNaN(preco) || preco <= 0) throw new Error('Informe o preço do pacote.');
-      if (!(dias >= 1 && dias <= 730)) throw new Error('Validade: de 1 a 730 dias.');
-      const p = { id: novoId(), nome: v.nome.trim().slice(0, 60), total, usadas: 0, preco, comprado: hoje(), validade: somarDias(hoje(), dias) };
+      if (dias !== 30) throw new Error('Pacotes novos devem vencer em 30 dias corridos.');
+      const agora = new Date();
+      const contratadoEm = agora.toISOString();
+      const validadeEm = new Date(agora.getTime() + 30 * 86400_000).toISOString();
+      const p = { id: novoId(), nome: v.nome.trim().slice(0, 60), total, usadas: 0, preco, comprado: hoje(), validade: somarDias(hoje(), dias), contratadoEm, validadeEm };
+      const contrato = {
+        id: novoId(), clienteId: c.id, nome: p.nome, total, usadas: 0, preco,
+        contratadoEm, validade: validadeEm.slice(0, 10), validadeEm,
+        regraValidadeDias: 30, estadoRenovacao: 'ainda_nao_consultada',
+        procedimentos: ['livre'], criadoPor: st.conta?.nome || st.conta?.email || 'Dona',
+      };
       await db.salvar('clientes', { ...c, pacotes: [...(c.pacotes || []), p] });
+      await db.salvar('contratosPacote', contrato);
+      app.render();
+    },
+  });
+}
+
+function abrirIntencaoRenovacao(pacote) {
+  formulario({
+    titulo: 'Intenção de renovação',
+    campos: [
+      { nome: 'estado', rotulo: 'Estado', tipo: 'select', opcoes: ['ainda_nao_consultada', 'vai_renovar', 'nao_vai_renovar', 'pensando', 'renovacao_realizada'], valor: pacote.estadoRenovacao || 'ainda_nao_consultada', obrigatorio: true },
+      { nome: 'observacao', rotulo: 'Observação', tipo: 'area' },
+    ],
+    aoSalvar: async (v) => {
+      const novo = { ...pacote, estadoRenovacao: v.estado };
+      await db.salvar('contratosPacote', novo);
+      await db.salvar('intencoesRenovacao', {
+        id: novoId(), clienteId: pacote.clienteId, pacoteId: pacote.id,
+        estado: v.estado, observacao: (v.observacao || '').trim(),
+        responsavel: st.conta?.nome || st.conta?.email || 'Dona',
+        registradoEm: new Date().toISOString(),
+      });
+      app.render();
+    },
+  });
+}
+
+function decidirPacoteVencido(pacote, tipo) {
+  formulario({
+    titulo: tipo === 'estender' ? 'Estender pacote vencido' : 'Encerrar pacote com perda',
+    campos: [
+      ...(tipo === 'estender' ? [{ nome: 'novaValidade', rotulo: 'Nova validade', tipo: 'data', obrigatorio: true }] : []),
+      { nome: 'motivo', rotulo: 'Motivo', tipo: 'area', obrigatorio: true },
+    ],
+    aoSalvar: async (v) => {
+      if (!v.motivo?.trim()) throw new Error('Informe o motivo.');
+      if (tipo === 'estender' && !v.novaValidade) throw new Error('Informe a nova validade.');
+      const novo = {
+        ...pacote,
+        ...(tipo === 'estender' ? {
+          validadeAnterior: pacote.validadeEm || pacote.validade,
+          validadeEm: `${v.novaValidade}T23:59:59.000Z`,
+          validade: v.novaValidade,
+          estadoVencimento: 'estendido',
+        } : { estadoVencimento: 'encerrado_com_perda', perdaRegistradaEm: new Date().toISOString() }),
+        decisaoVencimento: {
+          tipo, motivo: v.motivo.trim(),
+          responsavel: st.conta?.nome || st.conta?.email || 'Dona',
+          decididoEm: new Date().toISOString(),
+        },
+      };
+      await db.salvar('contratosPacote', novo);
       app.render();
     },
   });
@@ -198,16 +259,32 @@ function venderPacote(c) {
 
 function blocoPacotes(c) {
   const lista = c.pacotes || [];
-  if (!lista.length) return null;
+  const contratos = st.contratosPacote.filter((p) => p.clienteId === c.id);
+  if (!lista.length && !contratos.length) return null;
   return h('section', { class: 'cartao coluna', id: 'pacotes-cliente' }, h('h3', {}, 'Pacotes'),
-    h('ul', { class: 'lista' }, lista.slice().reverse().map((p) => {
+    h('ul', { class: 'lista' }, [...lista.slice().reverse().map((p) => {
       const ativo = pacoteAtivo(p, hoje());
       const rest = pacoteRestante(p);
       return h('li', { class: 'item' },
         h('div', { class: 'cresce' }, h('strong', {}, p.nome), h('span', { class: 'sub' }, `${p.usadas || 0} de ${p.total} usadas · ${fmtBRL(p.preco)} (${fmtBRL(valorPorSessao(p))} por sessão)`),
           h('span', { class: 'sub' }, ativo ? `Vale até ${fmtData(p.validade)}` : rest ? `Venceu em ${fmtData(p.validade)} com ${rest} ${rest === 1 ? 'sessão' : 'sessões'} sobrando` : 'Concluído')),
         ehDona() && h('button', { class: 'perigo pequeno', onclick: async () => { if (confirm(`Remover o pacote "${p.nome}"? Os atendimentos já feitos continuam.`)) { await db.salvar('clientes', { ...c, pacotes: lista.filter((x) => x.id !== p.id) }); app.render(); } } }, 'Remover'));
-    })));
+    }), ...contratos.slice().reverse().map((p) => {
+      const consumidos = st.consumosPacote.filter((x) => x.pacoteId === p.id).length;
+      const estornos = st.estornosPacote.filter((x) => x.pacoteId === p.id).length;
+      const rest = Math.max(0, p.total - consumidos + estornos);
+      const vencido = (p.validadeEm || p.validade) < new Date().toISOString();
+      return h('li', { class: 'item', id: `pacote-${p.id}` },
+        h('div', { class: 'cresce' },
+          h('strong', {}, p.nome),
+          h('span', { class: 'sub' }, `${consumidos} de ${p.total} usadas · ${rest} restantes · ${fmtBRL(p.preco)}`),
+          h('span', { class: 'sub' }, vencido && rest > 0 ? `Vencido com ${rest} sessões; aguardando decisão da dona` : `Vale até ${fmtData((p.validadeEm || p.validade).slice(0, 10))}`),
+          ehDona() && h('span', { class: 'sub' }, `Renovação: ${p.estadoRenovacao || 'ainda_nao_consultada'}`)),
+        h('div', { class: 'duplo' },
+          ehDona() && h('button', { class: 'sec pequeno', onclick: () => abrirIntencaoRenovacao(p) }, 'Renovação'),
+          ehDona() && vencido && rest > 0 && h('button', { class: 'sec pequeno', onclick: () => decidirPacoteVencido(p, 'estender') }, 'Estender'),
+          ehDona() && vencido && rest > 0 && h('button', { class: 'perigo pequeno', onclick: () => decidirPacoteVencido(p, 'encerrar') }, 'Perda')));
+    })]));
 }
 
 const ROTULO_PEDIDO = { acesso: 'quer uma cópia dos dados dela', correcao: 'pediu para corrigir os dados', exclusao: 'pediu para excluir os dados dela', outro: 'enviou um pedido sobre os dados' };

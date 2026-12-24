@@ -2,7 +2,7 @@ import { h, formulario, aviso, icone, janela } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
-import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante , servicosDoSalao , precoPadraoServico, tokenSeguro, resumoRecibo } from '../domain.js';
+import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, servicosDoSalao, precoPadraoServico, tokenSeguro, resumoRecibo, escolherPacoteElegivel } from '../domain.js';
 import { abrirCliente } from './clientes.js';
 import { sugerirRetorno } from './agenda.js';
 import { resumoPreferencias } from './ficha.js';
@@ -185,11 +185,20 @@ export function vAtender() {
     let pk = null;
     if (usaPacote) {
       const atuais = pacotesAtivos(c, hoje());
+      const contratos = st.contratosPacote.filter((p) => p.clienteId === c.id).filter((p) => {
+        const consumed = st.consumosPacote.filter((x) => x.pacoteId === p.id).length;
+        const restored = st.estornosPacote.filter((x) => x.pacoteId === p.id).length;
+        return p.total - consumed + restored > 0 && (p.validadeEm || p.validade) >= hoje();
+      });
       const sel = selPacote.value;
-      selPacote.replaceChildren(h('option', { value: '' }, atuais.length ? 'Escolha' : 'Esta cliente não tem pacote ativo'), ...atuais.map((p) => h('option', { value: p.id }, `${p.nome} · restam ${pacoteRestante(p)}`)));
-      selPacote.value = atuais.some((p) => p.id === sel) ? sel : (atuais.length === 1 ? atuais[0].id : '');
-      pk = atuais.find((p) => p.id === selPacote.value) || null;
-      if (pk) { valor.value = String(valorPorSessao(pk)).replace('.', ','); v = valorPorSessao(pk); }
+      const opcoes = [
+        ...atuais.map((p) => ({ id: p.id, nome: p.nome, restante: pacoteRestante(p), legado: true, pacote: p })),
+        ...contratos.map((p) => ({ id: p.id, nome: p.nome, restante: p.total - st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length, legado: false, pacote: p })),
+      ];
+      selPacote.replaceChildren(h('option', { value: '' }, opcoes.length ? 'Escolha' : 'Esta cliente não tem pacote ativo'), ...opcoes.map((p) => h('option', { value: p.id }, `${p.nome} · restam ${p.restante}`)));
+      selPacote.value = opcoes.some((p) => p.id === sel) ? sel : (opcoes.length === 1 ? opcoes[0].id : '');
+      pk = opcoes.find((p) => p.id === selPacote.value) || null;
+      if (pk) { const preco = pk.legado ? valorPorSessao(pk.pacote) : pk.pacote.preco / pk.pacote.total; valor.value = String(preco).replace('.', ','); v = preco; }
     }
     if (usaPacote) usarCredito.checked = false;
     blocoCredito.hidden = blocoCredito.hidden || usaPacote;
@@ -224,7 +233,7 @@ export function vAtender() {
       erro.textContent = '';
       const { c, v, credUsado, g, giftUsado, pk } = calc();
       if (!c) { erro.textContent = 'Escolha a cliente.'; return; }
-      if (!premio.checked && Number.isNaN(parseValor(valor.value))) { erro.textContent = 'Informe o valor, por exemplo 45,00.'; valor.focus(); return; }
+      if (!premio.checked && selPag.value !== 'Pacote' && Number.isNaN(parseValor(valor.value))) { erro.textContent = 'Informe o valor, por exemplo 45,00.'; valor.focus(); return; }
       if (!data.value) { erro.textContent = 'Informe a data.'; return; }
       if (selPag.value === 'Pacote' && !pk) { erro.textContent = 'Escolha o pacote usado.'; return; }
       if (selPag.value === 'Gift card' && !g) { erro.textContent = 'Escolha o gift card usado.'; return; }
@@ -274,7 +283,24 @@ export function vAtender() {
           });
         }
       }
-      if (pk) await db.salvar('clientes', { ...c, pacotes: c.pacotes.map((p) => (p.id === pk.id ? { ...p, usadas: (p.usadas || 0) + 1 } : p)) });
+      if (pk) {
+        if (pk.legado) {
+          const legado = pk.pacote;
+          await db.salvar('clientes', { ...c, pacotes: c.pacotes.map((p) => (p.id === legado.id ? { ...p, usadas: (p.usadas || 0) + 1 } : p)) });
+          await db.salvar('contratosPacote', {
+            id: `contrato-legado-${legado.id}`, clienteId: c.id, nome: legado.nome,
+            total: legado.total, usadasMigradas: legado.usadas || 0, preco: legado.preco || 0,
+            contratadoEm: legado.comprado || data.value, validade: legado.validade,
+            validadeEm: legado.validade, migradoDe: legado.id,
+          });
+          const consumoId = `consumo-${reg.id}`;
+          await db.salvar('consumosPacote', { id: consumoId, clienteId: c.id, pacoteId: `contrato-legado-${legado.id}`, atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString() });
+        } else {
+          const pacote = pk.pacote;
+          const consumoId = `consumo-${reg.id}`;
+          await db.salvar('consumosPacote', { id: consumoId, clienteId: c.id, pacoteId: pacote.id, atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString() });
+        }
+      }
       const ag = st.agendamentos.find((x) => x.id === pre.agendamentoId);
       if (ag) await db.salvar('agendamentos', { ...ag, status: 'Concluído', atendimentoId: reg.id });
       await new Promise((ok) => setTimeout(ok, 0));

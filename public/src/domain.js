@@ -43,12 +43,12 @@ import { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtra
 import { fmtBRL, parseValor, primeiroNome, slugify } from './domain/formatacao.js';
 import { tokenSeguro, novoId, codigoQR, lerCodigoQR } from './domain/identificadores.js';
 import { minutos, horaDe, agendaDoDia, conflito, bloqueiosDoDia, feriadosNacionais, choqueBloqueio, proximoAgendamento, quando, minutosAte } from './domain/agenda.js';
-import { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, motivoSemMensagem, pedidosAbertos, pacoteAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacotesARealizar, pacotesAtencao } from './domain/clientes.js';
+import { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, motivoSemMensagem, pedidosAbertos, pacoteAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacotesARealizar, pacotesAtencao, ESTADOS_RENOVACAO, saldoPacote, escolherPacoteElegivel, migrarPacoteLegado } from './domain/clientes.js';
 import { consumoDoServico, estoqueAtual, estoqueBaixo, custoDoConsumo, itensDe, lucroPorServico } from './domain/estoque.js';
 import { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, taxaFaltaRecente, projecaoReceita, csvContador, csvComissoes, aReceber, totalAReceber, valorLiquido, resumoRecibo, caixaDoDia, ehFiado, recebidoAtendimento, situacaoFinanceira } from './domain/financeiro.js';
 export { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, taxaFaltaRecente, projecaoReceita, csvContador, csvComissoes, aReceber, totalAReceber, valorLiquido, caixaDoDia, ehFiado, recebidoAtendimento, situacaoFinanceira, resumoRecibo };
 export { consumoDoServico, estoqueAtual, estoqueBaixo, custoDoConsumo, itensDe, lucroPorServico };
-export { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, motivoSemMensagem, pedidosAbertos, pacoteAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacotesARealizar, pacotesAtencao };
+export { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, motivoSemMensagem, pedidosAbertos, pacoteAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacotesARealizar, pacotesAtencao, ESTADOS_RENOVACAO, saldoPacote, escolherPacoteElegivel, migrarPacoteLegado };
 
 export { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras };
 export { fmtBRL, parseValor, primeiroNome, slugify };

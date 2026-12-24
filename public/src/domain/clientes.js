@@ -80,3 +80,48 @@ export function pacotesAtencao(clientes, hoje) {
     acabando: lista.filter(({ p }) => pacoteRestante(p) === 1 && pacoteAtivo(p, hoje)),
   };
 }
+
+export const ESTADOS_RENOVACAO = ['ainda_nao_consultada', 'vai_renovar', 'nao_vai_renovar', 'pensando', 'renovacao_realizada'];
+
+export function saldoPacote(pacote, consumos = [], estornos = []) {
+  const consumidos = consumos.filter((c) => c.pacoteId === pacote.id).length;
+  const devolvidos = estornos.filter((e) => e.pacoteId === pacote.id).length;
+  return Math.max(0, (Number(pacote.total) || 0) - consumidos + devolvidos);
+}
+
+export function pacoteElegivel(pacote, hoje, consumoInstantaneo = false) {
+  const restante = consumoInstantaneo?.restante ?? Number(pacote.total) - (pacote.usadas || 0);
+  if (restante <= 0) return false;
+  if (!pacote.validade && !pacote.validadeEm) return true;
+  const validade = pacote.validadeEm || pacote.validade;
+  return consumoInstantaneo?.agora ? String(validade) >= String(hoje) : String(validade) >= String(hoje);
+}
+
+export function escolherPacoteElegivel(cliente, hoje, contratos = [], consumos = [], estornos = []) {
+  const elegiveis = [];
+  for (const legado of cliente?.pacotes || []) {
+    elegiveis.push({ id: legado.id, pacote: legado, restante: pacoteRestante(legado), validade: legado.validade });
+  }
+  for (const contrato of contratos.filter((p) => p.clienteId === cliente?.id)) {
+    if (contrato.estadoVencimento === 'encerrado_com_perda') continue;
+    elegiveis.push({ id: contrato.id, pacote: contrato, restante: saldoPacote(contrato, consumos, estornos), validade: contrato.validadeEm || contrato.validade });
+  }
+  return elegiveis.filter((x) => x.restante > 0 && (!x.validade || x.validade >= hoje))
+    .sort((a, b) => String(a.validade || '').localeCompare(String(b.validade || '')) || String(a.id).localeCompare(String(b.id)))[0] || null;
+}
+
+export function migrarPacoteLegado(pacote, clienteId) {
+  if (!pacote?.id) return null;
+  return {
+    id: `contrato-legado-${pacote.id}`,
+    clienteId,
+    nome: pacote.nome || 'Pacote',
+    total: Number(pacote.total) || 0,
+    usadasMigradas: Number(pacote.usadas) || 0,
+    preco: Number(pacote.preco) || 0,
+    contratadoEm: pacote.comprado || pacote.contratadoEm || '',
+    validade: pacote.validade || '',
+    validadeEm: pacote.validadeEm || pacote.validade || '',
+    migradoDe: pacote.id,
+  };
+}

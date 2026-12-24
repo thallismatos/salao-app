@@ -391,6 +391,32 @@ test('funcionária: custo e estoque (produtos) ficam só com a dona', async () =
   await c.fechar();
 });
 
+test('pacotes são contratos próprios, consumidos uma vez e renovação não cria receita', async () => {
+  const c = await subir();
+  const { token } = await conta(c);
+  await sync(c, token, [cliente('cp1', { nome: 'Pacote Cliente', token: 'tokpacote123456' })]);
+  const contrato = {
+    tipo: 'contratosPacote', id: 'pacote-4-1', atualizado: Date.now(), apagado: false,
+    dados: { id: 'pacote-4-1', clienteId: 'cp1', nome: 'Manutenção mensal', total: 4, preco: 200, contratadoEm: '2026-12-24T12:00:00.000Z', validade: '2027-01-23', validadeEm: '2027-01-23T12:00:00.000Z', regraValidadeDias: 30 },
+  };
+  assert.equal((await sync(c, token, [contrato])).dados.aceitos, 1);
+  const consumo = {
+    tipo: 'consumosPacote', id: 'consumo-a1', atualizado: Date.now() + 1, apagado: false,
+    dados: { id: 'consumo-a1', clienteId: 'cp1', pacoteId: 'pacote-4-1', atendimentoId: 'a-pacote-1', data: '2026-12-24', tipo: 'conclusao' },
+  };
+  assert.equal((await sync(c, token, [consumo, { ...consumo }])).dados.aceitos, 1);
+  const renovacao = {
+    tipo: 'intencoesRenovacao', id: 'renovacao-1', atualizado: Date.now() + 2, apagado: false,
+    dados: { id: 'renovacao-1', clienteId: 'cp1', pacoteId: 'pacote-4-1', estado: 'vai_renovar', observacao: 'Cliente interessada', registradoEm: '2026-12-24T12:00:00.000Z' },
+  };
+  assert.equal((await sync(c, token, [renovacao])).dados.aceitos, 1);
+  const saldo = (await sync(c, token, [])).dados.mudancas;
+  assert.equal(saldo.filter((m) => m.tipo === 'consumosPacote').length, 1);
+  assert.equal(saldo.filter((m) => m.tipo === 'contratosPacote').length, 1);
+  assert.equal(saldo.filter((m) => m.tipo === 'intencoesRenovacao').length, 1);
+  await c.fechar();
+});
+
 test('fotos da ficha: funcionária lê e grava, limite por foto, sync pagina por tamanho e o pedido da titular inclui ficha', async () => {
   const { c, dona, func } = await comEquipe();
   const foto = (id, tam, extra = {}) => ({ tipo: 'fotos', id, atualizado: Date.now(), apagado: false, dados: { id, clienteId: 'c1', data: '2026-12-15', legenda: 'francesinha', img: 'data:image/jpeg;base64,' + 'A'.repeat(tam), ...extra } });

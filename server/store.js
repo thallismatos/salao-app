@@ -3,14 +3,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { criarCifra } from './cripto.js';
 
-export const TIPOS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos'];
+export const TIPOS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'];
 const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
 const LIMITE_DADOS = 20_000; // bytes por registro
 const LIMITE_FOTO = 160_000; // fotos (JPEG em base64) são maiores
 const LIMITE_PAGINA_BYTES = 3_000_000; // tamanho aproximado de cada resposta de sincronização
 export const MAX_MUDANCAS = 500;
 const PAGINA = 2000;
-const TIPOS_ACRESCIMO = new Set(['recebimentos', 'estornos']);
+const TIPOS_ACRESCIMO = new Set(['recebimentos', 'estornos', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao']);
 const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', 'Transferência', 'Outro']);
 
 /** A funcionária recebe as regras sem a meta de faturamento e sem o percentual de comissão. */
@@ -21,7 +21,7 @@ export function ocultarParaEquipe(regras) {
 }
 
 /** Campos que só a dona altera: em registro existente vale o do servidor; em registro novo são descartados. */
-const SO_DONA = { clientes: ['bloqueioOnline', 'importada'], agendamentos: ['sinal', 'sinalRecebidoEm', 'sinalEstado', 'sinalDecisao', 'cancelamentoFinanceiro', 'politicaSinal'] };
+const SO_DONA = { clientes: ['bloqueioOnline', 'importada', 'pacotes'], agendamentos: ['sinal', 'sinalRecebidoEm', 'sinalEstado', 'sinalDecisao', 'cancelamentoFinanceiro', 'politicaSinal'] };
 function protegerCamposDaDona(m, existente) {
   for (const campo of SO_DONA[m.tipo] || []) {
     if (existente && existente[campo] !== undefined) m.dados[campo] = existente[campo];
@@ -243,6 +243,30 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
           responsavel: porEquipe ? 'funcionaria' : 'dona',
         }));
     }
+    if (m.tipo === 'contratosPacote') {
+      q("INSERT INTO auditoria (usuario_id, em, evento, detalhe) VALUES (?, ?, 'pacote_contrato_alterado', ?)").run(
+        usuarioId, new Date().toISOString(),
+        JSON.stringify({ id: m.id, clienteId: m.dados.clienteId, total: m.dados.total, validadeAnterior: m.dados.validadeAnterior || null, validadeNova: m.dados.validadeEm || m.dados.validade || null, estadoVencimento: m.dados.estadoVencimento || null, responsavel: m.dados.criadoPor || m.dados.decisaoVencimento?.responsavel || (porEquipe ? 'funcionaria' : 'dona') }),
+      );
+    }
+    if (m.tipo === 'consumosPacote') {
+      q("INSERT INTO auditoria (usuario_id, em, evento, detalhe) VALUES (?, ?, 'pacote_consumido', ?)").run(
+        usuarioId, new Date().toISOString(),
+        JSON.stringify({ id: m.id, pacoteId: m.dados.pacoteId, atendimentoId: m.dados.atendimentoId, agendamentoId: m.dados.agendamentoId || null, tipo: m.dados.tipo, responsavel: m.dados.responsavel || (porEquipe ? 'funcionaria' : 'dona') }),
+      );
+    }
+    if (m.tipo === 'estornosPacote') {
+      q("INSERT INTO auditoria (usuario_id, em, evento, detalhe) VALUES (?, ?, 'pacote_consumo_estornado', ?)").run(
+        usuarioId, new Date().toISOString(),
+        JSON.stringify({ id: m.id, consumoId: m.dados.consumoId, motivo: m.dados.motivo, responsavel: m.dados.responsavel || (porEquipe ? 'funcionaria' : 'dona') }),
+      );
+    }
+    if (m.tipo === 'intencoesRenovacao') {
+      q("INSERT INTO auditoria (usuario_id, em, evento, detalhe) VALUES (?, ?, 'pacote_intencao_renovacao', ?)").run(
+        usuarioId, new Date().toISOString(),
+        JSON.stringify({ id: m.id, pacoteId: m.dados.pacoteId, estado: m.dados.estado, observacao: m.dados.observacao || '', responsavel: m.dados.responsavel || (porEquipe ? 'funcionaria' : 'dona') }),
+      );
+    }
     if (m.tipo === 'estornos') {
       const antes = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND id != ? AND apagado = 0").all(usuarioId, m.id)
         .map((r) => ler(r))
@@ -267,7 +291,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     if (!Number.isFinite(m.atualizado) || m.atualizado <= 0) return 'data de atualização inválida';
     if (!m.dados || typeof m.dados !== 'object' || Array.isArray(m.dados)) return 'dados inválidos';
     if (JSON.stringify(m.dados).length > (m.tipo === 'fotos' ? LIMITE_FOTO : LIMITE_DADOS)) return 'registro grande demais';
-    if (TIPOS_ACRESCIMO.has(m.tipo)) {
+    if (m.tipo === 'recebimentos' || m.tipo === 'estornos') {
       if (m.apagado) return 'registro financeiro só de acréscimo não pode ser apagado';
       const d = m.dados;
       if (!Number.isFinite(d.valor) || d.valor <= 0 || d.valor > 1_000_000) return 'valor financeiro inválido';
@@ -345,6 +369,46 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         }
       }
       if (Math.round((estornado + noLote) * 100) > Math.round(recebido.valor * 100)) return 'estorno maior que o recebimento original';
+    }
+    if (TIPOS_ACRESCIMO.has(m.tipo) && ['contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'].includes(m.tipo)) {
+      const d = m.dados;
+      if (typeof d.clienteId !== 'string' || !d.clienteId) return 'pacote sem cliente';
+    }
+    if (m.tipo === 'contratosPacote') {
+      const d = m.dados;
+      if (!['4', '6'].includes(String(d.total)) && !(Number(d.total) >= 1 && Number(d.total) <= 60)) return 'quantidade de pacote inválida';
+      if (!Number.isFinite(d.preco) || (d.preco < 0) || (!d.migradoDe && d.preco <= 0)) return 'preço do pacote inválido';
+      if (!/^\d{4}-\d{2}-\d{2}/.test(d.contratadoEm || '') || !/^\d{4}-\d{2}-\d{2}/.test(d.validade || '') && !d.validadeEm) return 'datas do pacote inválidas';
+    }
+    if (m.tipo === 'consumosPacote') {
+      const d = m.dados;
+      if (typeof d.pacoteId !== 'string' || typeof d.atendimentoId !== 'string') return 'consumo de pacote sem vínculo';
+      const contrato = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.pacoteId);
+      const novoContrato = mudancasDoLote.find((x) => x.tipo === 'contratosPacote' && x.id === d.pacoteId);
+      if (!contrato && !novoContrato) return 'pacote do consumo não encontrado';
+      const p = contrato ? ler(contrato) : novoContrato.dados;
+      const validade = p.validadeEm || p.validade;
+      if (validade && !p.validadeAnterior && (validade.length === 10 ? `${validade}T23:59:59.999Z` : validade) < new Date().toISOString() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
+      const atendimentos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId).map((r) => ler(r)).filter((r) => r.pacoteId === d.pacoteId && r.tipo !== 'estorno');
+      const estornos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId).map((r) => ler(r)).filter((r) => r.pacoteId === d.pacoteId);
+      const idsNoLote = new Set(mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && x.dados?.pacoteId === d.pacoteId).map((x) => x.id));
+      const saldo = (Number(p.total) || 0) - atendimentos.length - idsNoLote.size + estornos.length;
+      if (saldo <= 0) return 'pacote sem sessão disponível';
+      const noLote = mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && x.dados?.pacoteId === d.pacoteId && x.dados?.atendimentoId === d.atendimentoId).length;
+      if (noLote > 1) return 'consumo duplicado no lote';
+      const totalConsumido = atendimentos.filter((r) => r.atendimentoId === d.atendimentoId).length;
+      if (totalConsumido > 0) return 'este atendimento já consumiu o pacote';
+    }
+    if (m.tipo === 'estornosPacote') {
+      const d = m.dados;
+      if (typeof d.consumoId !== 'string' || typeof d.motivo !== 'string' || d.motivo.trim().length < 3) return 'estorno de pacote inválido';
+      const consumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.consumoId);
+      if (!consumo) return 'consumo original não encontrado';
+    }
+    if (m.tipo === 'intencoesRenovacao') {
+      const d = m.dados;
+      const estados = ['ainda_nao_consultada', 'vai_renovar', 'nao_vai_renovar', 'pensando', 'renovacao_realizada'];
+      if (!estados.includes(d.estado)) return 'estado de renovação inválido';
     }
     return null;
   }
