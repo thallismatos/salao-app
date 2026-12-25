@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { abrirBanco } from '../server/store.js';
 import { dadosDaRecusa } from '../public/src/domain/agenda.js';
+import { caixaDoDia } from '../public/src/domain/financeiro.js';
 
 function conta() {
   const banco = abrirBanco(':memory:');
@@ -34,4 +35,15 @@ test('recusar um pedido feito pelo link é aceito pelo servidor e não trava a f
   assert.equal(salvo.status, 'Cancelado');
   assert.equal(salvo.solicitante, undefined);
   banco.fechar();
+});
+
+test('caixa: estorno é descontado uma única vez', () => {
+  const at = [{ id: 'a', data: '2026-12-24', valor: 100, pagamento: 'PIX' }];
+  const rec = [{ id: 'r', atendimentoId: 'a', valor: 100, metodo: 'PIX', data: '2026-12-24' }];
+  const est = (valor, data = '2026-12-24') => [{ id: 'e', recebimentoId: 'r', atendimentoId: 'a', valor, metodo: 'PIX', data }];
+  const caixa = (dia, e) => caixaDoDia(dia, at, [], [], [], [], rec, e).total;
+  assert.equal(caixa('2026-12-24', est(30)), 70);
+  assert.equal(caixa('2026-12-24', est(100)), 0);
+  assert.equal(caixa('2026-12-24', est(30, '2026-12-25')), 100);
+  assert.equal(caixa('2026-12-25', est(30, '2026-12-25')), -30);
 });
