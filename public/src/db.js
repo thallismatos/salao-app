@@ -1,6 +1,8 @@
 // Armazenamento local (IndexedDB) com marcas para sincronizar com o servidor.
 // Cada registro guarda `atualizado` (quando mudou), `apagado` (exclusão) e `sujo` (ainda não enviado).
 
+import { dadosDaRecusa } from './domain/agenda.js';
+
 export const LOJAS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'];
 let nomeBanco = null;
 const bancosAbertos = new Map();
@@ -31,6 +33,20 @@ function normalizarSujo(loja) {
   };
 }
 
+/** Recusas gravadas antes da correção ficaram presas na fila: completa os campos que o servidor exige. */
+function consertarRecusas(loja) {
+  const req = loja.openCursor();
+  req.onsuccess = () => {
+    const cursor = req.result;
+    if (!cursor) return;
+    const r = cursor.value;
+    if (r.sujo && !r.apagado && r.status === 'Cancelado' && r.clienteId === '' && !r.canceladoPor && !r.cancelamentoConfirmado) {
+      cursor.update(dadosDaRecusa(r, 'Salão', r.atualizado));
+    }
+    cursor.continue();
+  };
+}
+
 function abrir(nome = nomeBanco) {
   if (!nome) throw new Error('Nenhuma conta aberta');
   if (!bancosAbertos.has(nome)) {
@@ -44,6 +60,7 @@ function abrir(nome = nomeBanco) {
           if (l === 'meta') continue;
           if (!loja.indexNames.contains('idx_sujo')) loja.createIndex('idx_sujo', 'sujo', { unique: false });
           if (ev.oldVersion > 0 && ev.oldVersion < 6) normalizarSujo(loja);
+          if (ev.oldVersion === 6 && l === 'agendamentos') consertarRecusas(loja);
         }
       };
       r.onblocked = () => console.warn('A atualização do banco local aguarda outra aba do app ser fechada.');
