@@ -16,7 +16,9 @@ export const nomeContaAtual = () => nomeBanco;
 export const aoMudar = (fn) => { ouvintes.add(fn); return () => ouvintes.delete(fn); };
 
 // Versão 6: `sujo` passa a ser 1/0. Booleanos não são chaves válidas no IndexedDB, então o índice da versão 5 nunca enxergava as pendências.
-const VERSAO_BANCO = 6;
+// Versão 7: cria as lojas de recebimentos, estornos e pacotes em aparelhos que já estavam na versão 6.
+// Toda loja nova em LOJAS exige subir este número, senão o upgrade não roda.
+const VERSAO_BANCO = 7;
 
 /** Converte `sujo` booleano (ou ausente) em 1/0 dentro da transação de atualização do banco. */
 function normalizarSujo(loja) {
