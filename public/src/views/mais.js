@@ -230,7 +230,7 @@ export function vConta() {
     h('h2', {}, 'Sair'),
     h('div', { class: 'acoes' },
       h('button', { class: 'sec', onclick: () => sync.encerrarSessao() }, icone('sair', 18), 'Sair da conta'),
-      h('button', { class: 'perigo', onclick: async () => { if (confirm('Isso apaga os dados guardados neste aparelho. Eles continuam na nuvem. Continuar?')) { await sync.sincronizar(); await db.apagarBancoLocal(); await sync.encerrarSessao(); } } }, 'Sair e limpar este aparelho')));
+      h('button', { class: 'perigo', onclick: async () => { if (confirm('Isso apaga os dados guardados neste aparelho. Eles continuam na nuvem. Continuar?')) { const restantes = await sync.sairELimpar(); if (restantes) alert(`Não apaguei nada: ${restantes} alteração(ões) ainda não foram enviadas. Conecte à internet, espere aparecer "Sincronizado" e tente de novo.`); } } }, 'Sair e limpar este aparelho')));
 }
 
 async function abrirAparelhos() {
