@@ -246,6 +246,16 @@ document.getElementById('estado-sync').addEventListener('click', () => {
 });
 document.getElementById('marca-topo').append(marca(30));
 
-if (sync.restaurarConta()) await entrarNoApp();
-else mostrarAuth();
+function mostrarFalhaDeCarga(erro) {
+  console.error(erro);
+  raiz.replaceChildren(h('div', { class: 'cartao coluna', role: 'alert' },
+    h('h2', {}, 'Não consegui abrir os dados deste aparelho'),
+    h('p', {}, 'Feche as outras abas do app e tente de novo. Não limpe os dados do navegador: pode haver registros que ainda não foram enviados.'),
+    h('button', { onclick: () => location.reload() }, 'Tentar de novo')));
+}
+
+try {
+  if (sync.restaurarConta()) await entrarNoApp();
+  else mostrarAuth();
+} catch (erro) { mostrarFalhaDeCarga(erro); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

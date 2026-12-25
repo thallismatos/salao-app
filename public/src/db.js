@@ -1,6 +1,8 @@
 // Armazenamento local (IndexedDB) com marcas para sincronizar com o servidor.
 // Cada registro guarda `atualizado` (quando mudou), `apagado` (exclusão) e `sujo` (ainda não enviado).
 
+import { dadosDaRecusa } from './domain/agenda.js';
+
 export const LOJAS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'];
 let nomeBanco = null;
 const bancosAbertos = new Map();
@@ -16,7 +18,9 @@ export const nomeContaAtual = () => nomeBanco;
 export const aoMudar = (fn) => { ouvintes.add(fn); return () => ouvintes.delete(fn); };
 
 // Versão 6: `sujo` passa a ser 1/0. Booleanos não são chaves válidas no IndexedDB, então o índice da versão 5 nunca enxergava as pendências.
-const VERSAO_BANCO = 6;
+// Versão 7: cria as lojas de recebimentos, estornos e pacotes em aparelhos que já estavam na versão 6.
+// Toda loja nova em LOJAS exige subir este número, senão o upgrade não roda.
+const VERSAO_BANCO = 7;
 
 /** Converte `sujo` booleano (ou ausente) em 1/0 dentro da transação de atualização do banco. */
 function normalizarSujo(loja) {
@@ -25,6 +29,20 @@ function normalizarSujo(loja) {
     const cursor = req.result;
     if (!cursor) return;
     if (typeof cursor.value.sujo !== 'number') cursor.update({ ...cursor.value, sujo: cursor.value.sujo ? 1 : 0 });
+    cursor.continue();
+  };
+}
+
+/** Recusas gravadas antes da correção ficaram presas na fila: completa os campos que o servidor exige. */
+function consertarRecusas(loja) {
+  const req = loja.openCursor();
+  req.onsuccess = () => {
+    const cursor = req.result;
+    if (!cursor) return;
+    const r = cursor.value;
+    if (r.sujo && !r.apagado && r.status === 'Cancelado' && r.clienteId === '' && !r.canceladoPor && !r.cancelamentoConfirmado) {
+      cursor.update(dadosDaRecusa(r, 'Salão', r.atualizado));
+    }
     cursor.continue();
   };
 }
@@ -42,6 +60,7 @@ function abrir(nome = nomeBanco) {
           if (l === 'meta') continue;
           if (!loja.indexNames.contains('idx_sujo')) loja.createIndex('idx_sujo', 'sujo', { unique: false });
           if (ev.oldVersion > 0 && ev.oldVersion < 6) normalizarSujo(loja);
+          if (ev.oldVersion === 6 && l === 'agendamentos') consertarRecusas(loja);
         }
       };
       r.onblocked = () => console.warn('A atualização do banco local aguarda outra aba do app ser fechada.');
