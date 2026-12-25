@@ -7,6 +7,7 @@ import {
   SERVICOS, agendaDoDia, conflito, minutos, horaDe, somarDias, diaSemana, fmtBRL, parseValor, novoId, linkWhatsApp,
   mensagemConfirmacao, mensagemCancelamento, mensagemProximo, quando, fmtData, proximoAgendamento, inicioSemana, resumoAgenda, aConfirmar, aceitaMensagens, telefoneWhatsApp, tokenSeguro,
   bloqueiosDoDia, choqueBloqueio, calendarioMes, feriadosNacionais, moduloAtivo, servicosDoSalao, antecedenciaCancelamento } from '../domain.js';
+import { dadosDaRecusa } from '../domain/agenda.js';
 
 let diaSel = null;
 const visiveis = () => (profSel ? st.agendamentos.filter((a) => a.profissionalId === profSel) : st.agendamentos);
@@ -78,8 +79,12 @@ async function responderPedido(ag, aprovar) {
     c = { id: novoId(), nome: s.nome, telefone: s.telefone, origem: 'Agendamento online', cadastro: hoje(), token: tokenSeguro(16), ref: tokenSeguro(6), obs: '', ...(ag.consentimento ? { consentimento: ag.consentimento } : {}) };
     await db.salvar('clientes', c);
   }
-  const { solicitante, consentimento, criadoPor, ...resto } = ag;
-  await db.salvar('agendamentos', { ...resto, clienteId: aprovar ? c.id : '', status: aprovar ? 'Confirmado' : 'Cancelado' });
+  if (aprovar) {
+    const { solicitante, consentimento, criadoPor, ...resto } = ag;
+    await db.salvar('agendamentos', { ...resto, clienteId: c.id, status: 'Confirmado' });
+  } else {
+    await db.salvar('agendamentos', dadosDaRecusa(ag, st.conta?.nome || st.conta?.email || 'Salão'));
+  }
   const primeiro = (s.nome || '').split(' ')[0];
   const quandoTxt = quando(ag, hoje());
   const texto = aprovar
