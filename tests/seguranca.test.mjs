@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, existsSync, copyFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,6 +6,10 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { criarServidor } from '../server/server.js';
 import { abrirBanco } from '../server/store.js';
+
+// Se um teste falhar antes de chamar fechar(), o processo não pode ficar pendurado.
+const abertos = new Set();
+after(() => { for (const srv of abertos) { srv.closeAllConnections(); srv.close(); } });
 
 async function subir(opcoes = {}) {
   const srv = criarServidor({ dadosDir: ':memory:', limites: false, silencioso: true, ...opcoes });
@@ -16,7 +20,8 @@ async function subir(opcoes = {}) {
     let dados = null; try { dados = await r.json(); } catch { /* sem corpo */ }
     return { status: r.status, dados, headers: r.headers };
   };
-  return { srv, base, chamar, fechar: () => new Promise((ok) => srv.close(ok)) };
+  abertos.add(srv);
+  return { srv, base, chamar, fechar: () => new Promise((ok) => { abertos.delete(srv); srv.close(ok); }) };
 }
 const conta = async (c, email = 'a@exemplo.com') => {
   const r = await c.chamar('POST', '/api/cadastro', { email, senha: 'senha-segura-1', salao: `Salão ${email}`, aceite: true });

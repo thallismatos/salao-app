@@ -1,12 +1,15 @@
-// Garante que o projeto continua sem dependências de terceiros e sem padrões perigosos conhecidos. Roda no CI.
+// Garante que o app continua sem dependências de terceiros em produção (só os testes de navegador usam Playwright) e sem padrões perigosos conhecidos. Roda no CI.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const raiz = path.join(import.meta.dirname, '..');
 const pkg = JSON.parse(readFileSync(path.join(raiz, 'package.json'), 'utf8'));
 const erros = [];
+// Exceções explícitas, só em desenvolvimento: não entram na imagem de produção.
+const PERMITIDAS_DEV = new Set(['playwright']);
 for (const campo of ['dependencies', 'devDependencies', 'optionalDependencies']) {
-  if (pkg[campo] && Object.keys(pkg[campo]).length) erros.push(`${campo} não está vazio: reavalie a licença e as vulnerabilidades de ${Object.keys(pkg[campo]).join(', ')}`);
+  const extras = Object.keys(pkg[campo] || {}).filter((n) => !(campo === 'devDependencies' && PERMITIDAS_DEV.has(n)));
+  if (extras.length) erros.push(`${campo}: reavalie a licença e as vulnerabilidades de ${extras.join(', ')}`);
 }
 const arquivos = [];
 (function andar(d) { for (const n of readdirSync(d)) { if (['node_modules', 'data', '.git', 'tests'].includes(n)) continue; const p = path.join(d, n); statSync(p).isDirectory() ? andar(p) : /\.(js|mjs|html)$/.test(n) && arquivos.push(p); } })(raiz);
@@ -19,4 +22,4 @@ for (const f of arquivos) {
   for (const m of t.matchAll(/innerHTML\s*=\s*([^;\n]+)/g)) if (!/^(qrSvg\(|'<svg )/.test(m[1].trim())) erros.push(`${path.relative(raiz, f)}: innerHTML com conteúdo não permitido: ${m[1].slice(0, 50)}`);
 }
 if (erros.length) { console.error(erros.join('\n')); process.exit(1); }
-console.log(`OK: sem dependências de terceiros; ${arquivos.length} arquivos verificados.`);
+console.log(`OK: sem dependências de terceiros em produção; ${arquivos.length} arquivos verificados.`);
