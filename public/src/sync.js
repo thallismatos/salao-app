@@ -141,9 +141,26 @@ function validarSessaoDaOperacao(versao, token) {
   }
 }
 
-export async function sincronizar() {
+// Quem precisa esperar o envio terminar recebe a mesma promessa do envio em andamento.
+let emAndamento = null;
+export function sincronizar() {
+  if (rodando) { outraVez = true; return emAndamento; }
+  emAndamento = executarSincronizacao();
+  return emAndamento;
+}
+
+/** Só apaga os dados do aparelho quando não sobrou nada para enviar. Devolve quantas alterações impediram. */
+export async function sairELimpar() {
+  await sincronizar();
+  const restantes = (await db.pendentes()).length;
+  if (restantes) return restantes;
+  await db.apagarBancoLocal();
+  await encerrarSessao();
+  return 0;
+}
+
+async function executarSincronizacao() {
   if (!sessao) return;
-  if (rodando) { outraVez = true; return; }
   if (!navigator.onLine) { definirEstado('offline'); return; }
   rodando = true;
   const versaoOperacao = versaoSessao;

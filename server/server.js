@@ -278,5 +278,11 @@ export function criarServidor({
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const porta = Number(process.env.PORT || 8080);
-  criarServidor().listen(porta, () => console.log(JSON.stringify({ t: new Date().toISOString(), nivel: 'info', evento: 'inicio', porta })));
+  const servidor = criarServidor();
+  servidor.listen(porta, () => console.log(JSON.stringify({ t: new Date().toISOString(), nivel: 'info', evento: 'inicio', porta })));
+  // Ao parar (Ctrl+C ou docker stop), fecha o banco para não deixar gravações só no WAL.
+  for (const sinal of ['SIGINT', 'SIGTERM']) process.once(sinal, () => {
+    servidor.close(() => process.exit(0)); // o evento 'close' já fecha o banco
+    servidor.closeAllConnections();
+  });
 }
