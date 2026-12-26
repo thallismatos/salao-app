@@ -11,7 +11,9 @@ Com `SALAO_CHAVE` ativa, os dados pessoais das clientes dentro do backup já sae
 3. Suba o servidor com `DATA_DIR=/tmp/restaura`, entre com uma conta e confira clientes e atendimentos.
 
 ## Restaurar em produção
-Pare o servidor, `scripts/admin.mjs restaurar <arquivo>`, inicie o servidor. O banco antigo fica em `salao.db.antes-da-restauracao`. Os aparelhos sincronizam e reenviam o que tinham a mais.
+Pare o servidor, rode `scripts/admin.mjs restaurar <arquivo>` e inicie o servidor. O comando recusa rodar com o banco em uso e guarda o banco anterior em `salao.db.antes-da-restauracao-<data>`.
+
+Atenção: os aparelhos **não** reenviam o que já tinham sincronizado depois do backup. Esses registros continuam no aparelho, mas não voltam sozinhos para o servidor. Antes de restaurar, exporte os dados de um aparelho atualizado.
 
 ## Chave de criptografia (`SALAO_CHAVE`)
 - Gerar: `node scripts/admin.mjs gerar-chave` (64 caracteres hexadecimais).
