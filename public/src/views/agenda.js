@@ -103,6 +103,14 @@ const marcarPedido = (ag) => db.salvar('agendamentos', { ...ag, confirmacaoPedid
 
 async function mudarStatus(ag, status) {
   let novo = { ...ag, status, ...(status === 'Cancelado' ? { canceladoPor: 'salao', canceladoEm: Date.now() } : {}) };
+  // Reabrir volta a ocupar o horário, que pode ter sido dado a outra cliente.
+  if (['Cancelado', 'Faltou'].includes(ag.status) && !['Cancelado', 'Faltou'].includes(status)) {
+    const choque = conflito(novo, st.agendamentos);
+    if (choque) {
+      if (!confirm(`Esse horário já tem ${clientePorId(choque.clienteId)?.nome || 'outro agendamento'} às ${choque.hora}. Reabrir mesmo assim?`)) return;
+      novo.conflitoAutorizado = true;
+    }
+  }
   if (status === 'Faltou') {
     const elegivel = st.contratosPacote.find((p) => p.clienteId === ag.clienteId && (p.validadeEm || p.validade) >= hoje() && p.total > st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length);
     if (elegivel) novo = { ...novo, pacoteFaltaEstado: 'aguardando_decisao', pacoteFaltaPacoteId: elegivel.id };
@@ -307,12 +315,14 @@ export async function remarcarPara(ag, { data = ag.data, profissionalId = ag.pro
   if (bloq && !confirm(`Esse horário cai em um bloqueio (${bloq.motivo}). Mover mesmo assim?`)) return false;
   const choque = conflito(novo, st.agendamentos);
   if (choque && !confirm(`Já existe ${clientePorId(choque.clienteId)?.nome || 'outro agendamento'} às ${choque.hora}. Mover mesmo assim?`)) return false;
+  // Sem esta autorização o servidor recusa o encaixe.
+  if (choque) novo.conflitoAutorizado = true;
   await db.salvar('agendamentos', novo);
   const i = st.agendamentos.findIndex((x) => x.id === ag.id); if (i >= 0) st.agendamentos[i] = novo;
   app.render();
   const cli = clientePorId(ag.clienteId);
   const aviso2 = cli && aceitaMensagens(cli) && linkWhatsApp(cli.telefone, `Oi, ${cli.nome.split(' ')[0]}! Seu horário no ${st.regras.salao} mudou para ${fmtData(data)} às ${ag.hora}. Se não der certo, é só me avisar.`);
-  avisoDesfazer(data !== ag.data ? `Horário movido para ${fmtData(data)}.` : 'Horário passou para outra profissional.', async () => { await db.salvar('agendamentos', ag); const j = st.agendamentos.findIndex((x) => x.id === ag.id); if (j >= 0) st.agendamentos[j] = ag; app.render(); }, aviso2 ? h('a', { class: 'aviso-desfazer', id: 'btn-avisar-mudanca', href: aviso2, target: '_blank', rel: 'noopener' }, 'Avisar cliente') : null);
+  avisoDesfazer(data !== ag.data ? `Horário movido para ${fmtData(data)}.` : 'Horário passou para outra profissional.', async () => { await db.salvar('agendamentos', conflito(ag, st.agendamentos) ? { ...ag, conflitoAutorizado: true } : ag); const j = st.agendamentos.findIndex((x) => x.id === ag.id); if (j >= 0) st.agendamentos[j] = ag; app.render(); }, aviso2 ? h('a', { class: 'aviso-desfazer', id: 'btn-avisar-mudanca', href: aviso2, target: '_blank', rel: 'noopener' }, 'Avisar cliente') : null);
   return true;
 }
 
