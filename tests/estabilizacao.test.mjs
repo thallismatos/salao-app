@@ -101,3 +101,26 @@ test('servidor: fecha o banco ao receber SIGTERM', { skip: process.platform === 
   assert.equal(await fim, 0);
   assert.equal(existsSync(path.join(pasta, 'salao.db-wal')), false);
 });
+
+test('sincronização parcial: o registro recusado não bloqueia os demais e leva junto só o que depende dele', () => {
+  const { banco, uid, m } = conta();
+  const agenda = (id, data) => m('agendamentos', id, { clienteId: 'c', data, hora: '10:00', duracao: 60, servico: 'Gel', status: 'Agendado' });
+  banco.sincronizar(uid, 0, [agenda('1', '2099-01-05')]);
+  const lote = [
+    m('gastos', 'antes', { valor: 1, data: '2026-12-24' }),
+    agenda('2', '2099-01-05'),
+    m('atendimentos', 'novo', { valor: 100, data: '2026-12-24' }),
+    m('recebimentos', 'grande', { atendimentoId: 'novo', valor: 999, metodo: 'PIX', data: '2026-12-24' }),
+    m('contratosPacote', 'ruim', { clienteId: 'c', total: 0, preco: 1 }),
+    m('consumosPacote', 'filho', { clienteId: 'c', pacoteId: 'ruim', atendimentoId: 'novo' }),
+    m('gastos', 'depois', { valor: 2, data: '2026-12-24' }),
+  ];
+  assert.throws(() => banco.sincronizar(uid, 0, lote), 'app antigo: tudo ou nada');
+  assert.equal(banco.lista(uid, 'gastos').length, 0);
+  const r = banco.sincronizar(uid, 0, lote, null, { parcial: true });
+  assert.deepEqual(r.rejeitados.map((x) => x.id).sort(), ['2', 'filho', 'grande', 'ruim']);
+  assert.equal(r.rejeitados.find((x) => x.id === '2').codigo, 'CONFLITO_AGENDA');
+  assert.equal(r.aceitos, 3);
+  assert.equal(banco.lista(uid, 'gastos').length, 2);
+  banco.fechar();
+});

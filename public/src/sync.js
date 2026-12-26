@@ -141,6 +141,14 @@ function validarSessaoDaOperacao(versao, token) {
   }
 }
 
+function textoDoConflito(extra) {
+  const c = extra?.conflito;
+  const outro = extra?.conflitandoCom;
+  return c?.data && c?.hora
+    ? `Conflito de agenda em ${c.data} às ${c.hora}${outro?.hora ? `: já existe um agendamento às ${outro.hora}.` : '.'} A alteração continua salva neste aparelho, mas ainda não foi sincronizada. Revise a agenda, ajuste o horário ou profissional e tente novamente.`
+    : 'Há um conflito de agenda. Sua alteração continua salva neste aparelho, mas ainda não foi sincronizada. Atualize a agenda, revise o horário e tente novamente.';
+}
+
 // Quem precisa esperar o envio terminar recebe a mesma promessa do envio em andamento.
 let emAndamento = null;
 export function sincronizar() {
@@ -169,6 +177,7 @@ async function executarSincronizacao() {
   definirEstado('sincronizando');
   let recebeu = false;
   try {
+    const recusados = new Map();
     do {
       outraVez = false;
       let continuar = true;
@@ -178,31 +187,35 @@ async function executarSincronizacao() {
         validarSessaoDaOperacao(versaoOperacao, tokenOperacao);
         const { mudancas: lote, mais: haMaisPendentes } = await db.lotePendente({ limite: 400, maxBytes: 700_000, conta: contaOperacao });
         validarSessaoDaOperacao(versaoOperacao, tokenOperacao);
-        const resp = await api('/api/sync', { desde, mudancas: lote });
+        const resp = await api('/api/sync', { desde, mudancas: lote, aceitaParcial: true });
         validarSessaoDaOperacao(versaoOperacao, tokenOperacao);
-        await db.marcarEnviados(lote, contaOperacao);
+        const fora = new Set((resp.rejeitados || []).map((r) => `${r.tipo}/${r.id}`));
+        for (const r of resp.rejeitados || []) recusados.set(`${r.tipo}/${r.id}`, r);
+        const aceitos = lote.filter((m) => !fora.has(`${m.tipo}/${m.id}`));
+        // O recusado continua pendente neste aparelho e volta a ser tentado na próxima sincronização.
+        await db.marcarEnviados(aceitos, contaOperacao);
         validarSessaoDaOperacao(versaoOperacao, tokenOperacao);
         if (await db.aplicarRemotos(resp.mudancas, contaOperacao)) recebeu = true;
         validarSessaoDaOperacao(versaoOperacao, tokenOperacao);
         await db.gravarMeta('rev', resp.rev, contaOperacao);
-        continuar = resp.mais || haMaisPendentes;
+        continuar = resp.mais || (haMaisPendentes && aceitos.length > 0);
       }
     } while (outraVez);
     clearTimeout(timerNovaTentativa);
     timerNovaTentativa = null;
     tentativasFalhas = 0;
-    mensagemConflito = '';
-    definirEstado('ok');
+    const conflito = [...recusados.values()].find((r) => r.codigo === 'CONFLITO_AGENDA');
+    if (conflito) { mensagemConflito = textoDoConflito(conflito.extra); definirEstado('conflito'); }
+    else if (recusados.size) {
+      mensagemConflito = `${recusados.size} alteração(ões) não foram aceitas e continuam salvas neste aparelho: ${[...new Set([...recusados.values()].map((r) => r.erro))].slice(0, 3).join('; ')}. O restante foi sincronizado.`;
+      definirEstado('recusado');
+    } else { mensagemConflito = ''; definirEstado('ok'); }
     if (recebeu) aoReceber();
   } catch (e) {
     if (e.codigo === SESSAO_TROCADA || versaoOperacao !== versaoSessao || !sessao || sessao.token !== tokenOperacao) {
       // Uma resposta da conta anterior nunca deve ser aplicada ao banco da conta nova.
     } else if (e.status === 409) {
-      const c = e.extra?.conflito;
-      const outro = e.extra?.conflitandoCom;
-      mensagemConflito = c?.data && c?.hora
-        ? `Conflito de agenda em ${c.data} às ${c.hora}${outro?.hora ? `: já existe um agendamento às ${outro.hora}.` : '.'} A alteração continua salva neste aparelho, mas ainda não foi sincronizada. Revise a agenda, ajuste o horário ou profissional e tente novamente.`
-        : 'Há um conflito de agenda. Sua alteração continua salva neste aparelho, mas ainda não foi sincronizada. Atualize a agenda, revise o horário e tente novamente.';
+      mensagemConflito = textoDoConflito(e.extra);
       definirEstado('conflito');
     } else {
       definirEstado(e.offline ? 'offline' : 'erro');
