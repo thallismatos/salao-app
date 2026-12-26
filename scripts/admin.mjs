@@ -2,15 +2,17 @@
 // Ferramentas de administração, executadas no servidor (não existe painel web de administrador de propósito).
 // Uso: node --no-warnings scripts/admin.mjs <comando> [argumentos]
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, writeFileSync, copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, copyFileSync, existsSync, mkdtempSync, rmSync, renameSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { abrirBanco } from '../server/store.js';
 import { lerConfiguracao } from '../server/config.js';
 
 const dados = process.env.DATA_DIR || path.join(import.meta.dirname, '..', 'data');
 const [cmd, ...args] = process.argv.slice(2);
 const abrir = () => abrirBanco(path.join(dados, 'salao.db'), { chave: process.env.SALAO_CHAVE || null });
+const falhar = (mensagem) => { console.error(mensagem); process.exit(1); };
 const usuario = (b, email) => { const u = b.usuarioPorEmail(String(email || '').toLowerCase()); if (!u) { console.error('Conta não encontrada'); process.exit(1); } return u; };
 
 const comandos = {
@@ -22,11 +24,52 @@ const comandos = {
     console.log('Backup gravado em', destino);
   },
   restaurar() {
-    if (!args[0] || !existsSync(args[0])) { console.error('Informe o arquivo de backup'); process.exit(1); }
+    const origem = args[0];
+    if (!origem || !existsSync(origem)) falhar('Informe o arquivo de backup');
+    if (existsSync(`${origem}-wal`) && statSync(`${origem}-wal`).size > 0) falhar('Esse arquivo é uma cópia direta de um banco em uso. Use um arquivo gerado pelo comando backup.');
     const alvo = path.join(dados, 'salao.db');
-    if (existsSync(alvo)) copyFileSync(alvo, `${alvo}.antes-da-restauracao`);
-    copyFileSync(args[0], alvo);
-    console.log('Restaurado. O banco anterior ficou em salao.db.antes-da-restauracao. Reinicie o servidor.');
+    mkdirSync(dados, { recursive: true });
+    const novo = `${alvo}.restaurando`;
+    copyFileSync(origem, novo);
+    // Confere o backup antes de tocar no banco atual.
+    try {
+      const b = new DatabaseSync(novo);
+      try {
+        if (b.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw new Error('integridade');
+        b.prepare('SELECT id, rev FROM usuarios LIMIT 1').all();
+        b.prepare('SELECT id FROM registros LIMIT 1').all();
+      } finally { b.close(); }
+    } catch { rmSync(novo, { force: true }); falhar('Backup inválido ou corrompido. Nada foi alterado.'); }
+
+    let anterior = null;
+    let revisoes = [];
+    if (existsSync(alvo)) {
+      anterior = `${alvo}.antes-da-restauracao-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+      let atual;
+      try {
+        atual = new DatabaseSync(alvo);
+        // Só consegue o modo exclusivo se nenhum outro processo (o servidor) estiver com o banco aberto.
+        atual.exec('PRAGMA locking_mode = EXCLUSIVE');
+        atual.exec('BEGIN EXCLUSIVE'); atual.exec('COMMIT');
+        revisoes = atual.prepare('SELECT id, rev FROM usuarios').all();
+        atual.prepare('VACUUM INTO ?').run(anterior); // cópia completa, incluindo o que estava no WAL
+        atual.close();
+      } catch (e) {
+        try { atual?.close(); } catch { /* já fechado */ }
+        if (/locked|busy/i.test(e.message)) { rmSync(novo, { force: true }); falhar('O banco está em uso. Pare o servidor e tente de novo.'); }
+        // Banco atual ilegível: guarda os arquivos como estão.
+        for (const sufixo of ['', '-wal', '-shm']) if (existsSync(alvo + sufixo)) copyFileSync(alvo + sufixo, anterior + sufixo);
+      }
+    }
+    // Um WAL antigo seria reaplicado por cima do backup e anularia a restauração.
+    for (const sufixo of ['-wal', '-shm']) rmSync(alvo + sufixo, { force: true });
+    renameSync(novo, alvo);
+    // A revisão nunca volta atrás: senão os aparelhos deixariam de receber as mudanças novas.
+    const restaurado = new DatabaseSync(alvo);
+    const ajustar = restaurado.prepare('UPDATE usuarios SET rev = MAX(rev, ?) WHERE id = ?');
+    for (const u of revisoes) ajustar.run(u.rev, u.id);
+    restaurado.close();
+    console.log(anterior ? `Restaurado. O banco anterior ficou em ${path.basename(anterior)}. Reinicie o servidor.` : 'Restaurado. Reinicie o servidor.');
   },
   /** Confere se a configuração está pronta para publicar (não muda nada). */
   'verificar-config'() {
