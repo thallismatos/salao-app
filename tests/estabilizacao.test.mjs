@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { abrirBanco } from '../server/store.js';
 import { dadosDaRecusa } from '../public/src/domain/agenda.js';
+import { caixaDoDia } from '../public/src/domain/financeiro.js';
 
 function conta() {
   const banco = abrirBanco(':memory:');
@@ -34,4 +40,64 @@ test('recusar um pedido feito pelo link é aceito pelo servidor e não trava a f
   assert.equal(salvo.status, 'Cancelado');
   assert.equal(salvo.solicitante, undefined);
   banco.fechar();
+});
+
+test('caixa: estorno é descontado uma única vez', () => {
+  const at = [{ id: 'a', data: '2026-12-24', valor: 100, pagamento: 'PIX' }];
+  const rec = [{ id: 'r', atendimentoId: 'a', valor: 100, metodo: 'PIX', data: '2026-12-24' }];
+  const est = (valor, data = '2026-12-24') => [{ id: 'e', recebimentoId: 'r', atendimentoId: 'a', valor, metodo: 'PIX', data }];
+  const caixa = (dia, e) => caixaDoDia(dia, at, [], [], [], [], rec, e).total;
+  assert.equal(caixa('2026-12-24', est(30)), 70);
+  assert.equal(caixa('2026-12-24', est(100)), 0);
+  assert.equal(caixa('2026-12-24', est(30, '2026-12-25')), 100);
+  assert.equal(caixa('2026-12-25', est(30, '2026-12-25')), -30);
+});
+
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const emails = (banco) => banco.db.prepare('SELECT email FROM usuarios ORDER BY email').all().map((u) => u.email);
+
+test('restaurar: volta ao backup mesmo com WAL pendente, recusa banco em uso e não volta a revisão', (t) => {
+  const pasta = mkdtempSync(path.join(os.tmpdir(), 'salao-rst-'));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const arquivo = path.join(pasta, 'salao.db');
+  const copia = path.join(pasta, 'copia.db');
+  const restaurar = () => spawnSync(process.execPath, ['--no-warnings', path.join(RAIZ, 'scripts/admin.mjs'), 'restaurar', copia], { env: { ...process.env, DATA_DIR: pasta }, encoding: 'utf8' });
+
+  let banco = abrirBanco(arquivo);
+  banco.criarUsuario({ email: 'antes@exemplo.com', senha: 'x', slug: 'a', salao: 'A' });
+  banco.copiarPara(copia);
+  banco.fechar();
+
+  // Grava depois do backup e morre sem fechar, como num desligamento forçado.
+  const loja = pathToFileURL(path.join(RAIZ, 'server/store.js')).href;
+  spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', `const { abrirBanco } = await import(${JSON.stringify(loja)});
+    const b = abrirBanco(${JSON.stringify(arquivo)});
+    b.criarUsuario({ email: 'depois@exemplo.com', senha: 'x', slug: 'b', salao: 'B' });
+    b.db.exec('UPDATE usuarios SET rev = 50');
+    process.kill(process.pid, 'SIGKILL');`]);
+  assert.ok(existsSync(`${arquivo}-wal`), 'o cenário precisa de um WAL pendente');
+
+  banco = abrirBanco(arquivo);
+  const emUso = restaurar();
+  assert.equal(emUso.status, 1);
+  assert.match(emUso.stderr, /em uso/);
+  banco.fechar();
+
+  assert.equal(restaurar().status, 0);
+  banco = abrirBanco(arquivo);
+  assert.deepEqual(emails(banco), ['antes@exemplo.com']);
+  assert.equal(banco.db.prepare('SELECT rev FROM usuarios').get().rev, 50);
+  banco.fechar();
+});
+
+test('servidor: fecha o banco ao receber SIGTERM', { skip: process.platform === 'win32' }, async (t) => {
+  const pasta = mkdtempSync(path.join(os.tmpdir(), 'salao-sig-'));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const filho = spawn(process.execPath, ['--no-warnings', path.join(RAIZ, 'server/server.js')], { env: { ...process.env, DATA_DIR: pasta, PORT: '0' } });
+  t.after(() => filho.kill('SIGKILL'));
+  await new Promise((ok) => filho.stdout.on('data', (d) => { if (String(d).includes('"inicio"')) ok(); }));
+  const fim = new Promise((ok) => filho.on('exit', ok));
+  filho.kill('SIGTERM');
+  assert.equal(await fim, 0);
+  assert.equal(existsSync(path.join(pasta, 'salao.db-wal')), false);
 });

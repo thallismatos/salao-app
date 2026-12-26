@@ -186,15 +186,8 @@ export function caixaDoDia(data, atendimentos, gastos = [], agendamentos = [], v
   }
   for (const v of vendas) if (v.data === data) { soma(v.pagamento || 'PIX', v.valor || 0); qtd++; }
   for (const g of presentes) if (g.pagamento && g.criadoEm === data) { soma(g.pagamento, g.valor || 0); qtd++; }
-  for (const r of recebimentos) {
-    if (r.data === data) {
-      const estornadoNaData = estornos.filter((e) => e.recebimentoId === r.id && e.data === data)
-        .reduce((s, e) => s + (Number(e.valor) || 0), 0);
-      const total = Math.max(0, arredonda((Number(r.valor) || 0) - estornadoNaData));
-      if (total > 0) soma(r.metodo || r.forma || 'PIX', total);
-      qtd++;
-    }
-  }
+  // O recebimento entra pelo valor cheio; o estorno sai uma única vez, na data e na forma em que foi feito.
+  for (const r of recebimentos) if (r.data === data) { soma(r.metodo || r.forma || 'PIX', Number(r.valor) || 0); qtd++; }
   for (const e of estornos) if (e.data === data) soma(e.metodo || 'PIX', -Math.abs(Number(e.valor) || 0));
   for (const ag of agendamentos) if (ag.sinal > 0 && ag.sinalRecebidoEm && new Date(ag.sinalRecebidoEm).toLocaleDateString('sv-SE') === data) soma('PIX', ag.sinal);
   const saidas = {};
