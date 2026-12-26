@@ -122,7 +122,7 @@ function baixar(nome, texto) {
   a.remove();
 }
 
-const TEXTO_SYNC = { ok: 'Tudo sincronizado com a nuvem.', sincronizando: 'Sincronizando…', offline: 'Sem internet. O que você fizer fica salvo aqui e sobe depois.', erro: 'Não consegui sincronizar agora. Vou tentar de novo.', parado: '' };
+const TEXTO_SYNC = { ok: 'Tudo sincronizado com a nuvem.', sincronizando: 'Sincronizando…', offline: 'Sem internet. O que você fizer fica salvo aqui e sobe depois.', erro: 'Não consegui sincronizar agora. Vou tentar de novo.', recusado: 'Algumas alterações não foram aceitas. O restante foi sincronizado.', parado: '' };
 
 function abrirTrocaSenha() {
   formulario({

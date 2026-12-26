@@ -283,6 +283,21 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     return tipoMudanca;
   }
 
+  /**
+   * O registro recusado e os do mesmo lote que apontam para ele. Só registros que ainda não existem no
+   * servidor arrastam os dependentes: a edição recusada de uma cliente antiga não segura o resto dela.
+   */
+  function comDependentes(usuarioId, recusado, lote) {
+    const CAMPO = { clientes: 'clienteId', atendimentos: 'atendimentoId', agendamentos: 'agendamentoId', contratosPacote: 'pacoteId', consumosPacote: 'consumoId', recebimentos: 'recebimentoId' };
+    const fora = new Set(lote.filter((m) => m === recusado));
+    for (const pai of fora) {
+      const campo = CAMPO[pai.tipo];
+      if (!campo || q('SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, pai.tipo, pai.id)) continue;
+      for (const m of lote) if (m.dados?.[campo] === pai.id) fora.add(m);
+    }
+    return fora;
+  }
+
   function validar(usuarioId, m, mudancasDoLote = []) {
     if (!m || typeof m !== 'object') return 'registro inválido';
     if (!TIPOS.includes(m.tipo)) return 'tipo desconhecido';
@@ -485,7 +500,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     guardarCodigo: (usuarioId, codigo) => q('UPDATE usuarios SET codigo = ? WHERE id = ?').run(codigo, usuarioId),
 
     /** Recebe mudanças do aparelho e devolve tudo que mudou desde a revisão `desde`. */
-    sincronizar(usuarioId, desde, mudancas, permissao = null) {
+    sincronizar(usuarioId, desde, mudancas, permissao = null, { parcial = false } = {}) {
       if (mudancas.length > MAX_MUDANCAS) throw new Error('mudanças demais de uma vez');
       // Funcionária: só lê/escreve os tipos permitidos e não apaga cliente nem atendimento (as mudanças proibidas são ignoradas).
       let recusados = 0;
@@ -496,13 +511,14 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
           return ok;
         });
       }
+      const tentar = (mudancas) => {
       for (const m of mudancas) {
         if (TIPOS_ACRESCIMO.has(m.tipo)) {
           const existente = q('SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
           if (existente) continue;
         }
         const e = validar(usuarioId, m, mudancas);
-        if (e) throw new Error(e);
+        if (e) throw Object.assign(new Error(e), { item: m });
       }
       const tiposLeitura = permissao ? permissao.leitura : TIPOS;
       db.exec('BEGIN IMMEDIATE');
@@ -510,6 +526,8 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         let aceitos = 0;
         const resumo = {};
         for (let m of mudancas) {
+          const original = m;
+          try {
           if (m.tipo === 'agendamentos' && !m.apagado) {
             const existente = q('SELECT atualizado, apagado, dados FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
             // Mudanças antigas/duplicadas não devem gerar conflito nem bloquear o lote.
@@ -545,6 +563,11 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
           }
           const r = gravar(usuarioId, m, !!permissao);
           if (r) { aceitos++; const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 }); k[r]++; }
+          } catch (e) {
+            // Falha do próprio banco não é culpa do registro: derruba o pedido inteiro.
+            if (e.code !== 'ERR_SQLITE_ERROR') e.item = original;
+            throw e;
+          }
         }
         const linhas = db.prepare(`SELECT * FROM registros WHERE usuario_id = ? AND rev > ? AND tipo IN (${tiposLeitura.map(() => '?').join(',')}) ORDER BY rev LIMIT ?`).all(usuarioId, desde, ...tiposLeitura, PAGINA + 1);
         db.exec('COMMIT');
@@ -558,6 +581,22 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       } catch (e) {
         db.exec('ROLLBACK');
         throw e;
+      }
+      };
+
+      // Cada tentativa é uma transação inteira. No modo parcial, o registro recusado (e o que depende dele)
+      // sai do lote e o restante é tentado de novo.
+      const rejeitados = [];
+      let restantes = mudancas;
+      for (;;) {
+        try {
+          return { ...tentar(restantes), rejeitados };
+        } catch (e) {
+          if (!parcial || !e.item) throw e;
+          const fora = comDependentes(usuarioId, e.item, restantes);
+          for (const m of fora) rejeitados.push({ tipo: m.tipo, id: m.id, erro: e.message, ...(e.codigo ? { codigo: e.codigo, extra: e.extra } : {}) });
+          restantes = restantes.filter((m) => !fora.has(m));
+        }
       }
     },
 

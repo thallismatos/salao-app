@@ -9,7 +9,7 @@ export function criarHandlerSincronizacao(ctx) {
     // A troca da senha inicial é exigida aqui no servidor, não só na tela.
     if (usuario.func?.trocar_senha) throw new ErroHttp(403, 'Troque a senha inicial para continuar');
     limitar(`sync:${usuario.id}`, 120, 60_000);
-    const { desde, mudancas } = await corpoJson(req);
+    const { desde, mudancas, aceitaParcial } = await corpoJson(req);
     if (!Number.isInteger(desde) || desde < 0 || !Array.isArray(mudancas)) {
       throw new ErroHttp(400, 'Pedido de sincronização inválido');
     }
@@ -23,6 +23,8 @@ export function criarHandlerSincronizacao(ctx) {
         desde,
         mudancas,
         usuario.func ? PERMISSAO_FUNCIONARIA : null,
+        // Apps antigos tratam tudo o que foi enviado como aceito: para eles o lote continua sendo tudo ou nada.
+        { parcial: aceitaParcial === true },
       );
     } catch (erro) {
       const resposta = new ErroHttp(erro.codigo === 'CONFLITO_AGENDA' ? 409 : 400, erro.message);

@@ -25,7 +25,7 @@ const ROTAS = {
 };
 const SO_DONA = new Set(['servicos', 'caixa', 'gastos', 'config', 'privacidade', 'equipe', 'estoque', 'online', 'relatorio', 'portfolio', 'comecar']);
 const ABAS = [['inicio', 'Início', 'inicio'], ['agenda', 'Agenda', 'agenda'], ['atender', 'Atender', 'zap'], ['clientes', 'Clientes', 'clientes']];
-const TEXTO_ESTADO = { ok: 'Sincronizado', sincronizando: 'Sincronizando', offline: 'Sem internet', erro: 'Falha ao sincronizar', conflito: 'Revisar agenda', parado: '' };
+const TEXTO_ESTADO = { ok: 'Sincronizado', sincronizando: 'Sincronizando', offline: 'Sem internet', erro: 'Falha ao sincronizar', conflito: 'Revisar agenda', recusado: 'Revisar pendências', parado: '' };
 
 let logado = false;
 let ultimaRota = '';
@@ -226,9 +226,15 @@ function mostrarAuth() {
 }
 
 sync.aoReceberDados(aoReceber);
+let ultimoAlerta = '';
 sync.aoMudarEstado((estado) => {
   pintarEstado(estado);
-  if (estado === 'conflito') aviso(sync.detalheConflitoSync());
+  if (estado === 'ok') ultimoAlerta = '';
+  // A pendência é reenviada de tempos em tempos: avisa só quando o motivo muda.
+  if ((estado === 'conflito' || estado === 'recusado') && sync.detalheConflitoSync() !== ultimoAlerta) {
+    ultimoAlerta = sync.detalheConflitoSync();
+    aviso(ultimoAlerta);
+  }
 });
 sync.aoPerderSessao((forcada) => {
   Object.assign(st, { conta: null, clientes: [], atendimentos: [], gastos: [], agendamentos: [], presentes: [] });
@@ -242,6 +248,7 @@ document.getElementById('estado-sync').addEventListener('click', () => {
     aviso(sync.detalheConflitoSync());
     return;
   }
+  if (sync.estadoSync() === 'recusado') aviso(sync.detalheConflitoSync());
   sync.sincronizar();
 });
 document.getElementById('marca-topo').append(marca(30));

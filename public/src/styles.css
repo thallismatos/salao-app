@@ -87,7 +87,7 @@ a { color: var(--brand); }
 .estado-sync[data-estado="sincronizando"] i { background: var(--warn); animation: pulsa 1s infinite; }
 .estado-sync[data-estado="offline"] i { background: var(--muted); }
 .estado-sync[data-estado="erro"] i { background: var(--bad); }
-.estado-sync[data-estado="conflito"] i { background: var(--bad); }
+.estado-sync[data-estado="conflito"] i, .estado-sync[data-estado="recusado"] i { background: var(--bad); }
 @keyframes pulsa { 50% { opacity: 0.3; } }
 main { max-width: 1240px; margin: 0 auto; padding: 4px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left)); }
 
