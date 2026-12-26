@@ -51,7 +51,7 @@ await teste('migra banco v5 com sujo booleano (bug da etapa 18) e enxerga as pen
   });
   assert.deepEqual(r.pend, ['clientes:c1', 'gastos:g1']);
   assert.equal(r.mais, false);
-  assert.equal(r.versao, 6);
+  assert.equal(r.versao, 7);
 });
 
 await teste('lote respeita limite de quantidade e continua depois de confirmar', async () => {
