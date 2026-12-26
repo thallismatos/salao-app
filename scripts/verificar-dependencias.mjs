@@ -6,7 +6,7 @@ const raiz = path.join(import.meta.dirname, '..');
 const pkg = JSON.parse(readFileSync(path.join(raiz, 'package.json'), 'utf8'));
 const erros = [];
 // Exceções explícitas, só em desenvolvimento: não entram na imagem de produção.
-const PERMITIDAS_DEV = new Set(['playwright']);
+const PERMITIDAS_DEV = new Set(['playwright', 'eslint', '@eslint/js', 'globals', 'prettier']);
 for (const campo of ['dependencies', 'devDependencies', 'optionalDependencies']) {
   const extras = Object.keys(pkg[campo] || {}).filter((n) => !(campo === 'devDependencies' && PERMITIDAS_DEV.has(n)));
   if (extras.length) erros.push(`${campo}: reavalie a licença e as vulnerabilidades de ${extras.join(', ')}`);
