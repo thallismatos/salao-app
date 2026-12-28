@@ -140,7 +140,7 @@ test('segredos TOTP legados são criptografados ao ativar SALAO_CHAVE', async ()
   await c.fechar();
 });
 
-test('titular: parar mensagens persiste mesmo se o app do salão salvar por cima; pode voltar a receber', async () => {
+test('titular: parar mensagens persiste mesmo se o app do salão salvar por cima; link público não pode reativar', async () => {
   const c = await subir();
   const { token } = await conta(c);
   await sync(c, token, [cliente('c1', { consentimento: { em: '2026-01-01', canal: 'salao' } })]);
