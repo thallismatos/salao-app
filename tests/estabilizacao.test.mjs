@@ -122,5 +122,51 @@ test('sincronização parcial: o registro recusado não bloqueia os demais e lev
   assert.equal(r.rejeitados.find((x) => x.id === '2').codigo, 'CONFLITO_AGENDA');
   assert.equal(r.aceitos, 3);
   assert.equal(banco.lista(uid, 'gastos').length, 2);
+  assert.equal(banco.lista(uid, 'atendimentos').some((x) => x.id === 'novo'), true, 'o atendimento independente é preservado');
+  assert.equal(banco.lista(uid, 'recebimentos').some((x) => x.id === 'grande'), false, 'o recebimento inválido é recusado sem descartar o atendimento');
+  banco.fechar();
+});
+
+test('servidor bloqueia alteração da base do atendimento depois de receber pagamento', () => {
+  const { banco, uid, m } = conta();
+  const atendimento = { id: 'at', clienteId: 'c', data: '2026-12-24', servico: 'Gel', valor: 100, pagamento: 'PIX' };
+  banco.gravarDoServidor(uid, 'atendimentos', 'at', atendimento);
+  banco.gravarDoServidor(uid, 'recebimentos', 'r', { id: 'r', atendimentoId: 'at', valor: 80, metodo: 'PIX', data: '2026-12-24' });
+
+  const valor = m('atendimentos', 'at', { ...atendimento, valor: 120 });
+  valor.atualizado = Date.now() + 1000;
+  assert.throws(() => banco.sincronizar(uid, 0, [valor]), /não permite alterar os dados do serviço/);
+
+  const forma = m('atendimentos', 'at', { ...atendimento, pagamento: 'Fiado' });
+  forma.atualizado = Date.now() + 2000;
+  assert.throws(() => banco.sincronizar(uid, 0, [forma]), /não permite alterar os dados do serviço/);
+
+  const nota = m('atendimentos', 'at', { ...atendimento, nota: 5, comentario: 'Aprovado' });
+  nota.atualizado = Date.now() + 3000;
+  assert.equal(banco.sincronizar(uid, 0, [nota]).aceitos, 1, 'nota e comentário continuam editáveis');
+  banco.fechar();
+});
+
+test('servidor preserva atendimentos com consumo de pacote e sinal vinculado', () => {
+  const { banco, uid, m } = conta();
+  const atendimento = { id: 'at-pacote', clienteId: 'c', data: '2026-12-24', servico: 'Gel', valor: 50, pagamento: 'Pacote', pacoteId: 'p' };
+  banco.sincronizar(uid, 0, [
+    m('atendimentos', 'at-pacote', atendimento),
+    m('contratosPacote', 'p', { clienteId: 'c', total: 4, preco: 200, contratadoEm: '2026-12-24', validade: '2099-01-01', validadeEm: '2099-01-01' }),
+    m('consumosPacote', 'cons', { clienteId: 'c', pacoteId: 'p', atendimentoId: 'at-pacote', data: '2026-12-24', tipo: 'conclusao' }),
+  ]);
+  const apagarPacote = m('atendimentos', 'at-pacote', {});
+  apagarPacote.apagado = true;
+  apagarPacote.atualizado = Date.now() + 1000;
+  assert.throws(() => banco.sincronizar(uid, 0, [apagarPacote]), /consumo de pacote não pode ser excluído/);
+
+  const atendimentoSinal = { id: 'at-sinal', clienteId: 'c', data: '2026-12-24', servico: 'Mão', valor: 80, pagamento: 'PIX', agendamentoId: 'ag' };
+  banco.gravarDoServidor(uid, 'agendamentos', 'ag', { id: 'ag', data: '2026-12-24', hora: '10:00', duracao: 60, sinal: 20, status: 'Concluído', atendimentoId: 'at-sinal' });
+  banco.gravarDoServidor(uid, 'atendimentos', 'at-sinal', atendimentoSinal);
+  banco.gravarDoServidor(uid, 'recebimentos', 'r-sinal', { id: 'r-sinal', agendamentoId: 'ag', valor: 20, metodo: 'PIX', data: '2026-12-24' });
+  const apagarSinal = m('atendimentos', 'at-sinal', {});
+  apagarSinal.apagado = true;
+  apagarSinal.atualizado = Date.now() + 2000;
+  assert.throws(() => banco.sincronizar(uid, 0, [apagarSinal]), /recebimentos ou sinal vinculado/);
   banco.fechar();
 });
