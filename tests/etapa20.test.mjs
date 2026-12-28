@@ -86,7 +86,7 @@ test('caixa: venda de gift card entra pela forma de pagamento; vendas antigas se
 });
 
 /* ---------- servidor: revogação com data no futuro ---------- */
-test('revogação da cliente é gravada mesmo que o registro tenha data de atualização no futuro', async () => {
+test('revogação da cliente persiste mesmo com data futura e o link não pode reativá-la', async () => {
   const c = await subir();
   const tk = await conta(c);
   const futuro = Date.now() + 5 * 86_400_000; // relógio adiantado em um aparelho
