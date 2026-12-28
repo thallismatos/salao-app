@@ -318,6 +318,7 @@ export async function exportarCliente(c) {
     cliente: c,
     atendimentos: st.atendimentos.filter((a) => a.clienteId === c.id),
     agendamentos: st.agendamentos.filter((a) => a.clienteId === c.id),
+    vendas: st.vendas.filter((v) => v.clienteId === c.id),
     fotos: fotosDa(c),
     contratosPacote: st.contratosPacote,
     consumosPacote: st.consumosPacote,
