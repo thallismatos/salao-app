@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { criarServidor } from '../server/server.js';
+import { pacoteExpirado } from '../server/store.js';
 import { lerConfiguracao } from '../server/config.js';
 import { montarPacoteDadosCliente } from '../public/src/exportacao-cliente.js';
 import { aceitaMensagens, motivoSemMensagem, caixaDoDia, aReceber, valorLiquido } from '../public/src/domain.js';
@@ -42,6 +43,11 @@ test('mensagens: só com autorização registrada e não revogada (cadastro manu
 
 /* ---------- caixa com gift card ---------- */
 const D = '2026-12-18';
+test('pacote: validade em data civil respeita o fuso do salão até o fim do dia', () => {
+  assert.equal(pacoteExpirado('2026-12-28', 'America/Sao_Paulo', new Date('2026-12-29T02:00:00.000Z')), false);
+  assert.equal(pacoteExpirado('2026-12-28', 'America/Sao_Paulo', new Date('2026-12-29T03:00:00.000Z')), true);
+  assert.equal(pacoteExpirado('2026-12-28', 'Pacific/Honolulu', new Date('2026-12-29T05:00:00.000Z')), false);
+});
 test('caixa: gift card cobre só parte, o restante entra pela forma escolhida', () => {
   const a = { data: D, valor: 100, pagamento: 'Gift card', giftValor: 40, pagamentoRestante: 'PIX' };
   const cx = caixaDoDia(D, [a]);
@@ -74,6 +80,13 @@ test('caixa: restante no fiado vira conta a receber e entra no dia em que for re
   assert.deepEqual(aReceber([pago]), []);
   assert.deepEqual(caixaDoDia('2026-12-20', [pago]).entradas, { Dinheiro: 60 });
   assert.equal(caixaDoDia(D, [pago]).fiadoDoDia, 0);
+});
+test('caixa: sinal com recebimento no ledger não é contado duas vezes', () => {
+  const ag = { id: 'ag-sinal', sinal: 50, sinalRecebidoEm: new Date(`${D}T12:00:00`).getTime() };
+  const recebimento = { id: 'rec-sinal', agendamentoId: ag.id, valor: 50, metodo: 'PIX', data: D };
+  assert.deepEqual(caixaDoDia(D, [], [], [ag], [], [], [recebimento]).entradas, { PIX: 50 });
+  const estorno = { id: 'est-sinal', recebimentoId: recebimento.id, agendamentoId: ag.id, valor: 50, metodo: 'PIX', data: D };
+  assert.deepEqual(caixaDoDia(D, [], [], [ag], [], [], [recebimento], [estorno]).entradas, { PIX: 0 });
 });
 test('caixa: crédito + gift card + sinal abatem do que falta cobrar', () => {
   const a = { data: D, valor: 100, pagamento: 'Gift card', giftValor: 30, creditoUsado: 20, sinalAbatido: 10, pagamentoRestante: 'Débito' };

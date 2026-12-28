@@ -13,6 +13,14 @@ const PAGINA = 2000;
 const TIPOS_ACRESCIMO = new Set(['recebimentos', 'estornos', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao']);
 const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', 'Transferência', 'Outro']);
 
+/** Data civil atual no fuso do salão; validade YYYY-MM-DD expira somente após esse dia. */
+export function pacoteExpirado(validade, fusoHorario = 'America/Sao_Paulo', agora = new Date()) {
+  if (!validade) return false;
+  if (validade.length !== 10) return validade < agora.toISOString();
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(agora).map((x) => [x.type, x.value]));
+  return validade < `${p.year}-${p.month}-${p.day}`;
+}
+
 /** A funcionária recebe as regras sem a meta de faturamento e sem o percentual de comissão. */
 export function ocultarParaEquipe(regras) {
   const { meta, fixas, ...resto } = regras;
@@ -325,6 +333,21 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     if (!Number.isFinite(m.atualizado) || m.atualizado <= 0) return 'data de atualização inválida';
     if (!m.dados || typeof m.dados !== 'object' || Array.isArray(m.dados)) return 'dados inválidos';
     if (JSON.stringify(m.dados).length > (m.tipo === 'fotos' ? LIMITE_FOTO : LIMITE_DADOS)) return 'registro grande demais';
+    if (m.tipo === 'atendimentos') {
+      const existentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId).map((r) => ({ id: r.id, ...ler(r) })).filter((r) => r.atendimentoId === m.id);
+      const lote = mudancasDoLote.filter((x) => x.tipo === 'recebimentos' && !x.apagado && x.dados?.atendimentoId === m.id).map((x) => ({ id: x.id, ...x.dados }));
+      const recebimentos = new Map([...existentes, ...lote].map((r) => [r.id, r]));
+      if (m.apagado && recebimentos.size) return 'atendimento com recebimentos não pode ser excluído; preserve o histórico financeiro';
+      if (!m.apagado) {
+        const estornosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId).map((r) => ({ id: r.id, ...ler(r) }));
+        const estornosLote = mudancasDoLote.filter((x) => x.tipo === 'estornos' && !x.apagado).map((x) => ({ id: x.id, ...x.dados }));
+        const estornado = [...estornosExistentes, ...estornosLote].filter((e) => recebimentos.has(e.recebimentoId)).reduce((s, e) => s + (Number(e.valor) || 0), 0);
+        const recebido = [...recebimentos.values()].reduce((s, r) => s + (Number(r.valor) || 0), 0);
+        const d = m.dados;
+        const devido = Math.max(0, Math.round(((Number(d.valor) || 0) - (Number(d.creditoUsado) || 0) - (Number(d.giftValor) || (d.pagamento === 'Gift card' ? Number(d.valor) || 0 : 0)) - (Number(d.sinalAbatido) || 0)) * 100) / 100);
+        if (Math.round((recebido - estornado) * 100) > Math.round(devido * 100)) return 'valor do atendimento inferior ao total já recebido';
+      }
+    }
     if (m.tipo === 'recebimentos' || m.tipo === 'estornos') {
       if (m.apagado) return 'registro financeiro só de acréscimo não pode ser apagado';
       const d = m.dados;
@@ -422,7 +445,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       if (!contrato && !novoContrato) return 'pacote do consumo não encontrado';
       const p = contrato ? ler(contrato) : novoContrato.dados;
       const validade = p.validadeEm || p.validade;
-      if (validade && !p.validadeAnterior && (validade.length === 10 ? `${validade}T23:59:59.999Z` : validade) < new Date().toISOString() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
+      if (validade && !p.validadeAnterior && pacoteExpirado(validade, fusoHorario) && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
       const gravados = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
         .map((r) => ({ ...ler(r), id: r.id })).filter((r) => r.pacoteId === d.pacoteId && r.tipo !== 'estorno');
       const estornos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId).map((r) => ler(r)).filter((r) => r.pacoteId === d.pacoteId);

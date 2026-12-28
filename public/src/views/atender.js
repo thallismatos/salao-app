@@ -35,22 +35,23 @@ function botaoRecibo(a) {
 }
 
 export function abrirEdicaoAtendimento(a) {
+  const temRecebimentos = st.recebimentos.some((r) => r.atendimentoId === a.id);
   formulario({
     titulo: 'Atendimento',
     campos: [
       { nome: 'data', rotulo: 'Data', tipo: 'data', valor: a.data, obrigatorio: true },
       ...(a.itens?.length > 1 ? [] : [
         { nome: 'servico', rotulo: 'Serviço', tipo: 'select', opcoes: servicosDoSalao(st.regras, a.servico), valor: a.servico },
-        { nome: 'valor', rotulo: 'Valor do serviço (R$)', tipo: 'valor', valor: String(a.valor).replace('.', ',') },
+        ...(!temRecebimentos ? [{ nome: 'valor', rotulo: 'Valor do serviço (R$)', tipo: 'valor', valor: String(a.valor).replace('.', ',') }] : []),
       ]),
-      { nome: 'pagamento', rotulo: 'Pagamento', tipo: 'select', opcoes: a.pacoteId ? PAGAMENTOS : PAGAMENTOS.filter((x) => x !== 'Pacote'), valor: a.pagamento },
+      ...(!temRecebimentos ? [{ nome: 'pagamento', rotulo: 'Pagamento', tipo: 'select', opcoes: a.pacoteId ? PAGAMENTOS : PAGAMENTOS.filter((x) => x !== 'Pacote'), valor: a.pagamento }] : []),
       { nome: 'nota', rotulo: 'Nota da cliente (1 a 5)', tipo: 'select', opcoes: NOTAS.map(([valor, rotulo]) => ({ valor, rotulo })), valor: String(a.nota || '') },
       { nome: 'comentario', rotulo: 'O que ela disse (opcional)', tipo: 'area', valor: a.comentario || '' },
     ],
-    rodape: h('div', { class: 'coluna' }, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para mudar isso, exclua e registre de novo.`) : null, botaoRecibo(a)),
+    rodape: h('div', { class: 'coluna' }, temRecebimentos ? h('p', { class: 'muted pequeno' }, 'O valor e a forma de pagamento estão bloqueados porque já existe recebimento vinculado. Para corrigir, registre um estorno e um novo recebimento.') : null, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para mudar isso, exclua e registre de novo.`) : null, botaoRecibo(a)),
     aoSalvar: async (v) => {
       const multi = a.itens?.length > 1;
-      const valor = multi ? a.valor : parseValor(v.valor);
+      const valor = multi || temRecebimentos ? a.valor : parseValor(v.valor);
       if (Number.isNaN(valor)) throw new Error('Valor inválido');
       if (valor < (a.creditoUsado || 0) + (a.giftValor || 0)) throw new Error('O valor não pode ser menor que o crédito e o gift card usados.');
       const { nota, comentario, ...resto } = v;
@@ -75,7 +76,7 @@ export function abrirEdicaoAtendimento(a) {
           h('button', { class: 'sec', onclick: () => d2.close() }, 'Agora não')));
       }
     },
-    aoExcluir: ehDona() ? async () => {
+    aoExcluir: ehDona() && !temRecebimentos ? async () => {
       await db.apagar('atendimentos', a.id);
       const dono = clientePorId(a.clienteId);
       if (a.pacoteId && dono?.pacotes) await db.salvar('clientes', { ...dono, pacotes: dono.pacotes.map((p) => (p.id === a.pacoteId ? { ...p, usadas: Math.max(0, (p.usadas || 0) - 1) } : p)) });
