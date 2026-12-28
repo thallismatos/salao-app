@@ -1,13 +1,78 @@
 name: ci
-on: [push, pull_request]
+
+on:
+  push:
+  pull_request:
+
+# Evita acumular execuções antigas da mesma referência.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  testes:
+  validacao:
+    name: Dependências e integridade
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        with: { node-version-file: .nvmrc }
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
       - run: node scripts/verificar-dependencias.mjs
       - run: npm run check
-      - run: npm test
+
+  testes:
+    name: Testes — ${{ matrix.grupo }}
+    needs: validacao
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - grupo: dominio-e-financeiro
+            arquivos: >-
+              tests/totais-financeiros.test.mjs
+              tests/recibo-total.test.mjs
+              tests/agenda-encaixe.test.mjs
+              tests/domain.test.mjs
+              tests/domain-modulos.test.mjs
+          - grupo: seguranca-e-privacidade
+            arquivos: >-
+              tests/server.test.mjs
+              tests/seguranca.test.mjs
+              tests/seguranca-operacional.test.mjs
+              tests/equipe-privacidade.test.mjs
+          - grupo: http-e-publicacao
+            arquivos: >-
+              tests/http.test.mjs
+              tests/rotas.test.mjs
+              tests/paginas-publicas.test.mjs
+              tests/publicacao.test.mjs
+              tests/estaticos.test.mjs
+              tests/sw-precache.test.mjs
+          - grupo: sincronizacao-e-persistencia
+            arquivos: >-
+              tests/sincronizacao.test.mjs
+              tests/store-agenda.test.mjs
+              tests/multiprocesso.test.mjs
+              tests/sync-retry.test.mjs
+              tests/estabilizacao.test.mjs
+          - grupo: etapa20-isolada
+            arquivos: tests/etapa20.test.mjs
+          - grupo: robustez-api-isolada
+            arquivos: tests/robustez-api.test.mjs
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Executar grupo
+        run: node --no-warnings --test ${{ matrix.arquivos }}
+
   # O teste de navegador (npm run e2e) precisa do Playwright; rode localmente antes de publicar.
