@@ -179,7 +179,7 @@ export function criarHandlerPaginasPublicas(deps) {
       return json(res, 200, { ok: true, status: ag.status, data: ag.data, hora: ag.hora });
     }
 
-    // Direitos da titular (LGPD art. 18), direto do cartão dela: parar mensagens, baixar os dados, pedir exclusão/correção.
+    // Direitos da titular (LGPD art. 18): revogar mensagens e registrar pedidos de acesso, correção ou exclusão.
     if ((m = /^POST \/api\/publico\/(parar|pedido)\/([^/]+)$/.exec(rota))) {
       limitar(`titular:${ip}`, 20, 3600_000);
       if (!TOKEN_OK.test(m[2])) throw new ErroHttp(404, 'Cartão não encontrado');
