@@ -30,3 +30,11 @@ export function configuracaoOuErro(env = process.env) {
   if (c.erros.length) throw new Error('Configuração inválida:\n- ' + c.erros.join('\n- '));
   return c;
 }
+
+
+/** Impede persistência de dados pessoais sem criptografia no ambiente de produção. */
+export function exigirChaveEmProducao({ ambiente = process.env.NODE_ENV, dadosDir, chave }) {
+  if (ambiente === 'production' && dadosDir !== ':memory:' && !chave) {
+    throw new Error('Produção bloqueada: defina SALAO_CHAVE (64 caracteres hexadecimais) para criptografar os dados pessoais.');
+  }
+}
