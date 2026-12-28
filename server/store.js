@@ -16,7 +16,10 @@ const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', '
 /** Data civil atual no fuso do salão; validade YYYY-MM-DD expira somente após esse dia. */
 export function pacoteExpirado(validade, fusoHorario = 'America/Sao_Paulo', agora = new Date()) {
   if (!validade) return false;
-  if (validade.length !== 10) return validade < agora.toISOString();
+  if (validade.length !== 10) {
+    const instante = Date.parse(validade);
+    return !Number.isFinite(instante) || instante < agora.getTime();
+  }
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(agora).map((x) => [x.type, x.value]));
   return validade < `${p.year}-${p.month}-${p.day}`;
 }
