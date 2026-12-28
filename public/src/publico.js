@@ -324,7 +324,7 @@ function privacidadeCliente(d, chave) {
         const msg = tipo === 'exclusao' ? 'Pedir ao salão para excluir seus dados? Seu cartão e seus carimbos serão apagados.' : tipo === 'acesso' ? 'Pedir ao salão uma cópia dos seus dados?' : 'Pedir ao salão para corrigir seus dados?';
         if (!confirm(msg)) return;
         try { await buscar(`/api/publico/pedido/${encodeURIComponent(chave)}`, { tipo }); d.pedidos = [...(d.pedidos || []), { tipo, atendido: false }]; tela(); aviso('Pedido enviado ao salão.'); } catch (err) { aviso(err.message); }
-      } }, ({ acesso: 'Pedir cópia dos meus dados', exclusao: 'Pedir exclusão dos meus dados', correcao: 'Pedir correção dos dados' })[tipo]),
+      } }, ({ acesso: 'Pedir cópia dos meus dados', exclusao: 'Pedir exclusão dos meus dados', correcao: 'Pedir correção dos dados' })[tipo])),
     ];
     const abertos = (d.pedidos || []).filter((p) => !p.atendido);
     corpo.replaceChildren(
