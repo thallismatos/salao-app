@@ -1,0 +1,38 @@
+name: Diagnóstico individual — Etapa 20
+
+on:
+  push:
+    branches:
+      - diagnostico/etapa20-individual
+    paths:
+      - "tests/etapa20.test.mjs"
+      - "scripts/diagnostico-etapa20.mjs"
+      - ".github/workflows/etapa20-diagnostico.yml"
+      - "server/**"
+      - "public/src/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: etapa20-diagnostico-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  diagnostico-individual:
+    name: Executar 15 testes isoladamente
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Validar sintaxe e integridade
+        run: npm run check
+      - name: Executar cada caso em processo independente
+        run: node --no-warnings scripts/diagnostico-etapa20.mjs
