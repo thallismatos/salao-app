@@ -20,7 +20,7 @@ const erros = [];
 // O teste registra erros JavaScript e respostas 5xx, que indicam falhas inesperadas.
 const vigiar = (p) => {
   p.on('pageerror', (e) => erros.push(String(e)));
-  p.on('console', (m) => m.type() === 'error' && !/Failed to load resource: the server responded with a status of 4\\d\\d/.test(m.text()) && erros.push(m.text()));
+  p.on('console', (m) => m.type() === 'error' && !/Failed to load resource: the server responded with a status of 4\d\d/.test(m.text()) && erros.push(m.text()));
   p.on('response', async (r) => {
     if (r.status() >= 500) erros.push(`HTTP${r.status()} ${r.url()} ${(await r.text().catch(() => '')).slice(0, 200)}`);
   });
