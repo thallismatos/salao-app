@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { criarServidor } from '../server/server.js';
 import { abrirBanco } from '../server/store.js';
+import { criarCifra } from '../server/cripto.js';
 
 // Se um teste falhar antes de chamar fechar(), o processo não pode ficar pendurado.
 const abertos = new Set();
@@ -120,6 +121,22 @@ test('dados antigos em texto puro são criptografados quando a chave é ligada',
   const linha = c.srv.banco.db.prepare("SELECT dados FROM registros WHERE id = 'c1'").get();
   assert.match(linha.dados, /^v1:/);
   assert.equal((await c.chamar('GET', '/api/publico/cartao/tokenmaria2345')).status, 200);
+  await c.fechar();
+});
+
+test('segredos TOTP legados são criptografados ao ativar SALAO_CHAVE', async () => {
+  const pasta = mkdtempSync(join(tmpdir(), 'salao-totp-mig-'));
+  const segredo = 'JBSWY3DPEHPK3PXP';
+  const chave = 'e'.repeat(64);
+  let c = await subir({ dadosDir: pasta });
+  await conta(c);
+  c.srv.banco.db.prepare('UPDATE usuarios SET totp_segredo = ?, totp_ativo = 1').run(segredo);
+  await c.fechar();
+
+  c = await subir({ dadosDir: pasta, chave });
+  const bruto = c.srv.banco.db.prepare('SELECT totp_segredo FROM usuarios').get().totp_segredo;
+  assert.match(bruto, /^v1:/, 'segredo TOTP legado deve ser cifrado em disco');
+  assert.equal(criarCifra(chave).decifrar(bruto), segredo, 'o segredo original deve continuar recuperável para validar o 2FA');
   await c.fechar();
 });
 
