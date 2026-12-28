@@ -349,7 +349,18 @@ function blocoPacotes(c) {
               h('span', { class: 'sub' }, situacao),
               estorno && h('span', { class: 'sub' }, `Motivo: ${estorno.motivo || 'Não informado'}`),
               estorno && h('span', { class: 'sub' }, `Correção: ${estorno.registradoEm ? fmtData(estorno.registradoEm.slice(0, 10)) : 'aguardando servidor'} · ${estorno.responsavel || 'Responsável autenticado pelo servidor'}`)),
-            !estorno && ehDona() && h('button', { class: 'sec pequeno', onclick: () => abrirEstornoConsumo(consumo, p) }, 'Corrigir consumo'));
+            !estorno && ehDona() && h('button', { class: 'sec pequeno', onclick: () => abrirEstornoConsumo(consumo, p) }, 'Corrigir consumo'),
+            estorno?.sujo === 1 && sync.estadoSync() === 'recusado' && ehDona() && h('button', {
+              class: 'perigo pequeno',
+              onclick: async () => {
+                if (!confirm('Descartar esta correção rejeitada somente deste aparelho? O consumo original será mantido.')) return;
+                await db.descartarPendente('estornosPacote', estorno.id);
+                await sync.sincronizar();
+                await carregar();
+                app.render();
+                aviso('Correção rejeitada descartada deste aparelho. O histórico confirmado foi atualizado.');
+              },
+            }, 'Descartar correção rejeitada'));
         })) : h('span', { class: 'sub' }, 'Nenhum consumo individual registrado.'),
         Number(p.usadasMigradas) > 0 && h('span', { class: 'sub' }, `${p.usadasMigradas} sessão(ões) migrada(s) sem identificação individual; não podem receber estorno individual.`));
       return h('li', { class: 'item', id: `pacote-${p.id}` },
