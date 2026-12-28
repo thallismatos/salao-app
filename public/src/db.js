@@ -223,7 +223,7 @@ export async function aplicarRemotos(mudancas, conta = nomeBanco) {
         req.onsuccess = () => {
           const local = req.result;
           if (local && local.sujo && local.atualizado >= m.atualizado) return;
-          if (local && local.atualizado === m.atualizado && !local.sujo) return;
+          // Mesmo com a revisão local igual, o servidor pode ter normalizado campos autoritativos do registro aceito.
           loja.put({ ...m.dados, id: m.id, atualizado: m.atualizado, apagado: !!m.apagado, sujo: 0 });
           quantidade++;
         };
