@@ -118,6 +118,28 @@ await teste('dado remoto não sobrescreve edição local pendente, mas entra qua
   assert.equal(r.pendenteDepois, 1, 'o que veio do servidor não vira pendência');
 });
 
+await teste('descartar pendência rejeitada remove só a cópia local ainda não confirmada', async () => {
+  const r = await p.evaluate(async () => {
+    const db = await import('/src/db.js');
+    db.usarConta('salao-descartar-pendente');
+    await db.salvar('estornosPacote', { id: 'est-pendente', consumoId: 'cons1', motivo: 'Correção rejeitada' });
+    const antes = (await db.lotePendente()).mudancas.length;
+    await db.descartarPendente('estornosPacote', 'est-pendente');
+    const depois = (await db.lotePendente()).mudancas.length;
+    await db.salvar('estornosPacote', { id: 'est-confirmado', consumoId: 'cons2', motivo: 'Correção válida' });
+    const lote = await db.lotePendente();
+    await db.marcarEnviados(lote.mudancas);
+    let bloqueouConfirmado = false;
+    try { await db.descartarPendente('estornosPacote', 'est-confirmado'); }
+    catch { bloqueouConfirmado = true; }
+    return { antes, depois, bloqueouConfirmado, confirmadoExiste: (await db.listar('estornosPacote')).some((x) => x.id === 'est-confirmado') };
+  });
+  assert.equal(r.antes, 1);
+  assert.equal(r.depois, 0);
+  assert.equal(r.bloqueouConfirmado, true);
+  assert.equal(r.confirmadoExiste, true, 'registro já enviado não pode ser apagado localmente por esta função');
+});
+
 await teste('contas diferentes ficam isoladas', async () => {
   const r = await p.evaluate(async () => {
     const db = await import('/src/db.js');
