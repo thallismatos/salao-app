@@ -24,7 +24,7 @@ export function montarPacoteDadosCliente({
 }) {
   const dadosCliente = selecionar(cliente, CAMPOS_CLIENTE);
   if (cliente.consentimento) dadosCliente.consentimento = selecionar(cliente.consentimento, CAMPOS_CONSENTIMENTO);
-  if (cliente.pref) dadosCliente.preferencias = selecionar(cliente.pref, CAMPOS_PREFERENCIAS);
+  if (cliente.pref) dadosCliente.pref = selecionar(cliente.pref, CAMPOS_PREFERENCIAS);
   // Cuidados podem conter dados de saúde: só exportar quando há registro explícito de autorização.
   if (cliente.cuidados && cliente.cuidadosAutorizadoEm) {
     dadosCliente.cuidados = cliente.cuidados;
