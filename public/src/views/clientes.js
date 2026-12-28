@@ -324,6 +324,8 @@ function blocoPacotes(c) {
     }), ...contratos.slice().reverse().map((p) => {
       const consumos = st.consumosPacote.filter((x) => x.pacoteId === p.id).slice().sort((a, b) => String(b.data || b.registradoEm || '').localeCompare(String(a.data || a.registradoEm || '')));
       const consumidos = (Number(p.usadasMigradas) || 0) + consumos.length;
+      const estornosConfirmados = new Set(st.estornosPacote.filter((x) => x.pacoteId === p.id && x.sujo !== 1).map((x) => x.consumoId)).size;
+      const consumidosLiquidos = Math.max(0, consumidos - estornosConfirmados);
       const rest = saldoPacote(p, st.consumosPacote, st.estornosPacote);
       const validade = p.validadeEm || p.validade || '';
       const vencido = !!validade && String(validade).slice(0, 10) < hoje();
@@ -353,7 +355,7 @@ function blocoPacotes(c) {
       return h('li', { class: 'item', id: `pacote-${p.id}` },
         h('div', { class: 'cresce' },
           h('strong', {}, p.nome),
-          h('span', { class: 'sub' }, `${consumidos} de ${p.total} usadas · ${rest} restantes · ${fmtBRL(p.preco)}`),
+          h('span', { class: 'sub' }, `${consumidosLiquidos} de ${p.total} usadas · ${rest} restantes · ${fmtBRL(p.preco)}`),
           h('span', { class: 'sub' }, vencido && rest > 0 ? `Vencido com ${rest} sessões; aguardando decisão da dona` : `Vale até ${fmtData(validade.slice(0, 10))}`),
           ehDona() && h('span', { class: 'sub' }, `Renovação: ${p.estadoRenovacao || 'ainda_nao_consultada'}`)),
         historico,
