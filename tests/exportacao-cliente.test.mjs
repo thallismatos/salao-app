@@ -40,7 +40,7 @@ test('exportação usa lista permitida e filtra IDs, tokens e metadados internos
     nome: 'Maria', telefone: '22999999999', origem: 'Indicação', cadastro: '2026-01-01',
     obs: 'Prefere horário da manhã',
     consentimento: { em: '2026-01-01', canal: 'salao', revogadoEm: '2026-02-01' },
-    preferencias: { cor: 'Vinho', formato: 'Amendoado', tamanho: 'Médio', notas: 'Sem brilho' },
+    pref: { cor: 'Vinho', formato: 'Amendoado', tamanho: 'Médio', notas: 'Sem brilho' },
     cuidados: 'Alergia informada', cuidadosAutorizadoEm: '2026-01-02',
   });
   assert.deepEqual(pacote.pacotes, [{ nome: 'Mensal', total: 4, usadas: 1, preco: 200 }]);
