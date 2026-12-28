@@ -20,7 +20,7 @@ import { criarHandlerContasEquipe } from './contas-equipe.js';
 import { criarHandlerSincronizacao } from './sincronizacao.js';
 import { criarHandlerPaginasPublicas } from './paginas-publicas.js';
 import { mascararIp, criarControleTentativas } from './seguranca-operacional.js';
-import { configuracaoOuErro } from './config.js';
+import { configuracaoOuErro, exigirChaveEmProducao } from './config.js';
 const SESSAO_MS = 90 * 24 * 3600 * 1000;
 
 export function criarServidor({
@@ -42,9 +42,7 @@ export function criarServidor({
   fusoHorario = process.env.SALAO_TZ || 'America/Sao_Paulo',
   limites = true,
 } = {}) {
-  if (process.env.NODE_ENV === 'production' && dadosDir !== ':memory:' && !chave) {
-    throw new Error('Produção bloqueada: defina SALAO_CHAVE (64 caracteres hexadecimais) para criptografar os dados pessoais.');
-  }
+  exigirChaveEmProducao({ dadosDir, chave });
   const banco = dadosDir === ':memory:' ? abrirBanco(':memory:', { chave, fusoHorario }) : (mkdirSync(dadosDir, { recursive: true }), abrirBanco(path.join(dadosDir, 'salao.db'), { chave, fusoHorario }));
   const metricas = { requisicoes: 0, erros5xx: 0, erros4xx: 0, limitados: 0, loginsFalhos: 0, bloqueios: 0 };
 
