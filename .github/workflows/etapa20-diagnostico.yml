@@ -1,0 +1,66 @@
+name: Diagnóstico individual — Etapa 20 + Segurança/Privacidade
+
+on:
+  push:
+    branches:
+      - diagnostico/etapa20-individual
+      - fix/direitos-titular-exportacao-segura
+      - consolidacao/seguranca-lgpd-testes-completos
+    paths:
+      - "tests/etapa20.test.mjs"
+      - "tests/server.test.mjs"
+      - "tests/seguranca.test.mjs"
+      - "tests/seguranca-operacional.test.mjs"
+      - "tests/equipe-privacidade.test.mjs"
+      - "scripts/diagnostico-etapa20.mjs"
+      - ".github/workflows/etapa20-diagnostico.yml"
+      - "server/**"
+      - "public/src/**"
+  pull_request:
+    branches:
+      - diagnostico/etapa20-individual
+      - main
+    paths:
+      - "tests/etapa20.test.mjs"
+      - "tests/server.test.mjs"
+      - "tests/seguranca.test.mjs"
+      - "tests/seguranca-operacional.test.mjs"
+      - "tests/equipe-privacidade.test.mjs"
+      - "scripts/diagnostico-etapa20.mjs"
+      - ".github/workflows/etapa20-diagnostico.yml"
+      - "server/**"
+      - "public/src/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: etapa20-diagnostico-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  diagnostico-individual:
+    name: Executar testes isoladamente
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Validar sintaxe e integridade
+        run: npm run check
+      - name: Executar cada caso em processo independente
+        run: node --no-warnings scripts/diagnostico-etapa20.mjs
+      - name: Publicar relatório JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico-etapa20-seguranca
+          path: diagnostico-etapa20-seguranca.json
+          if-no-files-found: ignore
+          retention-days: 14

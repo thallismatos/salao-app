@@ -179,7 +179,7 @@ export function criarHandlerPaginasPublicas(deps) {
       return json(res, 200, { ok: true, status: ag.status, data: ag.data, hora: ag.hora });
     }
 
-    // Direitos da titular (LGPD art. 18), direto do cartão dela: parar mensagens, baixar os dados, pedir exclusão/correção.
+    // Direitos da titular (LGPD art. 18): revogar mensagens e registrar pedidos de acesso, correção ou exclusão.
     if ((m = /^POST \/api\/publico\/(parar|pedido)\/([^/]+)$/.exec(rota))) {
       limitar(`titular:${ip}`, 20, 3600_000);
       if (!TOKEN_OK.test(m[2])) throw new ErroHttp(404, 'Cartão não encontrado');
@@ -188,13 +188,12 @@ export function criarHandlerPaginasPublicas(deps) {
       const corpo = await corpoJson(req, 2_000);
       const c = achado.dados;
       if (m[1] === 'parar') {
-        const voltar = corpo.voltar === true;
-        c.consentimento = voltar
-          ? { em: new Date().toISOString(), canal: 'cartao-da-cliente' }
-          : { ...(c.consentimento || {}), revogadoEm: new Date().toISOString() };
+        // O token do cartão é compartilhável. Ele pode revogar, mas nunca conceder/reconceder consentimento.
+        if (corpo.voltar === true) throw new ErroHttp(403, 'Para voltar a receber mensagens, confirme diretamente com o salão.');
+        c.consentimento = { ...(c.consentimento || {}), revogadoEm: new Date().toISOString() };
         banco.gravarDoServidor(achado.usuarioId, 'clientes', c.id, c, { titular: true });
-        banco.auditar(achado.usuarioId, voltar ? 'titular_voltou_a_receber' : 'titular_parou_mensagens', ipMascarado(ip));
-        return json(res, 200, { ok: true, mensagensAtivas: voltar });
+        banco.auditar(achado.usuarioId, 'titular_parou_mensagens', ipMascarado(ip));
+        return json(res, 200, { ok: true, mensagensAtivas: false });
       }
       const tipo = ['acesso', 'correcao', 'exclusao', 'outro'].includes(corpo.tipo) ? corpo.tipo : null;
       if (!tipo) throw new ErroHttp(400, 'Escolha o tipo do pedido');
@@ -209,16 +208,9 @@ export function criarHandlerPaginasPublicas(deps) {
     if ((m = /^GET \/api\/publico\/meus-dados\/([^/]+)$/.exec(rota))) {
       limitar(`titular:${ip}`, 20, 3600_000);
       if (!TOKEN_OK.test(m[1])) throw new ErroHttp(404, 'Cartão não encontrado');
-      const achado = banco.registroPorToken('clientes', m[1]);
-      if (!achado) throw new ErroHttp(404, 'Cartão não encontrado');
-      const c = achado.dados;
-      const dono = banco.usuarioPorId(achado.usuarioId);
-      const atend = banco.lista(achado.usuarioId, 'atendimentos').filter((a) => a.clienteId === c.id).map((a) => ({ data: a.data, servico: a.servico, valor: a.valor, pagamento: a.pagamento, premio: !!a.premio }));
-      const ags = banco.lista(achado.usuarioId, 'agendamentos').filter((a) => a.clienteId === c.id).map((a) => ({ data: a.data, hora: a.hora, servico: a.servico, status: a.status }));
-      const vendas = banco.lista(achado.usuarioId, 'vendas').filter((v) => v.clienteId === c.id).map((v) => ({ data: v.data, produto: v.nome, quantidade: v.qtd, valor: v.valor, pagamento: v.pagamento }));
-      const fotos = banco.lista(achado.usuarioId, 'fotos').filter((f) => f.clienteId === c.id).map((f) => ({ data: f.data, legenda: f.legenda || '', imagem: f.img || null }));
-      const { id, token, ref, indicadaPor, ...resto } = c;
-      return json(res, 200, { gerado_em: new Date().toISOString(), responsavel: dono.salao, compras_de_produtos: vendas, cadastro: { nome: resto.nome, telefone: resto.telefone, aniversario: resto.aniversario || null, lista_de_espera: resto.espera || null, pacotes: resto.pacotes || [], origem: resto.origem, cadastro: resto.cadastro, consentimento: resto.consentimento || null, observacoes: resto.obs || '', preferencias: resto.pref || null, cuidados_de_saude: resto.cuidados || '', fotos_guardadas: fotos }, atendimentos: atend, agendamentos: ags });
+      // O código do cartão não prova titularidade suficiente para exportar histórico, contatos,
+      // preferências, dados sensíveis e fotografias.
+      throw new ErroHttp(403, 'Por segurança, solicite uma cópia dos seus dados diretamente ao salão.');
     }
 
     if ((m = /^POST \/api\/publico\/entrar\/([^/]+)$/.exec(rota))) {

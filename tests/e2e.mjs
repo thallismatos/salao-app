@@ -261,11 +261,12 @@ await cartaoPub.click('summary:has-text("Privacidade e meus dados")');
 await foto(cartaoPub, '10-privacidade-cartao');
 cartaoPub.on('dialog', (d) => d.accept());
 await cartaoPub.click('#btn-parar');
-await cartaoPub.waitForSelector('#btn-voltar');
+await cartaoPub.waitForSelector('text=Para voltar a receber mensagens, fale diretamente com o salão');
+assert.equal(await cartaoPub.locator('#btn-voltar').count(), 0, 'cartão compartilhável não pode reativar consentimento');
 await cartaoPub.click('#btn-exclusao');
 await cartaoPub.waitForSelector('text=Pedido enviado ao salão');
-const [baixou] = await Promise.all([cartaoPub.waitForEvent('download'), cartaoPub.click('#btn-meus-dados')]);
-assert.match(baixou.suggestedFilename(), /meus-dados/);
+await cartaoPub.click('#btn-acesso');
+await cartaoPub.waitForSelector('text=Pedido enviado ao salão: exclusão, acesso');
 // o salão recebe: pedido na tela inicial, cliente marcada como "parou"
 await p.evaluate(async () => { const s = await import('/src/sync.js'); await s.sincronizar(); });
 await p.waitForTimeout(800);

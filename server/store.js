@@ -100,6 +100,25 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
 
   const q = (sql) => db.prepare(sql);
   const ler = (r) => JSON.parse(cifra.decifrar(r.dados));
+
+  // Segredos TOTP criados antes da ativação da chave também precisam ser protegidos.
+  // A migração é transacional e idempotente: só cifra valores legados sem o prefixo v1.
+  if (cifra.ativa) {
+    const totpLegados = q("SELECT id, totp_segredo FROM usuarios WHERE totp_segredo IS NOT NULL AND totp_segredo NOT LIKE 'v1:%'").all();
+    if (totpLegados.length) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        for (const u of totpLegados) {
+          q('UPDATE usuarios SET totp_segredo = ? WHERE id = ? AND totp_segredo = ?')
+            .run(cifra.cifrar(u.totp_segredo), u.id, u.totp_segredo);
+        }
+        db.exec('COMMIT');
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+    }
+  }
   const TOKENS = ['clientes', 'presentes', 'agendamentos', 'atendimentos'];
   /** O token dos links públicos fica no banco só como hash (SHA-256): um backup vazado não revela os links. Os tokens são aleatórios e longos, então o hash simples basta. */
   const hashToken = (t) => 'h1:' + createHash('sha256').update('salao-token:' + t).digest('hex');

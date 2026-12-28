@@ -1,6 +1,7 @@
-import { h, formulario, icone, copiar } from '../ui.js';
+import { h, formulario, icone, copiar, aviso } from '../ui.js';
 import * as db from '../db.js';
-import { st, app, hoje, stats, credito, clientePorId, porNome, norm, linkCartao, linkEntrada, ehDona } from '../estado.js';
+import * as sync from '../sync.js';
+import { st, app, hoje, stats, credito, clientePorId, porNome, norm, linkCartao, linkEntrada, ehDona, carregar } from '../estado.js';
 import {
   ORIGENS, fmtData, fmtBRL, kpisCliente, novoId, tokenSeguro, codigoQR, linkWhatsApp, mensagemRetorno, quando, proximoAgendamento, lerAniversario, fmtAniversario , linhaDoTempo , situacaoMimo } from '../domain.js';
 import { qrSvg } from '../qr.js';
@@ -10,6 +11,7 @@ import { aceitaMensagens, pedidosAbertos, faltasDaCliente } from '../domain.js';
 import { entrarNaEspera } from './espera.js';
 import { abrirImportacao, abrirDuplicadas } from './importar.js';
 import { pacoteAtivo, pacoteRestante, valorPorSessao, parseValor, somarDias, moduloAtivo } from '../domain.js';
+import { montarPacoteDadosCliente } from '../exportacao-cliente.js';
 
 let busca = '';
 let filtro = 'Todas';
@@ -295,22 +297,33 @@ export function pedidoTitular(c, p) {
   return h('div', { class: 'cartao item-alerta pedido' },
     h('strong', {}, `${c.nome} ${ROTULO_PEDIDO[p.tipo] || ROTULO_PEDIDO.outro}`),
     h('p', { class: 'muted pequeno' }, `Pedido há ${dias === 0 ? 'menos de 1 dia' : `${dias} dia${dias > 1 ? 's' : ''}`}. O prazo para responder é de 15 dias.${p.msg ? ` Ela escreveu: “${p.msg}”` : ''}`),
-    h('div', { class: 'acoes' },
+    p.tipo === 'acesso' && h('p', { class: 'muted pequeno' }, 'A cópia é gerada neste aparelho e inclui ficha, histórico, preferências, cuidados informados e fotos. Confirme a sincronização antes de baixar e entregue por um canal em que a identidade da cliente tenha sido verificada. O link do cartão não serve para comprovar identidade.'),
+    ehDona() && h('div', { class: 'acoes' },
       p.tipo === 'acesso' && h('button', { class: 'sec pequeno', onclick: () => exportarCliente(c) }, 'Baixar os dados dela'),
       p.tipo === 'correcao' && h('button', { class: 'sec pequeno', onclick: () => abrirCliente(c) }, 'Corrigir dados'),
       p.tipo === 'exclusao' && h('button', { class: 'perigo pequeno', onclick: () => abrirCliente(c) }, 'Abrir para excluir'),
-      h('button', { class: 'pequeno', onclick: async () => { await db.salvar('clientes', { ...c, pedidos: c.pedidos.map((x) => (x.id === p.id ? { ...x, atendidoEm: new Date().toISOString() } : x)) }); app.render(); } }, 'Marcar como respondido')));
+      h('button', { class: 'pequeno', onclick: async () => { if (!confirm('Confirma que a cliente já recebeu a resposta ou os dados pelo canal verificado?')) return; await db.salvar('clientes', { ...c, pedidos: c.pedidos.map((x) => (x.id === p.id ? { ...x, atendidoEm: new Date().toISOString() } : x)) }); app.render(); } }, 'Marcar como respondido')));
 }
 
-export function exportarCliente(c) {
-  const { token, ref, ...dados } = c;
-  const pacote = {
-    gerado_em: new Date().toISOString(), cliente: dados,
-    pacotes: c.pacotes || [],
-    atendimentos: st.atendimentos.filter((a) => a.clienteId === c.id).map(({ data, servico, valor, pagamento, premio, nota, comentario }) => ({ data, servico, valor, pagamento, premio: !!premio, nota: nota || null, comentario: comentario || null })),
-    agendamentos: st.agendamentos.filter((a) => a.clienteId === c.id).map(({ data, hora, servico, status }) => ({ data, hora, servico, status })),
-    fotos: fotosDa(c).map(({ data, legenda, img }) => ({ data, legenda, img })),
-  };
+export async function exportarCliente(c) {
+  if (!navigator.onLine) { aviso('Conecte à internet para sincronizar os dados antes de gerar a cópia.'); return; }
+  await sync.sincronizar();
+  if (sync.estadoSync() !== 'ok') { aviso('Não foi possível confirmar a sincronização. Resolva as pendências e tente novamente.'); return; }
+  if ((await db.pendentes()).length) { aviso('Ainda existem alterações pendentes de sincronização. Tente novamente após resolvê-las.'); return; }
+  await carregar();
+  const atual = st.clientes.find((x) => x.id === c.id);
+  if (!atual) { aviso('A cliente não está mais disponível neste cadastro.'); return; }
+  c = atual;
+  const pacote = montarPacoteDadosCliente({
+    cliente: c,
+    atendimentos: st.atendimentos.filter((a) => a.clienteId === c.id),
+    agendamentos: st.agendamentos.filter((a) => a.clienteId === c.id),
+    vendas: st.vendas.filter((v) => v.clienteId === c.id),
+    fotos: fotosDa(c),
+    contratosPacote: st.contratosPacote,
+    consumosPacote: st.consumosPacote,
+    intencoesRenovacao: st.intencoesRenovacao,
+  });
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(pacote, null, 2)], { type: 'application/json' })), download: `dados-${c.nome.split(' ')[0].toLowerCase()}.json` });
   document.body.append(a); a.click(); a.remove();
 }

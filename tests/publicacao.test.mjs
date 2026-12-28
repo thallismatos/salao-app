@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { exigirChaveEmProducao } from '../server/config.js';
 
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 const ler = (f) => readFileSync(join(raiz, f), 'utf8');
@@ -43,4 +44,15 @@ test('a política de privacidade fala do campo de saúde e a de cookies fala do 
   assert.match(cook, /localStorage[\s\S]*cartão/i);
   assert.match(cook, /Código do cartão da cliente/);
   assert.doesNotMatch(cook, /não guardam nada no aparelho/);
+});
+
+
+test('produção não inicia com banco persistente sem chave de criptografia', () => {
+  assert.throws(
+    () => exigirChaveEmProducao({ ambiente: 'production', dadosDir: '/dados', chave: null }),
+    /Produção bloqueada.*SALAO_CHAVE/,
+  );
+  assert.doesNotThrow(() => exigirChaveEmProducao({ ambiente: 'production', dadosDir: '/dados', chave: 'a'.repeat(64) }));
+  assert.doesNotThrow(() => exigirChaveEmProducao({ ambiente: 'production', dadosDir: ':memory:', chave: null }));
+  assert.doesNotThrow(() => exigirChaveEmProducao({ ambiente: 'test', dadosDir: '/dados', chave: null }));
 });

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { criarServidor } from '../server/server.js';
 import { abrirBanco } from '../server/store.js';
+import { criarCifra } from '../server/cripto.js';
 
 // Se um teste falhar antes de chamar fechar(), o processo não pode ficar pendurado.
 const abertos = new Set();
@@ -123,7 +124,23 @@ test('dados antigos em texto puro são criptografados quando a chave é ligada',
   await c.fechar();
 });
 
-test('titular: parar mensagens persiste mesmo se o app do salão salvar por cima; pode voltar a receber', async () => {
+test('segredos TOTP legados são criptografados ao ativar SALAO_CHAVE', async () => {
+  const pasta = mkdtempSync(join(tmpdir(), 'salao-totp-mig-'));
+  const segredo = 'JBSWY3DPEHPK3PXP';
+  const chave = 'e'.repeat(64);
+  let c = await subir({ dadosDir: pasta });
+  await conta(c);
+  c.srv.banco.db.prepare('UPDATE usuarios SET totp_segredo = ?, totp_ativo = 1').run(segredo);
+  await c.fechar();
+
+  c = await subir({ dadosDir: pasta, chave });
+  const bruto = c.srv.banco.db.prepare('SELECT totp_segredo FROM usuarios').get().totp_segredo;
+  assert.match(bruto, /^v1:/, 'segredo TOTP legado deve ser cifrado em disco');
+  assert.equal(criarCifra(chave).decifrar(bruto), segredo, 'o segredo original deve continuar recuperável para validar o 2FA');
+  await c.fechar();
+});
+
+test('titular: parar mensagens persiste mesmo se o app do salão salvar por cima; link público não pode reativar', async () => {
   const c = await subir();
   const { token } = await conta(c);
   await sync(c, token, [cliente('c1', { consentimento: { em: '2026-01-01', canal: 'salao' } })]);
@@ -137,7 +154,8 @@ test('titular: parar mensagens persiste mesmo se o app do salão salvar por cima
   const sinc = await sync(c, token, []);
   assert.ok(sinc.dados.mudancas.find((m) => m.id === 'c1').dados.consentimento.revogadoEm);
   const volta = await c.chamar('POST', '/api/publico/parar/tokenmaria2345', { voltar: true });
-  assert.equal(volta.dados.mensagensAtivas, true);
+  assert.equal(volta.status, 403, 'token compartilhável não pode conceder novo consentimento');
+  assert.equal((await c.chamar('GET', '/api/publico/cartao/tokenmaria2345')).dados.mensagensAtivas, false);
   await c.fechar();
 });
 
@@ -150,12 +168,10 @@ test('titular: pedido de exclusão chega ao salão, baixar meus dados não vaza 
   const sinc = await sync(c, token, []);
   const dados = sinc.dados.mudancas.find((m) => m.id === 'c1').dados;
   assert.equal(dados.pedidos[0].tipo, 'exclusao');
-  const meus = await c.chamar('GET', '/api/publico/meus-dados/tokenmaria2345');
-  assert.equal(meus.status, 200);
-  assert.equal(meus.dados.cadastro.nome, 'Maria Souza');
-  const texto = JSON.stringify(meus.dados);
-  assert.ok(!texto.includes('tokenmaria2345') && !texto.includes('abc123'));
-  assert.equal((await c.chamar('GET', '/api/publico/meus-dados/tokeninexistente2')).status, 404);
+  assert.equal((await c.chamar('GET', '/api/publico/meus-dados/tokenmaria2345')).status, 403);
+  assert.equal((await c.chamar('GET', '/api/publico/meus-dados/tokeninexistente2')).status, 403,
+    'token válido inexistente recebe a mesma resposta para evitar enumeração');
+  assert.equal((await c.chamar('GET', '/api/publico/meus-dados/invalido')).status, 404);
   await c.fechar();
 });
 
@@ -436,8 +452,23 @@ test('fotos da ficha: funcionária lê e grava, limite por foto, sync pagina por
   while (mais) { const r = (await sync(c, dona.token, [], desde)).dados; visto += r.mudancas.filter((m) => m.tipo === 'fotos').length; desde = r.rev; mais = r.mais; paginas++; }
   assert.equal(visto, 32); assert.ok(paginas > 1, 'paginou por tamanho');
   await sync(c, dona.token, [{ ...cliente('c1', { pref: { cor: 'nude' }, cuidados: 'alergia a acrílico', cuidadosAutorizadoEm: '2026-12-15T10:00:00Z' }), atualizado: Date.now() + 100 }]);
-  const meus = (await c.chamar('GET', '/api/publico/meus-dados/tokenmaria2345')).dados.cadastro;
-  assert.equal(meus.cuidados_de_saude, 'alergia a acrílico'); assert.equal(meus.preferencias.cor, 'nude'); assert.equal(meus.fotos_guardadas.length, 32);
+  const exportacaoPublica = await c.chamar('GET', '/api/publico/meus-dados/tokenmaria2345');
+  assert.equal(exportacaoPublica.status, 403, 'o token público não autoriza exportação de ficha sensível');
+  let desdeExportacao = 0, maisExportacao = true;
+  const registrosAutenticados = [];
+  while (maisExportacao) {
+    const pagina = await sync(c, dona.token, [], desdeExportacao);
+    assert.equal(pagina.status, 200);
+    registrosAutenticados.push(...pagina.dados.mudancas);
+    desdeExportacao = pagina.dados.rev;
+    maisExportacao = pagina.dados.mais;
+  }
+  const cadastro = registrosAutenticados.find((m) => m.tipo === 'clientes' && m.id === 'c1')?.dados;
+  const fotosCliente = registrosAutenticados.filter((m) => m.tipo === 'fotos' && m.dados.clienteId === 'c1');
+  assert.ok(cadastro, 'a dona autenticada consegue obter o cadastro pela sincronização');
+  assert.equal(cadastro.cuidados, 'alergia a acrílico');
+  assert.equal(cadastro.pref.cor, 'nude');
+  assert.equal(fotosCliente.length, 32, 'a dona autenticada recebe as fotos para compor a exportação local');
   await c.fechar();
 });
 
