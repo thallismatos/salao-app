@@ -268,3 +268,30 @@ test('estorno não atravessa o isolamento entre contas', () => {
     banco.fechar(); rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('duas conexões não conseguem estornar simultaneamente o mesmo consumo', async () => {
+  const dir = pastaTemporaria();
+  const caminho = join(dir, 'salao.db');
+  const bancoA = abrirBanco(caminho);
+  const usuarioId = bancoA.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const bancoB = abrirBanco(caminho);
+  const agora = Date.now();
+  const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
+  try {
+    bancoA.sincronizar(usuarioId, 0, [
+      m('clientes', 'c1', { nome: 'Ana' }),
+      m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' }, 1),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 2),
+    ]);
+    const tentativas = await Promise.allSettled([
+      Promise.resolve().then(() => bancoA.sincronizar(usuarioId, 0, [m('estornosPacote', 'est-a', { consumoId: 'cons1', motivo: 'Correção simultânea A' }, 3)])),
+      Promise.resolve().then(() => bancoB.sincronizar(usuarioId, 0, [m('estornosPacote', 'est-b', { consumoId: 'cons1', motivo: 'Correção simultânea B' }, 4)])),
+    ]);
+    assert.equal(tentativas.filter((x) => x.status === 'fulfilled').length, 1);
+    assert.equal(tentativas.filter((x) => x.status === 'rejected').length, 1);
+    assert.equal(bancoA.lista(usuarioId, 'estornosPacote').length, 1);
+  } finally {
+    bancoA.fechar(); bancoB.fechar(); rmSync(dir, { recursive: true, force: true });
+  }
+});
