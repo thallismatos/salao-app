@@ -187,7 +187,8 @@ test('estorno de pacote deriva vínculos e autoria no servidor e impede duplicid
     banco.sincronizar(usuarioId, 0, [
       m('clientes', 'c1', { nome: 'Ana' }),
       m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' }, 1),
-      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao', data: '2026-12-20' }, 2),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-20', valor: 50 }, 2),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao', data: '2026-12-20' }, 3),
     ]);
     assert.throws(
       () => banco.sincronizar(usuarioId, 0, [m('estornosPacote', 'est-invalido', {
@@ -257,7 +258,8 @@ test('estorno não atravessa o isolamento entre contas', () => {
     banco.sincronizar(a, 0, [
       m('clientes', 'c1', { nome: 'Ana' }),
       m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' }, 1),
-      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 2),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-20', valor: 50 }, 2),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 3),
     ]);
     assert.throws(
       () => banco.sincronizar(b, 0, [m('estornosPacote', 'est-b', { consumoId: 'cons1', motivo: 'Tentativa cruzada' })]),
@@ -282,7 +284,8 @@ test('duas conexões não conseguem estornar simultaneamente o mesmo consumo', a
     bancoA.sincronizar(usuarioId, 0, [
       m('clientes', 'c1', { nome: 'Ana' }),
       m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' }, 1),
-      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 2),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-20', valor: 50 }, 2),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 3),
     ]);
     const tentativas = await Promise.allSettled([
       Promise.resolve().then(() => bancoA.sincronizar(usuarioId, 0, [m('estornosPacote', 'est-a', { consumoId: 'cons1', motivo: 'Correção simultânea A' }, 3)])),
