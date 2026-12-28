@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras } from '../public/src/domain/datas.js';
 import { fmtBRL, parseValor, primeiroNome, slugify } from '../public/src/domain/formatacao.js';
 import { tokenSeguro, novoId, codigoQR, lerCodigoQR } from '../public/src/domain/identificadores.js';
+import { saldoPacote, pacotesARealizar, pacotesAtencao } from '../public/src/domain/clientes.js';
 
 test('módulo de datas mantém calendário ISO local', () => {
   assert.equal(hojeISO(new Date(2026, 11, 18)), '2026-12-18');
@@ -149,4 +150,22 @@ test('módulo financeiro calcula fiado, caixa diário e exportação CSV segura'
   const csv = csvContador('2026-12', { atendimentos: [{ data: '2026-12-18', servico: '=1+1', valor: 10, pagamento: 'PIX' }], gastos: [] });
   assert.ok(csv.receitas.includes("'=1+1"));
   assert.ok(csv.receitas.startsWith('\uFEFF'));
+});
+
+
+test('saldo e indicadores de pacotes consideram migração, estorno confirmado e contrato moderno', () => {
+  const pacote = { id: 'p1', clienteId: 'c1', total: 6, usadasMigradas: 2, preco: 300, validadeEm: '2027-01-05' };
+  const consumos = [
+    { id: 'cons1', pacoteId: 'p1' },
+    { id: 'cons2', pacoteId: 'p1' },
+  ];
+  const estornos = [
+    { id: 'est1', pacoteId: 'p1', consumoId: 'cons1', sujo: 0 },
+    { id: 'est-pendente', pacoteId: 'p1', consumoId: 'cons2', sujo: 1 },
+  ];
+  assert.equal(saldoPacote(pacote, consumos, estornos), 3, 'estorno pendente não devolve sessão no saldo confirmado');
+  const clientes = [{ id: 'c1', pacotes: [] }];
+  assert.equal(pacotesARealizar(clientes, '2026-12-28', [pacote], consumos, estornos), 150);
+  const atencao = pacotesAtencao(clientes, '2026-12-28', [pacote], consumos, estornos);
+  assert.equal(atencao.vencendo.length, 1, 'contratos modernos entram nos indicadores');
 });
