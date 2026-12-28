@@ -215,6 +215,9 @@ test('pacote de exportação inclui dados da ficha e fotos, mas remove credencia
     atendimentos: [{ clienteId: 'cliente-interno-1', data: '2026-12-10', servico: 'Manicure', valor: 42, pagamento: 'PIX', comentario: 'Formato quadrado' }],
     agendamentos: [{ clienteId: 'cliente-interno-1', data: '2026-12-20', hora: '10:00', servico: 'Pedicure', status: 'Concluído', token: 'token-horario' }],
     fotos: [{ id: 'foto-interna', clienteId: 'cliente-interno-1', data: '2026-12-10', legenda: 'Antes', img }],
+    contratosPacote: [{ id: 'contrato-interno', clienteId: 'cliente-interno-1', nome: 'Manutenção', total: 4, preco: 200 }],
+    consumosPacote: [{ id: 'consumo-interno', clienteId: 'cliente-interno-1', pacoteId: 'contrato-interno', atendimentoId: 'atendimento-interno', data: '2026-12-10', tipo: 'conclusao' }],
+    intencoesRenovacao: [{ id: 'renovacao-interna', clienteId: 'cliente-interno-1', pacoteId: 'contrato-interno', estado: 'vai_renovar', registradoEm: '2026-12-10' }],
   });
   assert.equal(pacote.cliente.nome, 'Ana Souza');
   assert.equal(pacote.cliente.cuidados, 'Alergia a acrílico');
@@ -222,8 +225,11 @@ test('pacote de exportação inclui dados da ficha e fotos, mas remove credencia
   assert.equal(pacote.atendimentos.length, 1);
   assert.equal(pacote.agendamentos.length, 1);
   assert.deepEqual(pacote.fotos, [{ data: '2026-12-10', legenda: 'Antes', imagem: img }]);
+  assert.deepEqual(pacote.contratos_pacote, [{ nome: 'Manutenção', total: 4, preco: 200 }]);
+  assert.deepEqual(pacote.consumos_pacote, [{ data: '2026-12-10', tipo: 'conclusao' }]);
+  assert.deepEqual(pacote.intencoes_renovacao, [{ estado: 'vai_renovar', registradoEm: '2026-12-10' }]);
   const texto = JSON.stringify(pacote);
-  for (const segredo of ['token-secreto', 'ref-secreta', 'cliente-interno-1', 'outra-cliente-id', 'pedido-interno', 'token-horario', 'foto-interna']) {
+  for (const segredo of ['token-secreto', 'ref-secreta', 'cliente-interno-1', 'outra-cliente-id', 'pedido-interno', 'token-horario', 'foto-interna', 'contrato-interno', 'consumo-interno', 'atendimento-interno', 'renovacao-interna']) {
     assert.ok(!texto.includes(segredo), `não deve exportar ${segredo}`);
   }
 });
