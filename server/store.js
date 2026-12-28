@@ -355,7 +355,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         const consumosExistentes = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
           .some((r) => ler(r).atendimentoId === m.id);
         const consumoNoLote = mudancasDoLote.some((x) => x.tipo === 'consumosPacote' && !x.apagado && x.dados?.atendimentoId === m.id);
-        if (consumosExistentes || consumoNoLote) return 'atendimento com consumo de pacote não pode ser excluído; registre o estorno do consumo';
+        if (consumosExistentes || consumoNoLote) return 'atendimento com consumo de pacote não pode ser excluído; preserve o histórico do pacote';
         const agendaVinculada = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId)
           .some((r) => ler(r).atendimentoId === m.id);
         if (agendaVinculada) return 'atendimento vinculado à agenda não pode ser excluído; preserve o histórico';
