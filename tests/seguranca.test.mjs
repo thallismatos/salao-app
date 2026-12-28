@@ -454,9 +454,18 @@ test('fotos da ficha: funcionária lê e grava, limite por foto, sync pagina por
   await sync(c, dona.token, [{ ...cliente('c1', { pref: { cor: 'nude' }, cuidados: 'alergia a acrílico', cuidadosAutorizadoEm: '2026-12-15T10:00:00Z' }), atualizado: Date.now() + 100 }]);
   const exportacaoPublica = await c.chamar('GET', '/api/publico/meus-dados/tokenmaria2345');
   assert.equal(exportacaoPublica.status, 403, 'o token público não autoriza exportação de ficha sensível');
-  const sincronizados = await sync(c, dona.token, []);
-  const cadastro = sincronizados.dados.mudancas.find((m) => m.tipo === 'clientes' && m.id === 'c1').dados;
-  const fotosCliente = sincronizados.dados.mudancas.filter((m) => m.tipo === 'fotos' && m.dados.clienteId === 'c1');
+  let desdeExportacao = 0, maisExportacao = true;
+  const registrosAutenticados = [];
+  while (maisExportacao) {
+    const pagina = await sync(c, dona.token, [], desdeExportacao);
+    assert.equal(pagina.status, 200);
+    registrosAutenticados.push(...pagina.dados.mudancas);
+    desdeExportacao = pagina.dados.rev;
+    maisExportacao = pagina.dados.mais;
+  }
+  const cadastro = registrosAutenticados.find((m) => m.tipo === 'clientes' && m.id === 'c1')?.dados;
+  const fotosCliente = registrosAutenticados.filter((m) => m.tipo === 'fotos' && m.dados.clienteId === 'c1');
+  assert.ok(cadastro, 'a dona autenticada consegue obter o cadastro pela sincronização');
   assert.equal(cadastro.cuidados, 'alergia a acrílico');
   assert.equal(cadastro.pref.cor, 'nude');
   assert.equal(fotosCliente.length, 32, 'a dona autenticada recebe as fotos para compor a exportação local');
