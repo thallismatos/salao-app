@@ -3,7 +3,7 @@ const selecionar = (origem, campos) => Object.fromEntries(
   campos.filter((campo) => origem?.[campo] !== undefined).map((campo) => [campo, origem[campo]]),
 );
 
-const CAMPOS_CLIENTE = ['nome', 'telefone', 'aniversario', 'origem', 'cadastro', 'obs', 'espera'];
+const CAMPOS_CLIENTE = ['nome', 'telefone', 'aniversario', 'origem', 'cadastro', 'obs'];
 const CAMPOS_PREFERENCIAS = ['cor', 'formato', 'tamanho', 'notas'];
 const CAMPOS_CONSENTIMENTO = ['em', 'canal', 'revogadoEm'];
 const CAMPOS_PACOTE = ['nome', 'total', 'usadas', 'preco', 'comprado', 'validade', 'contratadoEm', 'validadeEm'];
