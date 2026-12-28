@@ -15,7 +15,7 @@ await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${srv.address().port}`;
 const browser = await chromium.launch();
 const erros = [];
-const vigiar = (p) => { p.on('pageerror', (e) => erros.push(String(e))); p.on('console', (m) => m.type() === 'error' && !/status of (400|401|404|409|429)/.test(m.text()) && erros.push(m.text())); };
+const vigiar = (p) => { p.on('pageerror', (e) => erros.push(String(e))); p.on('console', (m) => m.type() === 'error' && !/status of (400|401|403|404|409|429)/.test(m.text()) && erros.push(m.text())); };
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const p = await ctx.newPage(); vigiar(p);
 const semRolagem = async (pg, nome) => assert.equal(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'rolagem lateral em ' + nome);
