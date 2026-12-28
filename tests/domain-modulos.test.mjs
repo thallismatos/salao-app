@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras } from '../public/src/domain/datas.js';
 import { fmtBRL, parseValor, primeiroNome, slugify } from '../public/src/domain/formatacao.js';
 import { tokenSeguro, novoId, codigoQR, lerCodigoQR } from '../public/src/domain/identificadores.js';
-import { saldoPacote, pacotesARealizar, pacotesAtencao } from '../public/src/domain/clientes.js';
 
 test('módulo de datas mantém calendário ISO local', () => {
   assert.equal(hojeISO(new Date(2026, 11, 18)), '2026-12-18');
@@ -58,7 +57,7 @@ test('módulo de agenda calcula bloqueios, feriados e horário seguinte', () => 
   assert.equal(minutosAte(ag, '2026-12-19', '13:00'), 60);
 });
 
-import { statsCliente, saldoCredito, lerAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, pacoteAtivo, pacotesARealizar } from '../public/src/domain/clientes.js';
+import { statsCliente, saldoCredito, lerAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, pacoteAtivo, pacotesARealizar, saldoPacote, pacotesAtencao } from '../public/src/domain/clientes.js';
 
 test('módulo de clientes calcula fidelidade, cashback e consentimento', () => {
   const cliente = { id: 'c1' };
