@@ -357,7 +357,8 @@ test('contrato moderno não pode ser excluído nem ter identidade alterada após
     banco.sincronizar(usuarioId, 0, [
       m('clientes', 'c1', { nome: 'Ana' }),
       m('contratosPacote', 'p1', contrato, 1),
-      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao', data: '2026-12-20' }, 2),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-20', valor: 50 }, 2),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao', data: '2026-12-20' }, 3),
     ]);
     assert.throws(
       () => banco.sincronizar(usuarioId, 0, [{ ...m('contratosPacote', 'p1', contrato, 3), apagado: true }]),
