@@ -72,20 +72,40 @@ export const pacotesAtivos = (c, hoje) => (c?.pacotes || []).filter((p) => pacot
 export const valorPorSessao = (p) => arredonda((p.preco || 0) / (p.total || 1));
 export const pacoteRestante = (p) => Math.max(0, (p.total || 0) - (p.usadas || 0));
 /** Valor já recebido e ainda não realizado, em pacotes dentro da validade. */
-export const pacotesARealizar = (clientes, hoje) => arredonda(clientes.flatMap((c) => pacotesAtivos(c, hoje)).reduce((s, p) => s + pacoteRestante(p) * valorPorSessao(p), 0));
-export function pacotesAtencao(clientes, hoje) {
-  const lista = clientes.flatMap((c) => (c.pacotes || []).map((p) => ({ c, p })));
+function pacotesParaIndicadores(clientes, hoje, contratos = [], consumos = [], estornos = []) {
+  const migrados = new Set(contratos.filter((p) => p.migradoDe).map((p) => `${p.clienteId}:${p.migradoDe}`));
+  const lista = clientes.flatMap((c) => (c.pacotes || [])
+    .filter((p) => !migrados.has(`${c.id}:${p.id}`))
+    .map((p) => ({ c, p, restante: pacoteRestante(p), validade: p.validade || '' })));
+  for (const p of contratos) {
+    const c = clientes.find((x) => x.id === p.clienteId);
+    if (!c) continue;
+    lista.push({ c, p, restante: saldoPacote(p, consumos, estornos), validade: p.validadeEm || p.validade || '' });
+  }
+  return lista.map((x) => ({ ...x, validade: String(x.validade).slice(0, 10) }))
+    .filter(({ p, restante }) => p.estadoVencimento !== 'encerrado_com_perda' && restante > 0);
+}
+
+/** Valor de sessões ainda disponíveis: pacotes legados e contratos modernos, sem contar duas vezes os migrados. */
+export const pacotesARealizar = (clientes, hoje, contratos = [], consumos = [], estornos = []) => arredonda(
+  pacotesParaIndicadores(clientes, hoje, contratos, consumos, estornos)
+    .filter(({ validade }) => !validade || validade >= hoje)
+    .reduce((s, { p, restante }) => s + restante * valorPorSessao(p), 0),
+);
+
+export function pacotesAtencao(clientes, hoje, contratos = [], consumos = [], estornos = []) {
+  const lista = pacotesParaIndicadores(clientes, hoje, contratos, consumos, estornos);
   return {
-    vencendo: lista.filter(({ p }) => pacoteRestante(p) > 0 && p.validade && p.validade >= hoje && p.validade <= somarDias(hoje, 14)),
-    acabando: lista.filter(({ p }) => pacoteRestante(p) === 1 && pacoteAtivo(p, hoje)),
+    vencendo: lista.filter(({ restante, validade }) => restante > 0 && validade && validade >= hoje && validade <= somarDias(hoje, 14)),
+    acabando: lista.filter(({ restante, validade }) => restante === 1 && (!validade || validade >= hoje)),
   };
 }
 
 export const ESTADOS_RENOVACAO = ['ainda_nao_consultada', 'vai_renovar', 'nao_vai_renovar', 'pensando', 'renovacao_realizada'];
 
 export function saldoPacote(pacote, consumos = [], estornos = []) {
-  const consumidos = consumos.filter((c) => c.pacoteId === pacote.id).length;
-  const devolvidos = estornos.filter((e) => e.pacoteId === pacote.id).length;
+  const consumidos = (Number(pacote.usadasMigradas) || 0) + consumos.filter((c) => c.pacoteId === pacote.id).length;
+  const devolvidos = new Set(estornos.filter((e) => e.pacoteId === pacote.id && typeof e.consumoId === 'string').map((e) => e.consumoId)).size;
   return Math.max(0, (Number(pacote.total) || 0) - consumidos + devolvidos);
 }
 
