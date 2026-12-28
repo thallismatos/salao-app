@@ -13,6 +13,11 @@ export function criarHandlerSincronizacao(ctx) {
     if (!Number.isInteger(desde) || desde < 0 || !Array.isArray(mudancas)) {
       throw new ErroHttp(400, 'Pedido de sincronização inválido');
     }
+    // Estorno de sessão é decisão administrativa exclusiva da titular.
+    // A tentativa é recusada explicitamente, em vez de ser silenciosamente filtrada.
+    if (usuario.func && mudancas.some((m) => m?.tipo === 'estornosPacote')) {
+      throw new ErroHttp(403, 'Só a dona do salão pode estornar consumo de pacote');
+    }
 
     expirarPedidos(usuario.id);
 
@@ -24,7 +29,7 @@ export function criarHandlerSincronizacao(ctx) {
         mudancas,
         usuario.func ? PERMISSAO_FUNCIONARIA : null,
         // Apps antigos tratam tudo o que foi enviado como aceito: para eles o lote continua sendo tudo ou nada.
-        { parcial: aceitaParcial === true },
+        { parcial: aceitaParcial === true, responsavel: usuario.func?.nome || usuario.email || 'Dona' },
       );
     } catch (erro) {
       const resposta = new ErroHttp(erro.codigo === 'CONFLITO_AGENDA' ? 409 : 400, erro.message);
