@@ -302,7 +302,7 @@ export function pedidoTitular(c, p) {
       p.tipo === 'acesso' && h('button', { class: 'sec pequeno', onclick: () => exportarCliente(c) }, 'Baixar os dados dela'),
       p.tipo === 'correcao' && h('button', { class: 'sec pequeno', onclick: () => abrirCliente(c) }, 'Corrigir dados'),
       p.tipo === 'exclusao' && h('button', { class: 'perigo pequeno', onclick: () => abrirCliente(c) }, 'Abrir para excluir'),
-      h('button', { class: 'pequeno', onclick: async () => { await db.salvar('clientes', { ...c, pedidos: c.pedidos.map((x) => (x.id === p.id ? { ...x, atendidoEm: new Date().toISOString() } : x)) }); app.render(); } }, 'Marcar como respondido')));
+      h('button', { class: 'pequeno', onclick: async () => { if (!confirm('Confirma que a cliente já recebeu a resposta ou os dados pelo canal verificado?')) return; await db.salvar('clientes', { ...c, pedidos: c.pedidos.map((x) => (x.id === p.id ? { ...x, atendidoEm: new Date().toISOString() } : x)) }); app.render(); } }, 'Marcar como respondido')));
 }
 
 export async function exportarCliente(c) {
