@@ -459,13 +459,22 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       if (!contrato && !novoContrato) return 'pacote do consumo não encontrado';
       const p = contrato ? ler(contrato) : novoContrato.dados;
       if (p.clienteId !== d.clienteId) return 'cliente do consumo não corresponde ao contrato';
+      if (tipoConsumo === 'conclusao') {
+        const atendimento = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'atendimentos' AND id = ? AND apagado = 0").get(usuarioId, d.atendimentoId);
+        const novoAtendimento = mudancasDoLote.find((x) => x.tipo === 'atendimentos' && x.id === d.atendimentoId && !x.apagado);
+        if (!atendimento && !novoAtendimento) return 'atendimento do consumo não encontrado';
+        const a = atendimento ? ler(atendimento) : novoAtendimento.dados;
+        if (a.clienteId !== d.clienteId) return 'cliente do consumo não corresponde ao atendimento';
+        if (a.pacoteId && a.pacoteId !== d.pacoteId && p.migradoDe !== a.pacoteId) return 'pacote do consumo não corresponde ao atendimento';
+      }
       if (tipoConsumo === 'falta_decidida') {
         const agendamento = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND id = ? AND apagado = 0").get(usuarioId, d.agendamentoId);
         const novoAgendamento = mudancasDoLote.find((x) => x.tipo === 'agendamentos' && x.id === d.agendamentoId && !x.apagado);
         if (!agendamento && !novoAgendamento) return 'agendamento da falta não encontrado';
         const ag = agendamento ? ler(agendamento) : novoAgendamento.dados;
+        if (ag.status !== 'Faltou') return 'agendamento não está marcado como falta';
         if (ag.clienteId !== d.clienteId) return 'cliente do consumo não corresponde à falta';
-        if (ag.pacoteFaltaPacoteId && ag.pacoteFaltaPacoteId !== d.pacoteId) return 'pacote do consumo não corresponde à falta';
+        if (ag.pacoteFaltaPacoteId !== d.pacoteId) return 'pacote do consumo não corresponde à falta';
       }
       const validade = p.validadeEm || p.validade;
       if (validade && !p.validadeAnterior && (validade.length === 10 ? `${validade}T23:59:59.999Z` : validade) < new Date().toISOString() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
@@ -478,11 +487,13 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const usados = (Number(p.usadasMigradas) || 0) + new Set([...gravados.map((r) => r.id), ...doLote.map((x) => x.id)]).size;
       if (usados - estornos.size > (Number(p.total) || 0)) return 'pacote sem sessão disponível';
       if (tipoConsumo === 'conclusao') {
-        if (new Set(doLote.filter((x) => (x.dados?.tipo || 'conclusao') === 'conclusao' && x.dados?.atendimentoId === d.atendimentoId).map((x) => x.id)).size > 1) return 'consumo duplicado no lote';
-        if (gravados.some((r) => (r.tipo || 'conclusao') === 'conclusao' && r.atendimentoId === d.atendimentoId && r.id !== m.id)) return 'este atendimento já consumiu o pacote';
+        if (new Set(mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && (x.dados?.tipo || 'conclusao') === 'conclusao' && x.dados?.atendimentoId === d.atendimentoId).map((x) => x.id)).size > 1) return 'consumo duplicado no lote';
+        if (q("SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .map((r) => ler(r)).some((r) => (r.tipo || 'conclusao') === 'conclusao' && r.atendimentoId === d.atendimentoId)) return 'este atendimento já consumiu um pacote';
       } else {
-        if (new Set(doLote.filter((x) => x.dados?.tipo === 'falta_decidida' && x.dados?.agendamentoId === d.agendamentoId).map((x) => x.id)).size > 1) return 'falta já consumiu o pacote no lote';
-        if (gravados.some((r) => r.tipo === 'falta_decidida' && r.agendamentoId === d.agendamentoId && r.id !== m.id)) return 'esta falta já consumiu o pacote';
+        if (new Set(mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && x.dados?.tipo === 'falta_decidida' && x.dados?.agendamentoId === d.agendamentoId).map((x) => x.id)).size > 1) return 'falta já consumiu o pacote no lote';
+        if (q("SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .map((r) => ler(r)).some((r) => r.tipo === 'falta_decidida' && r.agendamentoId === d.agendamentoId)) return 'esta falta já consumiu um pacote';
       }
     }
     if (m.tipo === 'estornosPacote') {
