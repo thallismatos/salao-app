@@ -10,6 +10,15 @@ on:
       - ".github/workflows/etapa20-diagnostico.yml"
       - "server/**"
       - "public/src/**"
+  pull_request:
+    branches:
+      - ci/testes-segmentados
+    paths:
+      - "tests/etapa20.test.mjs"
+      - "scripts/diagnostico-etapa20.mjs"
+      - ".github/workflows/etapa20-diagnostico.yml"
+      - "server/**"
+      - "public/src/**"
   workflow_dispatch:
 
 permissions:
