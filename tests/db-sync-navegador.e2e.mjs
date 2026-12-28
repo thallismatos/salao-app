@@ -140,6 +140,61 @@ await teste('descartar pendência rejeitada remove só a cópia local ainda não
   assert.equal(r.confirmadoExiste, true, 'registro já enviado não pode ser apagado localmente por esta função');
 });
 
+await teste('após descartar duplicidade local, sincronização recupera o estorno canônico do servidor', async () => {
+  const r = await p.evaluate(async () => {
+    const db = await import('/src/db.js');
+    const sync = await import('/src/sync.js');
+    await sync.encerrarSessao(true);
+    await sync.cadastrar('estorno-canonico@teste.com', 'senha12345', 'Salão Estorno Canônico');
+    const agora = Date.now();
+    await db.salvar('clientes', { id: 'cli-est', nome: 'Cliente Estorno' });
+    await db.salvar('agendamentos', {
+      id: 'ag-est', clienteId: 'cli-est', data: '2026-12-28', hora: '10:00', duracao: 60,
+      status: 'Faltou', pacoteFaltaPacoteId: 'pac-est',
+    });
+    await db.salvar('contratosPacote', {
+      id: 'pac-est', clienteId: 'cli-est', nome: 'Pacote', total: 4, preco: 200,
+      contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31',
+    });
+    await db.salvar('consumosPacote', {
+      id: 'cons-est', clienteId: 'cli-est', pacoteId: 'pac-est', agendamentoId: 'ag-est',
+      tipo: 'falta_decidida', data: '2026-12-28',
+    });
+    await sync.sincronizar();
+    const desde = await db.lerMeta('rev', 0);
+    await sync.api('/api/sync', {
+      desde: 0,
+      aceitaParcial: true,
+      mudancas: [{
+        tipo: 'estornosPacote', id: 'est-servidor', atualizado: agora + 10, apagado: false,
+        dados: { id: 'est-servidor', consumoId: 'cons-est', motivo: 'Correção confirmada em outro dispositivo' },
+      }],
+    });
+    await db.salvar('estornosPacote', { id: 'est-local', consumoId: 'cons-est', motivo: 'Tentativa local duplicada' });
+    await sync.sincronizar();
+    const rejeitado = sync.estadoSync();
+    const pendente = (await db.listar('estornosPacote')).find((x) => x.id === 'est-local');
+    await db.descartarPendente('estornosPacote', 'est-local');
+    await db.gravarMeta('rev', 0);
+    await sync.sincronizar();
+    const estornos = await db.listar('estornosPacote');
+    return {
+      desdeInicial: desde > 0,
+      rejeitado,
+      pendenteAntesDoDescarte: pendente?.sujo,
+      estadoFinal: sync.estadoSync(),
+      idsFinais: estornos.map((x) => x.id),
+      canonicoLimpo: estornos.find((x) => x.id === 'est-servidor')?.sujo === 0,
+    };
+  });
+  assert.equal(r.desdeInicial, true);
+  assert.equal(r.rejeitado, 'recusado');
+  assert.equal(r.pendenteAntesDoDescarte, 1);
+  assert.equal(r.estadoFinal, 'ok');
+  assert.deepEqual(r.idsFinais, ['est-servidor']);
+  assert.equal(r.canonicoLimpo, true);
+});
+
 await teste('contas diferentes ficam isoladas', async () => {
   const r = await p.evaluate(async () => {
     const db = await import('/src/db.js');
