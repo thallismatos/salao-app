@@ -189,11 +189,19 @@ test('estorno de pacote deriva vínculos e autoria no servidor e impede duplicid
       m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' }, 1),
       m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao', data: '2026-12-20' }, 2),
     ]);
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [m('estornosPacote', 'est-invalido', {
+        consumoId: 'cons1', pacoteId: 'pacote-adulterado', clienteId: 'cliente-adulterado',
+        motivo: 'Consumo registrado incorretamente',
+      }, 3)]),
+      /não pertence ao pacote/,
+    );
     banco.sincronizar(usuarioId, 0, [
       m('estornosPacote', 'est1', {
-        consumoId: 'cons1', pacoteId: 'pacote-adulterado', clienteId: 'cliente-adulterado',
-        motivo: 'Consumo registrado incorretamente', responsavel: 'Pessoa falsa', registradoEm: '1999-01-01T00:00:00.000Z',
-      }, 3),
+        consumoId: 'cons1',
+        motivo: 'Consumo registrado incorretamente',
+        responsavel: 'Pessoa falsa', registradoEm: '1999-01-01T00:00:00.000Z',
+      }, 4),
     ], null, { responsavel: 'dona@exemplo.com' });
     const estorno = banco.lista(usuarioId, 'estornosPacote')[0];
     assert.equal(estorno.pacoteId, 'p1');
