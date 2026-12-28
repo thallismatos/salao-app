@@ -175,3 +175,85 @@ test('sincronização ignora agendamentos cancelados ao detectar sobreposição'
     banco.fechar(); rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('estorno de pacote deriva vínculos e autoria no servidor e impede duplicidade', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const agora = Date.now();
+  const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
+  try {
+    banco.sincronizar(usuarioId, 0, [
+      m('clientes', 'c1', { nome: 'Ana' }),
+      m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' }, 1),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao', data: '2026-12-20' }, 2),
+    ]);
+    banco.sincronizar(usuarioId, 0, [
+      m('estornosPacote', 'est1', {
+        consumoId: 'cons1', pacoteId: 'pacote-adulterado', clienteId: 'cliente-adulterado',
+        motivo: 'Consumo registrado incorretamente', responsavel: 'Pessoa falsa', registradoEm: '1999-01-01T00:00:00.000Z',
+      }, 3),
+    ], null, { responsavel: 'dona@exemplo.com' });
+    const estorno = banco.lista(usuarioId, 'estornosPacote')[0];
+    assert.equal(estorno.pacoteId, 'p1');
+    assert.equal(estorno.clienteId, 'c1');
+    assert.equal(estorno.responsavel, 'dona@exemplo.com');
+    assert.notEqual(estorno.registradoEm, '1999-01-01T00:00:00.000Z');
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [m('estornosPacote', 'est2', { consumoId: 'cons1', motivo: 'Segunda tentativa' }, 4)]),
+      /já foi estornado/,
+    );
+    const evento = banco.auditoriaDe(usuarioId, 20).find((x) => x.evento === 'pacote_consumo_estornado');
+    assert.ok(evento);
+    assert.equal(JSON.parse(evento.detalhe).responsavel, 'dona@exemplo.com');
+    assert.equal(banco.lista(usuarioId, 'estornosPacote').length, 1);
+  } finally {
+    banco.fechar(); rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('consumo por falta não exige nem inventa atendimentoId', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const agora = Date.now();
+  const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
+  try {
+    banco.sincronizar(usuarioId, 0, [
+      m('clientes', 'c1', { nome: 'Ana' }),
+      m('agendamentos', 'ag1', { clienteId: 'c1', data: '2026-12-20', hora: '10:00', duracao: 60, status: 'Faltou', pacoteFaltaPacoteId: 'p1' }, 1),
+      m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' }, 2),
+      m('consumosPacote', 'cons-falta', { clienteId: 'c1', pacoteId: 'p1', agendamentoId: 'ag1', tipo: 'falta_decidida', data: '2026-12-20' }, 3),
+    ]);
+    const consumo = banco.lista(usuarioId, 'consumosPacote').find((x) => x.id === 'cons-falta');
+    assert.equal(consumo.tipo, 'falta_decidida');
+    assert.equal(consumo.agendamentoId, 'ag1');
+    assert.equal(Object.hasOwn(consumo, 'atendimentoId'), false);
+  } finally {
+    banco.fechar(); rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('estorno não atravessa o isolamento entre contas', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const a = banco.criarUsuario({ email: 'a@exemplo.com', senha: 'hash', slug: 'a', salao: 'A' });
+  const b = banco.criarUsuario({ email: 'b@exemplo.com', senha: 'hash', slug: 'b', salao: 'B' });
+  const agora = Date.now();
+  const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
+  try {
+    banco.sincronizar(a, 0, [
+      m('clientes', 'c1', { nome: 'Ana' }),
+      m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' }, 1),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 2),
+    ]);
+    assert.throws(
+      () => banco.sincronizar(b, 0, [m('estornosPacote', 'est-b', { consumoId: 'cons1', motivo: 'Tentativa cruzada' })]),
+      /consumo original não encontrado/,
+    );
+    assert.equal(banco.lista(b, 'estornosPacote').length, 0);
+  } finally {
+    banco.fechar(); rmSync(dir, { recursive: true, force: true });
+  }
+});
