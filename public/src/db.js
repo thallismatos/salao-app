@@ -121,6 +121,29 @@ export async function apagar(loja, id) {
   ouvintes.forEach((f) => f());
 }
 
+/** Descarta apenas uma pendência local rejeitada; nunca cria tombstone nem altera um registro já confirmado. */
+export async function descartarPendente(loja, id) {
+  if (!LOJAS.includes(loja)) throw new Error('Loja inválida');
+  const banco = await abrir();
+  await new Promise((ok, erro) => {
+    const t = banco.transaction(loja, 'readwrite');
+    const store = t.objectStore(loja);
+    const req = store.get(id);
+    req.onsuccess = () => {
+      if (!req.result || req.result.sujo !== 1) {
+        t.abort();
+        erro(new Error('Só é possível descartar uma alteração local ainda pendente'));
+        return;
+      }
+      store.delete(id);
+    };
+    t.oncomplete = () => ok();
+    t.onerror = () => erro(t.error);
+    t.onabort = () => erro(t.error || new Error('Não foi possível descartar a pendência'));
+  });
+  ouvintes.forEach((f) => f());
+}
+
 /** Lê apenas um lote de pendências pelo índice, sem carregar toda a base em memória. O limite de tamanho conta bytes UTF-8, como o servidor. */
 export async function lotePendente({ limite = 400, maxBytes = 700_000, conta = nomeBanco } = {}) {
   const db = await abrir(conta);
