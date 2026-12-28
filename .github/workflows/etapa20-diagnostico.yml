@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - diagnostico/etapa20-individual
+      - fix/direitos-titular-exportacao-segura
     paths:
       - "tests/etapa20.test.mjs"
       - "tests/server.test.mjs"
@@ -16,7 +17,7 @@ on:
       - "public/src/**"
   pull_request:
     branches:
-      - ci/testes-segmentados
+      - diagnostico/etapa20-individual
     paths:
       - "tests/etapa20.test.mjs"
       - "tests/server.test.mjs"
