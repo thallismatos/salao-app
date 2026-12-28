@@ -324,7 +324,6 @@ function blocoPacotes(c) {
     }), ...contratos.slice().reverse().map((p) => {
       const consumos = st.consumosPacote.filter((x) => x.pacoteId === p.id).slice().sort((a, b) => String(b.data || b.registradoEm || '').localeCompare(String(a.data || a.registradoEm || '')));
       const consumidos = (Number(p.usadasMigradas) || 0) + consumos.length;
-      const estornosConfirmados = new Set(st.estornosPacote.filter((x) => x.pacoteId === p.id && x.sujo !== 1).map((x) => x.consumoId)).size;
       const rest = saldoPacote(p, st.consumosPacote, st.estornosPacote);
       const validade = p.validadeEm || p.validade || '';
       const vencido = !!validade && String(validade).slice(0, 10) < hoje();
