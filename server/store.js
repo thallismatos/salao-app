@@ -357,11 +357,15 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
           .some((r) => ler(r).atendimentoId === m.id);
         if (agendaVinculada) return 'atendimento vinculado à agenda não pode ser excluído; preserve o histórico';
       } else {
-        if (atual && (recebimentosAtendimento.length || sinalVinculado)) {
+        const temConsumoPacote = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id);
+        const temAgendaVinculada = !!atual?.agendamentoId || q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id);
+        if (atual && (recebimentosAtendimento.length || sinalVinculado || temConsumoPacote || temAgendaVinculada)) {
           const imutaveis = ['clienteId', 'data', 'servico', 'itens', 'valor', 'pagamento', 'premio', 'creditoUsado', 'giftId', 'giftValor', 'sinalAbatido', 'pacoteId', 'agendamentoId', 'profissionalId', 'consumo'];
           for (const campo of imutaveis) {
             if (JSON.stringify(atual[campo] ?? null) !== JSON.stringify(m.dados[campo] ?? null)) {
-              return 'atendimento com recebimento vinculado não permite alterar os dados financeiros ou do serviço';
+              return 'atendimento com vínculo financeiro ou de agenda não permite alterar os dados do serviço';
             }
           }
         }
