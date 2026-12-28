@@ -1,6 +1,7 @@
-import { h, formulario, icone, copiar } from '../ui.js';
+import { h, formulario, icone, copiar, aviso } from '../ui.js';
 import * as db from '../db.js';
-import { st, app, hoje, stats, credito, clientePorId, porNome, norm, linkCartao, linkEntrada, ehDona } from '../estado.js';
+import * as sync from '../sync.js';
+import { st, app, hoje, stats, credito, clientePorId, porNome, norm, linkCartao, linkEntrada, ehDona, carregar } from '../estado.js';
 import {
   ORIGENS, fmtData, fmtBRL, kpisCliente, novoId, tokenSeguro, codigoQR, linkWhatsApp, mensagemRetorno, quando, proximoAgendamento, lerAniversario, fmtAniversario , linhaDoTempo , situacaoMimo } from '../domain.js';
 import { qrSvg } from '../qr.js';
@@ -304,7 +305,15 @@ export function pedidoTitular(c, p) {
       h('button', { class: 'pequeno', onclick: async () => { await db.salvar('clientes', { ...c, pedidos: c.pedidos.map((x) => (x.id === p.id ? { ...x, atendidoEm: new Date().toISOString() } : x)) }); app.render(); } }, 'Marcar como respondido')));
 }
 
-export function exportarCliente(c) {
+export async function exportarCliente(c) {
+  if (!navigator.onLine) { aviso('Conecte à internet para sincronizar os dados antes de gerar a cópia.'); return; }
+  await sync.sincronizar();
+  if (sync.estadoSync() !== 'ok') { aviso('Não foi possível confirmar a sincronização. Resolva as pendências e tente novamente.'); return; }
+  if ((await db.pendentes()).length) { aviso('Ainda existem alterações pendentes de sincronização. Tente novamente após resolvê-las.'); return; }
+  await carregar();
+  const atual = st.clientes.find((x) => x.id === c.id);
+  if (!atual) { aviso('A cliente não está mais disponível neste cadastro.'); return; }
+  c = atual;
   const pacote = montarPacoteDadosCliente({
     cliente: c,
     atendimentos: st.atendimentos.filter((a) => a.clienteId === c.id),
