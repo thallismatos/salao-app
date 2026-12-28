@@ -68,3 +68,35 @@ jobs:
         run: node --no-warnings --test ${{ matrix.arquivos }}
 
   # O teste de navegador (npm run e2e) precisa do Playwright; rode localmente antes de publicar.
+
+  suite-completa:
+    name: Suíte completa — npm test
+    needs: validacao
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Executar todos os testes automatizados
+        run: npm test
+
+  navegador-e2e:
+    name: Testes reais de navegador — Playwright
+    needs: validacao
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Instalar Chromium e dependências do sistema
+        run: npx playwright install --with-deps chromium
+      - name: Executar fluxos ponta a ponta
+        run: npm run e2e
