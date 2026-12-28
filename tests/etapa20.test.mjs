@@ -101,7 +101,7 @@ test('caixa: venda de gift card entra pela forma de pagamento; vendas antigas se
 });
 
 /* ---------- integridade financeira do atendimento ---------- */
-test('servidor: não permite reduzir ou excluir atendimento abaixo de recebimentos já registrados', async () => {
+test('servidor: não permite alterar ou excluir atendimento com recebimentos já registrados', async () => {
   const c = await subir();
   const tk = await conta(c);
   const agora = Date.now();
@@ -111,7 +111,7 @@ test('servidor: não permite reduzir ou excluir atendimento abaixo de recebiment
   assert.equal(criado.status, 200, JSON.stringify(criado.dados));
   const reduzido = await sync(c, tk, [{ ...atendimento, atualizado: agora + 2, dados: { ...atendimento.dados, valor: 50 } }]);
   assert.notEqual(reduzido.status, 200);
-  assert.match(reduzido.dados?.erro || '', /inferior ao total já recebido/);
+  assert.match(reduzido.dados?.erro || '', /não permite alterar os dados do serviço/);
   const excluido = await sync(c, tk, [{ ...atendimento, atualizado: agora + 3, apagado: true, dados: { id: 'at-fin-1' } }]);
   assert.notEqual(excluido.status, 200);
   assert.match(excluido.dados?.erro || '', /não pode ser excluído/);
