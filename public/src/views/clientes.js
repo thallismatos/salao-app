@@ -10,6 +10,7 @@ import { aceitaMensagens, pedidosAbertos, faltasDaCliente } from '../domain.js';
 import { entrarNaEspera } from './espera.js';
 import { abrirImportacao, abrirDuplicadas } from './importar.js';
 import { pacoteAtivo, pacoteRestante, valorPorSessao, parseValor, somarDias, moduloAtivo } from '../domain.js';
+import { montarPacoteDadosCliente } from '../exportacao-cliente.js';
 
 let busca = '';
 let filtro = 'Todas';
@@ -295,7 +296,8 @@ export function pedidoTitular(c, p) {
   return h('div', { class: 'cartao item-alerta pedido' },
     h('strong', {}, `${c.nome} ${ROTULO_PEDIDO[p.tipo] || ROTULO_PEDIDO.outro}`),
     h('p', { class: 'muted pequeno' }, `Pedido há ${dias === 0 ? 'menos de 1 dia' : `${dias} dia${dias > 1 ? 's' : ''}`}. O prazo para responder é de 15 dias.${p.msg ? ` Ela escreveu: “${p.msg}”` : ''}`),
-    h('div', { class: 'acoes' },
+    p.tipo === 'acesso' && h('p', { class: 'muted pequeno' }, 'A cópia é gerada neste aparelho e inclui ficha, histórico, preferências, cuidados informados e fotos. Confirme a sincronização antes de baixar e entregue por um canal em que a identidade da cliente tenha sido verificada. O link do cartão não serve para comprovar identidade.'),
+    ehDona() && h('div', { class: 'acoes' },
       p.tipo === 'acesso' && h('button', { class: 'sec pequeno', onclick: () => exportarCliente(c) }, 'Baixar os dados dela'),
       p.tipo === 'correcao' && h('button', { class: 'sec pequeno', onclick: () => abrirCliente(c) }, 'Corrigir dados'),
       p.tipo === 'exclusao' && h('button', { class: 'perigo pequeno', onclick: () => abrirCliente(c) }, 'Abrir para excluir'),
@@ -303,14 +305,12 @@ export function pedidoTitular(c, p) {
 }
 
 export function exportarCliente(c) {
-  const { token, ref, ...dados } = c;
-  const pacote = {
-    gerado_em: new Date().toISOString(), cliente: dados,
-    pacotes: c.pacotes || [],
-    atendimentos: st.atendimentos.filter((a) => a.clienteId === c.id).map(({ data, servico, valor, pagamento, premio, nota, comentario }) => ({ data, servico, valor, pagamento, premio: !!premio, nota: nota || null, comentario: comentario || null })),
-    agendamentos: st.agendamentos.filter((a) => a.clienteId === c.id).map(({ data, hora, servico, status }) => ({ data, hora, servico, status })),
-    fotos: fotosDa(c).map(({ data, legenda, img }) => ({ data, legenda, img })),
-  };
+  const pacote = montarPacoteDadosCliente({
+    cliente: c,
+    atendimentos: st.atendimentos.filter((a) => a.clienteId === c.id),
+    agendamentos: st.agendamentos.filter((a) => a.clienteId === c.id),
+    fotos: fotosDa(c),
+  });
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(pacote, null, 2)], { type: 'application/json' })), download: `dados-${c.nome.split(' ')[0].toLowerCase()}.json` });
   document.body.append(a); a.click(); a.remove();
 }
