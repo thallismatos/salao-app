@@ -189,6 +189,9 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     // O estorno é validado novamente aqui, já dentro de BEGIN IMMEDIATE.
     // Assim, duas requisições concorrentes não conseguem devolver a mesma sessão.
     if (m.tipo === 'estornosPacote') {
+      // Reenvio do mesmo ID é idempotente; IDs diferentes para o mesmo consumo são recusados.
+      const mesmoId = q("SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND id = ? AND apagado = 0").get(usuarioId, m.id);
+      if (mesmoId) return false;
       const d = m.dados;
       if (m.apagado || typeof d.consumoId !== 'string' || typeof d.motivo !== 'string' || d.motivo.trim().length < 3) {
         throw new Error('estorno de pacote inválido');
