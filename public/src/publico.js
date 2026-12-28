@@ -318,16 +318,14 @@ function privacidadeCliente(d, chave) {
     const botoes = [
       d.mensagensAtivas
         ? h('button', { class: 'sec', id: 'btn-parar', onclick: async () => { if (confirm('Parar de receber mensagens do salão?')) { await buscar(`/api/publico/parar/${encodeURIComponent(chave)}`, {}); d.mensagensAtivas = false; tela(); aviso('Pronto. Você não vai mais receber mensagens.'); } } }, 'Parar de receber mensagens')
-        : h('button', { class: 'sec', id: 'btn-voltar', onclick: async () => { await buscar(`/api/publico/parar/${encodeURIComponent(chave)}`, { voltar: true }); d.mensagensAtivas = true; tela(); aviso('Combinado, as mensagens voltam.'); } }, 'Voltar a receber mensagens'),
-      h('a', { class: 'botao sec', id: 'btn-meus-dados', href: '#', onclick: async (e) => {
-        e.preventDefault();
-        try {
-          const dados = await buscar(`/api/publico/meus-dados/${encodeURIComponent(chave)}`);
-          const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' })), download: 'meus-dados.json' });
-          document.body.append(a); a.click(); a.remove();
-        } catch (err) { aviso(err.message); }
-      } }, 'Baixar meus dados'),
-      ...['correcao', 'exclusao'].map((tipo) => h('button', { class: 'sec', id: `btn-${tipo}`, onclick: async () => {
+        : h('p', { class: 'muted pequeno' }, 'Para voltar a receber mensagens, fale diretamente com o salão para registrar sua autorização.'),
+      h('p', { class: 'muted pequeno' }, 'Para receber uma cópia dos seus dados, solicite diretamente ao salão. Essa confirmação protege seu histórico, contatos e informações pessoais.'),
+      ...['acesso', 'correcao', 'exclusao'].map((tipo) => h('button', { class: 'sec', id: `btn-${tipo}`, onclick: async () => {
+        const msg = tipo === 'exclusao' ? 'Pedir ao salão para excluir seus dados? Seu cartão e seus carimbos serão apagados.' : tipo === 'acesso' ? 'Pedir ao salão uma cópia dos seus dados?' : 'Pedir ao salão para corrigir seus dados?';
+        if (!confirm(msg)) return;
+        try { await buscar(`/api/publico/pedido/${encodeURIComponent(chave)}`, { tipo }); d.pedidos = [...(d.pedidos || []), { tipo, atendido: false }]; tela(); aviso('Pedido enviado ao salão.'); } catch (err) { aviso(err.message); }
+      } }, ({ acesso: 'Pedir cópia dos meus dados', exclusao: 'Pedir exclusão dos meus dados', correcao: 'Pedir correção dos dados' })[tipo]),
+((tipo) => h('button', { class: 'sec', id: `btn-${tipo}`, onclick: async () => {
         const msg = tipo === 'exclusao' ? 'Pedir ao salão para excluir seus dados? Seu cartão e seus carimbos serão apagados.' : 'Pedir ao salão para corrigir seus dados?';
         if (!confirm(msg)) return;
         try { await buscar(`/api/publico/pedido/${encodeURIComponent(chave)}`, { tipo }); d.pedidos = [...(d.pedidos || []), { tipo, atendido: false }]; tela(); aviso('Pedido enviado ao salão.'); } catch (err) { aviso(err.message); }
