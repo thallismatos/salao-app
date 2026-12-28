@@ -30,7 +30,7 @@ console.log(`Cada caso roda em processo separado; limite de ${limiteMs / 1000}s 
 
 for (let i = 0; i < casos.length; i++) {
   const [rotulo, padrao] = casos[i];
-  console.log(`\\n===== [${i + 1}/${casos.length}] ${rotulo} =====`);
+  console.log(`\n===== [${i + 1}/${casos.length}] ${rotulo} =====`);
   const inicio = Date.now();
   const execucao = spawnSync(process.execPath, [
     '--no-warnings',
