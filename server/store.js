@@ -186,6 +186,47 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
   }
 
   function gravar(usuarioId, m, porEquipe = false, responsavel = null) {
+    // Protege o histórico de pacotes dentro da mesma transação de escrita.
+    // A interface também bloqueia essas operações, mas a regra real é do servidor.
+    if (m.tipo === 'clientes') {
+      const existente = q("SELECT dados, apagado FROM registros WHERE usuario_id = ? AND tipo = 'clientes' AND id = ?").get(usuarioId, m.id);
+      if (existente && !existente.apagado) {
+        const anterior = ler(existente);
+        const contratos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND apagado = 0").all(usuarioId).map(ler);
+        const consumos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId).map(ler);
+        const estornos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId).map(ler);
+        const temHistorico = contratos.some((p) => p.clienteId === m.id)
+          || consumos.some((x) => x.clienteId === m.id)
+          || estornos.some((x) => x.clienteId === m.id);
+        if (m.apagado && ((anterior.pacotes || []).length || temHistorico)) {
+          throw new Error('cliente possui histórico de pacotes; exclusão bloqueada para preservar contratos, consumos e estornos');
+        }
+        if (!m.apagado) {
+          const idsNovos = new Set((m.dados.pacotes || []).map((p) => p.id));
+          for (const legado of anterior.pacotes || []) {
+            if (idsNovos.has(legado.id)) continue;
+            const migrado = contratos.some((p) => p.clienteId === m.id && p.migradoDe === legado.id);
+            const consumido = (Number(legado.usadas) || 0) > 0
+              || consumos.some((x) => x.pacoteId === legado.id && x.clienteId === m.id);
+            if (migrado || consumido) {
+              throw new Error('pacote legado possui histórico ou contrato migrado; remoção bloqueada');
+            }
+          }
+        }
+      }
+    }
+    if (m.tipo === 'contratosPacote') {
+      if (m.apagado) throw new Error('contrato de pacote não pode ser excluído; encerre-o preservando o histórico');
+      const atualContrato = q("SELECT dados, apagado FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND id = ?").get(usuarioId, m.id);
+      if (atualContrato && !atualContrato.apagado) {
+        const anterior = ler(atualContrato);
+        const possuiConsumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).pacoteId === m.id);
+        if (possuiConsumo && ['clienteId', 'total', 'preco', 'contratadoEm', 'migradoDe'].some((campo) => anterior[campo] !== m.dados[campo])) {
+          throw new Error('dados de identidade e quantidade do contrato não podem mudar após consumo de sessões');
+        }
+      }
+    }
     // O estorno é validado novamente aqui, já dentro de BEGIN IMMEDIATE.
     // Assim, duas requisições concorrentes não conseguem devolver a mesma sessão.
     if (m.tipo === 'estornosPacote') {
