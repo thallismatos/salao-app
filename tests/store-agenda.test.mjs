@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { abrirBanco } from '../server/store.js';
+import { spawn } from 'node:child_process';
 
 function pastaTemporaria() { return mkdtempSync(join(tmpdir(), 'salao-agenda-')); }
 function agendamento(id, hora, extra = {}) {
@@ -365,5 +366,59 @@ test('contrato moderno não pode ser excluído nem ter identidade alterada após
     assert.equal(banco.lista(usuarioId, 'contratosPacote')[0].total, 4);
   } finally {
     banco.fechar(); rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('processos concorrentes não estornam duas vezes a mesma sessão', async () => {
+  const dir = pastaTemporaria();
+  const caminho = join(dir, 'salao.db');
+  const banco = abrirBanco(caminho);
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const agora = Date.now();
+  const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
+  try {
+    banco.sincronizar(usuarioId, 0, [
+      m('clientes', 'c1', { nome: 'Ana' }),
+      m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' }, 1),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-20', valor: 50 }, 2),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 3),
+    ]);
+  } finally {
+    banco.fechar();
+  }
+  const codigo = `
+    import { abrirBanco } from './server/store.js';
+    const [arquivo, usuarioId, id] = process.argv.slice(1);
+    const banco = abrirBanco(arquivo);
+    try {
+      banco.sincronizar(Number(usuarioId), 0, [{
+        tipo: 'estornosPacote', id, atualizado: Date.now(), apagado: false,
+        dados: { id, consumoId: 'cons1', motivo: 'Correção concorrente' },
+      }]);
+      process.stdout.write('aceito');
+    } catch (erro) {
+      process.stderr.write(String(erro.message || erro));
+      process.exitCode = 1;
+    } finally {
+      banco.fechar();
+    }
+  `;
+  const executar = (id) => new Promise((resolve) => {
+    const filho = spawn(process.execPath, ['--input-type=module', '-e', codigo, caminho, String(usuarioId), id], { cwd: process.cwd() });
+    let stdout = '', stderr = '';
+    filho.stdout.on('data', (x) => { stdout += x; });
+    filho.stderr.on('data', (x) => { stderr += x; });
+    filho.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+  try {
+    const resultados = await Promise.all([executar('est-proc-a'), executar('est-proc-b')]);
+    assert.equal(resultados.filter((x) => x.code === 0).length, 1, JSON.stringify(resultados));
+    assert.equal(resultados.filter((x) => x.code !== 0 && /já foi estornado/.test(x.stderr)).length, 1, JSON.stringify(resultados));
+    const leitura = abrirBanco(caminho);
+    try { assert.equal(leitura.lista(usuarioId, 'estornosPacote').length, 1); }
+    finally { leitura.fechar(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
