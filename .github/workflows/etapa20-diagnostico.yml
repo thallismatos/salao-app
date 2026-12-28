@@ -5,6 +5,7 @@ on:
     branches:
       - diagnostico/etapa20-individual
       - fix/direitos-titular-exportacao-segura
+      - consolidacao/seguranca-lgpd-testes-completos
     paths:
       - "tests/etapa20.test.mjs"
       - "tests/server.test.mjs"
@@ -18,6 +19,7 @@ on:
   pull_request:
     branches:
       - diagnostico/etapa20-individual
+      - main
     paths:
       - "tests/etapa20.test.mjs"
       - "tests/server.test.mjs"
