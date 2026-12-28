@@ -482,6 +482,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const d = m.dados;
       if (typeof d.clienteId !== 'string' || !d.clienteId) return 'pacote sem cliente';
     }
+    if (m.tipo === 'contratosPacote' && m.apagado) return 'contrato de pacote não pode ser excluído; encerre-o preservando o histórico';
     if (m.tipo === 'contratosPacote') {
       const d = m.dados;
       if (!['4', '6'].includes(String(d.total)) && !(Number(d.total) >= 1 && Number(d.total) <= 60)) return 'quantidade de pacote inválida';
