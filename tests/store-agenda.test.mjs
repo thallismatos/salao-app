@@ -298,3 +298,72 @@ test('duas conexões não conseguem estornar simultaneamente o mesmo consumo', a
     bancoA.fechar(); bancoB.fechar(); rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('servidor bloqueia exclusão de cliente com histórico de pacotes', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const agora = Date.now();
+  const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
+  try {
+    banco.sincronizar(usuarioId, 0, [
+      m('clientes', 'c1', { nome: 'Ana', pacotes: [{ id: 'leg1', nome: 'Legado', total: 4, usadas: 1, preco: 100, validade: '2027-01-31' }] }),
+    ]);
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [{ ...m('clientes', 'c1', {}, 1), apagado: true }]),
+      /histórico de pacotes; exclusão bloqueada/,
+    );
+    assert.equal(banco.lista(usuarioId, 'clientes').some((x) => x.id === 'c1'), true);
+  } finally {
+    banco.fechar(); rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('servidor bloqueia remoção de pacote legado que possui contrato migrado', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const agora = Date.now();
+  const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
+  try {
+    banco.sincronizar(usuarioId, 0, [
+      m('clientes', 'c1', { nome: 'Ana', pacotes: [{ id: 'leg1', nome: 'Legado', total: 4, usadas: 0, preco: 100, validade: '2027-01-31' }] }),
+      m('contratosPacote', 'contrato-legado-leg1', { clienteId: 'c1', nome: 'Legado', total: 4, usadasMigradas: 0, preco: 100, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31', migradoDe: 'leg1' }, 1),
+    ]);
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [m('clientes', 'c1', { nome: 'Ana', pacotes: [] }, 2)]),
+      /pacote legado possui histórico ou contrato migrado/,
+    );
+    assert.equal(banco.lista(usuarioId, 'clientes')[0].pacotes.length, 1);
+  } finally {
+    banco.fechar(); rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('contrato moderno não pode ser excluído nem ter identidade alterada após consumo', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const agora = Date.now();
+  const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
+  const contrato = { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' };
+  try {
+    banco.sincronizar(usuarioId, 0, [
+      m('clientes', 'c1', { nome: 'Ana' }),
+      m('contratosPacote', 'p1', contrato, 1),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao', data: '2026-12-20' }, 2),
+    ]);
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [{ ...m('contratosPacote', 'p1', contrato, 3), apagado: true }]),
+      /contrato de pacote não pode ser excluído/,
+    );
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [m('contratosPacote', 'p1', { ...contrato, total: 6 }, 4)]),
+      /identidade e quantidade do contrato não podem mudar/,
+    );
+    assert.equal(banco.lista(usuarioId, 'contratosPacote')[0].total, 4);
+  } finally {
+    banco.fechar(); rmSync(dir, { recursive: true, force: true });
+  }
+});
