@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { criarServidor } from '../server/server.js';
 import { lerConfiguracao } from '../server/config.js';
+import { montarPacoteDadosCliente } from '../public/src/exportacao-cliente.js';
 import { aceitaMensagens, motivoSemMensagem, caixaDoDia, aReceber, valorLiquido } from '../public/src/domain.js';
 
 async function subir(opcoes = {}) {
@@ -101,9 +102,10 @@ test('revogação da cliente é gravada mesmo que o registro tenha data de atual
   const depois = (await sync(c, tk, [])).dados.mudancas.find((m) => m.id === 'c1');
   assert.ok(depois.dados.consentimento.revogadoEm);
   assert.equal(depois.dados.nome, 'Ana editada');
-  // a cliente pode voltar a receber
+  // O link compartilhável pode revogar, mas não pode conceder novo consentimento.
   const voltar = await c.chamar('POST', `/api/publico/parar/${TOKEN}`, { voltar: true });
-  assert.equal(voltar.dados.mensagensAtivas, true);
+  assert.equal(voltar.status, 403);
+  assert.equal((await c.chamar('GET', `/api/publico/cartao/${TOKEN}`)).dados.mensagensAtivas, false);
   await c.fechar();
 });
 test('cartão da cliente sem autorização registrada mostra mensagens desativadas', async () => {
@@ -187,17 +189,41 @@ test('o controle de requisições por IP tem teto de memória', async () => {
 });
 
 /* ---------- exportação dos dados da cliente ---------- */
-test('baixar meus dados inclui o arquivo das fotos da ficha', async () => {
+test('token compartilhável não autoriza exportar dados pessoais nem fotografias', async () => {
   const c = await subir();
   const tk = await conta(c);
   const img = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
   await sync(c, tk, [clienteComToken({ consentimento: { em: 'x', canal: 'salao' } }), { tipo: 'fotos', id: 'f1', atualizado: Date.now(), apagado: false, dados: { id: 'f1', clienteId: 'c1', data: '2026-12-10', legenda: 'Antes', img } }]);
-  const r = await c.chamar('GET', `/api/publico/meus-dados/${TOKEN}`);
-  assert.equal(r.status, 200);
-  const fotos = r.dados.cadastro.fotos_guardadas;
-  assert.equal(fotos.length, 1);
-  assert.equal(fotos[0].imagem, img);
-  assert.equal(fotos[0].legenda, 'Antes');
-  assert.ok(!JSON.stringify(r.dados).includes('clienteId'), 'sem identificadores internos');
+  assert.equal((await c.chamar('GET', `/api/publico/meus-dados/${TOKEN}`)).status, 403);
+  // Resposta uniforme: não revela se outro token sintaticamente válido existe.
+  assert.equal((await c.chamar('GET', '/api/publico/meus-dados/tokeninexistente2')).status, 403);
+  assert.equal((await c.chamar('GET', '/api/publico/meus-dados/invalido')).status, 404);
   await c.fechar();
+});
+
+test('pacote de exportação inclui dados da ficha e fotos, mas remove credenciais e IDs internos', () => {
+  const img = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+  const pacote = montarPacoteDadosCliente({
+    cliente: {
+      id: 'cliente-interno-1', token: 'token-secreto', ref: 'ref-secreta',
+      indicadaPor: 'outra-cliente-id', pedidos: [{ id: 'pedido-interno' }],
+      nome: 'Ana Souza', telefone: '+5511999990000', obs: 'Preferência por nude',
+      pref: { cor: 'nude' }, cuidados: 'Alergia a acrílico',
+      cuidadosAutorizadoEm: '2026-12-15T10:00:00.000Z',
+      consentimento: { em: '2026-12-01', canal: 'salao' },
+    },
+    atendimentos: [{ clienteId: 'cliente-interno-1', data: '2026-12-10', servico: 'Manicure', valor: 42, pagamento: 'PIX', comentario: 'Formato quadrado' }],
+    agendamentos: [{ clienteId: 'cliente-interno-1', data: '2026-12-20', hora: '10:00', servico: 'Pedicure', status: 'Concluído', token: 'token-horario' }],
+    fotos: [{ id: 'foto-interna', clienteId: 'cliente-interno-1', data: '2026-12-10', legenda: 'Antes', img }],
+  });
+  assert.equal(pacote.cliente.nome, 'Ana Souza');
+  assert.equal(pacote.cliente.cuidados, 'Alergia a acrílico');
+  assert.deepEqual(pacote.cliente.pref, { cor: 'nude' });
+  assert.equal(pacote.atendimentos.length, 1);
+  assert.equal(pacote.agendamentos.length, 1);
+  assert.deepEqual(pacote.fotos, [{ data: '2026-12-10', legenda: 'Antes', imagem: img }]);
+  const texto = JSON.stringify(pacote);
+  for (const segredo of ['token-secreto', 'ref-secreta', 'cliente-interno-1', 'outra-cliente-id', 'pedido-interno', 'token-horario', 'foto-interna']) {
+    assert.ok(!texto.includes(segredo), `não deve exportar ${segredo}`);
+  }
 });
