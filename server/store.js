@@ -185,7 +185,37 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     return resultado;
   }
 
-  function gravar(usuarioId, m, porEquipe = false) {
+  function gravar(usuarioId, m, porEquipe = false, responsavel = null) {
+    // O estorno é validado novamente aqui, já dentro de BEGIN IMMEDIATE.
+    // Assim, duas requisições concorrentes não conseguem devolver a mesma sessão.
+    if (m.tipo === 'estornosPacote') {
+      const d = m.dados;
+      if (m.apagado || typeof d.consumoId !== 'string' || typeof d.motivo !== 'string' || d.motivo.trim().length < 3) {
+        throw new Error('estorno de pacote inválido');
+      }
+      const linhaConsumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.consumoId);
+      if (!linhaConsumo) throw new Error('consumo original não encontrado');
+      const consumo = ler(linhaConsumo);
+      if (!['conclusao', 'falta_decidida'].includes(consumo.tipo || 'conclusao')) throw new Error('tipo de consumo não pode ser estornado');
+      if (typeof consumo.pacoteId !== 'string' || typeof consumo.clienteId !== 'string') throw new Error('consumo sem vínculo íntegro');
+      if (d.pacoteId && d.pacoteId !== consumo.pacoteId) throw new Error('estorno não pertence ao pacote do consumo');
+      if (d.clienteId && d.clienteId !== consumo.clienteId) throw new Error('estorno não pertence à cliente do consumo');
+      const linhaPacote = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND id = ? AND apagado = 0").get(usuarioId, consumo.pacoteId);
+      if (!linhaPacote) throw new Error('contrato do consumo não encontrado');
+      const pacote = ler(linhaPacote);
+      if (pacote.clienteId !== consumo.clienteId) throw new Error('cliente do consumo não corresponde ao contrato');
+      const jaEstornado = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId)
+        .some((r) => ler(r).consumoId === d.consumoId);
+      if (jaEstornado) throw new Error('este consumo já foi estornado');
+      const agora = new Date().toISOString();
+      m = { ...m, dados: {
+        ...d,
+        pacoteId: consumo.pacoteId,
+        clienteId: consumo.clienteId,
+        registradoEm: agora,
+        responsavel: responsavel || (porEquipe ? 'funcionaria' : 'dona'),
+      } };
+    }
     // Só aceita se for mais novo que o que já existe (último a editar vence).
     const atual = q('SELECT atualizado, dados, apagado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
     if (atual && atual.atualizado >= m.atualizado) return false;
@@ -404,7 +434,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       }
       if (Math.round((estornado + noLote) * 100) > Math.round(recebido.valor * 100)) return 'estorno maior que o recebimento original';
     }
-    if (TIPOS_ACRESCIMO.has(m.tipo) && ['contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'].includes(m.tipo)) {
+    if (TIPOS_ACRESCIMO.has(m.tipo) && ['contratosPacote', 'consumosPacote', 'intencoesRenovacao'].includes(m.tipo)) {
       const d = m.dados;
       if (typeof d.clienteId !== 'string' || !d.clienteId) return 'pacote sem cliente';
     }
@@ -416,22 +446,41 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     }
     if (m.tipo === 'consumosPacote') {
       const d = m.dados;
-      if (typeof d.pacoteId !== 'string' || typeof d.atendimentoId !== 'string') return 'consumo de pacote sem vínculo';
+      const tipoConsumo = d.tipo || 'conclusao';
+      if (typeof d.pacoteId !== 'string' || typeof d.clienteId !== 'string') return 'consumo de pacote sem vínculo';
+      if (tipoConsumo === 'conclusao' && typeof d.atendimentoId !== 'string') return 'consumo de atendimento sem vínculo';
+      if (tipoConsumo === 'falta_decidida' && typeof d.agendamentoId !== 'string') return 'consumo por falta sem agendamento';
+      if (!['conclusao', 'falta_decidida'].includes(tipoConsumo)) return 'tipo de consumo inválido';
       const contrato = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.pacoteId);
       const novoContrato = mudancasDoLote.find((x) => x.tipo === 'contratosPacote' && x.id === d.pacoteId);
       if (!contrato && !novoContrato) return 'pacote do consumo não encontrado';
       const p = contrato ? ler(contrato) : novoContrato.dados;
+      if (p.clienteId !== d.clienteId) return 'cliente do consumo não corresponde ao contrato';
+      if (tipoConsumo === 'falta_decidida') {
+        const agendamento = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND id = ? AND apagado = 0").get(usuarioId, d.agendamentoId);
+        const novoAgendamento = mudancasDoLote.find((x) => x.tipo === 'agendamentos' && x.id === d.agendamentoId && !x.apagado);
+        if (!agendamento && !novoAgendamento) return 'agendamento da falta não encontrado';
+        const ag = agendamento ? ler(agendamento) : novoAgendamento.dados;
+        if (ag.clienteId !== d.clienteId) return 'cliente do consumo não corresponde à falta';
+        if (ag.pacoteFaltaPacoteId && ag.pacoteFaltaPacoteId !== d.pacoteId) return 'pacote do consumo não corresponde à falta';
+      }
       const validade = p.validadeEm || p.validade;
       if (validade && !p.validadeAnterior && (validade.length === 10 ? `${validade}T23:59:59.999Z` : validade) < new Date().toISOString() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
       const gravados = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
         .map((r) => ({ ...ler(r), id: r.id })).filter((r) => r.pacoteId === d.pacoteId && r.tipo !== 'estorno');
-      const estornos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId).map((r) => ler(r)).filter((r) => r.pacoteId === d.pacoteId);
+      const estornos = new Set(q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId)
+        .map((r) => ler(r)).filter((r) => r.pacoteId === d.pacoteId).map((r) => r.consumoId));
       const doLote = mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && x.dados?.pacoteId === d.pacoteId);
-      // Cada consumo conta uma vez, mesmo repetido no lote ou já gravado. O total já inclui o que está sendo validado.
-      const usados = new Set([...gravados.map((r) => r.id), ...doLote.map((x) => x.id)]).size;
-      if (usados - estornos.length > (Number(p.total) || 0)) return 'pacote sem sessão disponível';
-      if (new Set(doLote.filter((x) => x.dados?.atendimentoId === d.atendimentoId).map((x) => x.id)).size > 1) return 'consumo duplicado no lote';
-      if (gravados.some((r) => r.atendimentoId === d.atendimentoId && r.id !== m.id)) return 'este atendimento já consumiu o pacote';
+      // Inclui usos migrados e conta no máximo um estorno por consumo.
+      const usados = (Number(p.usadasMigradas) || 0) + new Set([...gravados.map((r) => r.id), ...doLote.map((x) => x.id)]).size;
+      if (usados - estornos.size > (Number(p.total) || 0)) return 'pacote sem sessão disponível';
+      if (tipoConsumo === 'conclusao') {
+        if (new Set(doLote.filter((x) => (x.dados?.tipo || 'conclusao') === 'conclusao' && x.dados?.atendimentoId === d.atendimentoId).map((x) => x.id)).size > 1) return 'consumo duplicado no lote';
+        if (gravados.some((r) => (r.tipo || 'conclusao') === 'conclusao' && r.atendimentoId === d.atendimentoId && r.id !== m.id)) return 'este atendimento já consumiu o pacote';
+      } else {
+        if (new Set(doLote.filter((x) => x.dados?.tipo === 'falta_decidida' && x.dados?.agendamentoId === d.agendamentoId).map((x) => x.id)).size > 1) return 'falta já consumiu o pacote no lote';
+        if (gravados.some((r) => r.tipo === 'falta_decidida' && r.agendamentoId === d.agendamentoId && r.id !== m.id)) return 'esta falta já consumiu o pacote';
+      }
     }
     if (m.tipo === 'estornosPacote') {
       const d = m.dados;
@@ -519,7 +568,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     guardarCodigo: (usuarioId, codigo) => q('UPDATE usuarios SET codigo = ? WHERE id = ?').run(codigo, usuarioId),
 
     /** Recebe mudanças do aparelho e devolve tudo que mudou desde a revisão `desde`. */
-    sincronizar(usuarioId, desde, mudancas, permissao = null, { parcial = false } = {}) {
+    sincronizar(usuarioId, desde, mudancas, permissao = null, { parcial = false, responsavel = null } = {}) {
       if (mudancas.length > MAX_MUDANCAS) throw new Error('mudanças demais de uma vez');
       // Funcionária: só lê/escreve os tipos permitidos e não apaga cliente nem atendimento (as mudanças proibidas são ignoradas).
       let recusados = 0;
@@ -580,7 +629,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
               m = { ...m, dados };
             }
           }
-          const r = gravar(usuarioId, m, !!permissao);
+          const r = gravar(usuarioId, m, !!permissao, responsavel);
           if (r) { aceitos++; const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 }); k[r]++; }
           } catch (e) {
             // Falha do próprio banco não é culpa do registro: derruba o pedido inteiro.
