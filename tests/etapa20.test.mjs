@@ -47,6 +47,8 @@ test('pacote: validade em data civil respeita o fuso do salão até o fim do dia
   assert.equal(pacoteExpirado('2026-12-28', 'America/Sao_Paulo', new Date('2026-12-29T02:00:00.000Z')), false);
   assert.equal(pacoteExpirado('2026-12-28', 'America/Sao_Paulo', new Date('2026-12-29T03:00:00.000Z')), true);
   assert.equal(pacoteExpirado('2026-12-28', 'Pacific/Honolulu', new Date('2026-12-29T05:00:00.000Z')), false);
+  assert.equal(pacoteExpirado('2026-12-28T23:59:59-03:00', 'America/Sao_Paulo', new Date('2026-12-29T02:59:59.000Z')), false);
+  assert.equal(pacoteExpirado('2026-12-28T23:59:59-03:00', 'America/Sao_Paulo', new Date('2026-12-29T03:00:00.000Z')), true);
 });
 test('caixa: gift card cobre só parte, o restante entra pela forma escolhida', () => {
   const a = { data: D, valor: 100, pagamento: 'Gift card', giftValor: 40, pagamentoRestante: 'PIX' };
