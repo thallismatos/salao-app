@@ -209,9 +209,20 @@ function decidirSinal(ag) {
           valorDepois: ag.sinal - valorRetido,
         },
       };
-      await db.salvar('agendamentos', novo);
+      const existente = st.recebimentos.find((r) => r.agendamentoId === ag.id);
+      const dataRecebimento = ag.sinalRecebidoEm ? new Date(ag.sinalRecebidoEm).toLocaleDateString('sv-SE') : hoje();
+      const recebimentoLegado = existente || { id: novoId(), agendamentoId: ag.id, valor: ag.sinal, metodo: 'PIX', data: dataRecebimento, recebidoEm: ag.sinalRecebidoEm || Date.now(), origem: 'sinal-agendamento' };
+      const devolvido = Math.max(0, Math.round((ag.sinal - valorRetido) * 100) / 100);
+      const estorno = devolvido > 0 ? { id: novoId(), recebimentoId: recebimentoLegado.id, agendamentoId: ag.id, valor: devolvido, metodo: 'PIX', data: hoje(), motivo: v.motivo.trim(), registradoEm: new Date().toISOString() } : null;
+      const operacoes = [];
+      if (!existente) operacoes.push({ loja: 'recebimentos', obj: recebimentoLegado });
+      if (estorno) operacoes.push({ loja: 'estornos', obj: estorno });
+      operacoes.push({ loja: 'agendamentos', obj: novo });
+      const gravados = await db.salvarLote(operacoes);
+      if (!existente) st.recebimentos.push(gravados[0]);
+      if (estorno) st.estornos.push(gravados.find((r) => r.id === estorno.id));
       app.render();
-      aviso('Decisão registrada na trilha do agendamento.');
+      aviso('Decisão registrada na trilha do agendamento e no financeiro.');
     },
   });
 }
@@ -255,7 +266,16 @@ const blocoSinal = (ag, aoMudar) => ag.sinal > 0 && h('div', { class: 'cartao de
   ag.sinalEstado === 'aguardando_decisao' && h('p', { class: 'pequeno neg', id: 'sinal-aguardando' }, 'Sinal: aguardando decisão da dona. Nada foi devolvido ou retido.'),
   ag.sinalEstado && ag.sinalEstado !== 'aguardando_decisao' && h('p', { class: 'muted pequeno' }, `Decisão do sinal: ${ag.sinalEstado}.`),
   ag.sinalEstado === 'aguardando_decisao' && ehDona() && h('button', { class: 'sec pequeno', id: 'btn-decidir-sinal', onclick: () => decidirSinal(ag) }, 'Decidir sinal'),
-  h('button', { class: 'sec pequeno', id: 'btn-sinal', onclick: async () => { await db.salvar('agendamentos', { ...ag, sinalRecebidoEm: ag.sinalRecebidoEm ? null : Date.now() }); aoMudar(); } }, ag.sinalRecebidoEm ? 'Desfazer "sinal recebido"' : 'Marcar sinal recebido'));
+  h('button', { class: 'sec pequeno', id: 'btn-sinal', disabled: !!ag.sinalRecebidoEm || st.recebimentos.some((r) => r.agendamentoId === ag.id), onclick: async () => {
+    if (ag.sinalRecebidoEm || st.recebimentos.some((r) => r.agendamentoId === ag.id)) { aviso('Este sinal já possui registro financeiro. Não é possível desfazer o recebimento por aqui.'); return; }
+    const recebidoEm = Date.now();
+    const [recebimento] = await db.salvarLote([
+      { loja: 'recebimentos', obj: { id: novoId(), agendamentoId: ag.id, valor: ag.sinal, metodo: 'PIX', data: hoje(), recebidoEm, origem: 'sinal-agendamento' } },
+      { loja: 'agendamentos', obj: { ...ag, sinalRecebidoEm: recebidoEm } },
+    ]);
+    st.recebimentos.push(recebimento);
+    aoMudar();
+  } }, ag.sinalRecebidoEm || st.recebimentos.some((r) => r.agendamentoId === ag.id) ? 'Sinal recebido' : 'Marcar sinal recebido'));
 
 function detalhe(ag) {
   const c = clientePorId(ag.clienteId);
