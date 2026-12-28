@@ -310,6 +310,9 @@ export function exportarCliente(c) {
     atendimentos: st.atendimentos.filter((a) => a.clienteId === c.id),
     agendamentos: st.agendamentos.filter((a) => a.clienteId === c.id),
     fotos: fotosDa(c),
+    contratosPacote: st.contratosPacote,
+    consumosPacote: st.consumosPacote,
+    intencoesRenovacao: st.intencoesRenovacao,
   });
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(pacote, null, 2)], { type: 'application/json' })), download: `dados-${c.nome.split(' ')[0].toLowerCase()}.json` });
   document.body.append(a); a.click(); a.remove();
