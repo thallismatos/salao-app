@@ -195,6 +195,49 @@ await teste('após descartar duplicidade local, sincronização recupera o estor
   assert.equal(r.canonicoLimpo, true);
 });
 
+await teste('sincronização substitui autoria e data locais pelos campos canônicos do servidor', async () => {
+  const r = await p.evaluate(async () => {
+    const db = await import('/src/db.js');
+    const sync = await import('/src/sync.js');
+    await sync.encerrarSessao(true);
+    await sync.cadastrar('estorno-autoria@teste.com', 'senha12345', 'Salão Autoria');
+    await db.salvar('clientes', { id: 'cli-aut', nome: 'Cliente Autoria' });
+    await db.salvar('agendamentos', {
+      id: 'ag-aut', clienteId: 'cli-aut', data: '2026-12-28', hora: '11:00', duracao: 60,
+      status: 'Faltou', pacoteFaltaPacoteId: 'pac-aut',
+    });
+    await db.salvar('contratosPacote', {
+      id: 'pac-aut', clienteId: 'cli-aut', nome: 'Pacote', total: 4, preco: 200,
+      contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31',
+    });
+    await db.salvar('consumosPacote', {
+      id: 'cons-aut', clienteId: 'cli-aut', pacoteId: 'pac-aut', agendamentoId: 'ag-aut',
+      tipo: 'falta_decidida', data: '2026-12-28',
+    });
+    await sync.sincronizar();
+    await db.salvar('estornosPacote', {
+      id: 'est-aut', consumoId: 'cons-aut', motivo: 'Correção administrativa',
+      responsavel: 'Pessoa adulterada', registradoEm: '1999-01-01T00:00:00.000Z',
+    });
+    await sync.sincronizar();
+    const estorno = (await db.listar('estornosPacote')).find((x) => x.id === 'est-aut');
+    return {
+      estado: sync.estadoSync(),
+      responsavel: estorno?.responsavel,
+      registradoEm: estorno?.registradoEm,
+      pacoteId: estorno?.pacoteId,
+      clienteId: estorno?.clienteId,
+      sujo: estorno?.sujo,
+    };
+  });
+  assert.equal(r.estado, 'ok');
+  assert.equal(r.responsavel, 'estorno-autoria@teste.com');
+  assert.notEqual(r.registradoEm, '1999-01-01T00:00:00.000Z');
+  assert.equal(r.pacoteId, 'pac-aut');
+  assert.equal(r.clienteId, 'cli-aut');
+  assert.equal(r.sujo, 0);
+});
+
 await teste('contas diferentes ficam isoladas', async () => {
   const r = await p.evaluate(async () => {
     const db = await import('/src/db.js');
