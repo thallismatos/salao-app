@@ -1,37 +1,40 @@
-// Diagnóstico da Etapa 20: executa cada subteste em um processo Node independente.
-// Não altera os testes originais nem mascara falhas. --test-force-exit evita que
-// servidores abertos por um teste que falhou impeçam o diagnóstico seguinte.
+// Diagnóstico individual da Etapa 20 + segurança/privacidade.
+// Descobre os títulos diretamente nos arquivos originais e executa cada teste
+// em um processo Node separado. Não altera nem filtra permanentemente a suíte.
 
 import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 
-const arquivo = 'tests/etapa20.test.mjs';
-const limiteMs = 90_000;
-const casos = [
-  ['mensagens: só com autorização', 'mensagens: só com autorização'],
-  ['caixa: gift card cobre só parte', 'caixa: gift card cobre só parte'],
-  ['caixa: registro antigo sem forma', 'caixa: registro antigo sem forma'],
-  ['caixa: gift card que cobre tudo', 'caixa: gift card que cobre tudo'],
-  ['caixa: restante no fiado', 'caixa: restante no fiado'],
-  ['caixa: crédito + gift card', 'caixa: crédito + gift card'],
-  ['caixa: venda de gift card', 'caixa: venda de gift card'],
-  ['revogação da cliente', 'revogação da cliente é gravada'],
-  ['cartão da cliente sem autorização', 'cartão da cliente sem autorização'],
-  ['token dos links públicos', 'token dos links públicos fica só como hash'],
-  ['configuração: valores inválidos', 'configuração: valores inválidos'],
-  ['servidor não inicia', 'o servidor não inicia'],
-  ['verificar-config', 'verificar-config reprova'],
-  ['controle de requisições por IP', 'controle de requisições por IP'],
-  ['baixar meus dados', 'baixar meus dados inclui'],
+const arquivos = [
+  'tests/etapa20.test.mjs',
+  'tests/server.test.mjs',
+  'tests/seguranca.test.mjs',
+  'tests/seguranca-operacional.test.mjs',
+  'tests/equipe-privacidade.test.mjs',
 ];
+const limiteMs = 90_000;
 
+function descobrirTestes(arquivo) {
+  const fonte = readFileSync(arquivo, 'utf8');
+  // Os títulos atuais da suíte são strings literais em test('título', ...).
+  const encontrados = [...fonte.matchAll(/\btest\s*\(\s*(['"])(.*?)\1\s*,/gs)]
+    .map((m) => m[2]);
+  if (!encontrados.length) {
+    throw new Error(`Nenhum título literal encontrado em ${arquivo}; interrompendo para não declarar cobertura incompleta.`);
+  }
+  return [...new Set(encontrados)].map((titulo) => ({ arquivo, titulo }));
+}
+
+const casos = arquivos.flatMap(descobrirTestes);
 const resultados = [];
-console.log(`Diagnóstico individual da Etapa 20 — ${casos.length} casos`);
-console.log(`Cada caso roda em processo separado; limite de ${limiteMs / 1000}s por caso.\n`);
+console.log(`Diagnóstico individual: ${arquivos.length} arquivos, ${casos.length} testes encontrados.`);
+console.log(`Cada teste roda isoladamente; timeout individual: ${limiteMs / 1000}s.\n`);
 
 for (let i = 0; i < casos.length; i++) {
-  const [rotulo, padrao] = casos[i];
-  console.log(`\n===== [${i + 1}/${casos.length}] ${rotulo} =====`);
+  const { arquivo, titulo } = casos[i];
+  console.log(`\n===== [${i + 1}/${casos.length}] ${arquivo} :: ${titulo} =====`);
   const inicio = Date.now();
+  const padrao = `^${titulo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
   const execucao = spawnSync(process.execPath, [
     '--no-warnings',
     '--test',
@@ -51,16 +54,43 @@ for (let i = 0; i < casos.length; i++) {
   if (saida) process.stdout.write(saida.endsWith('\n') ? saida : saida + '\n');
 
   const timedOut = execucao.error?.code === 'ETIMEDOUT';
-  const ok = execucao.status === 0 && !timedOut;
-  resultados.push({ rotulo, ok, timedOut, status: execucao.status, duracaoMs });
-  console.log(`RESULTADO: ${ok ? 'PASSOU' : timedOut ? 'TIMEOUT' : 'FALHOU'} — ${(duracaoMs / 1000).toFixed(2)}s`);
+  const falhaSpawn = Boolean(execucao.error) && !timedOut;
+  const ok = execucao.status === 0 && !timedOut && !falhaSpawn;
+  const resultado = {
+    arquivo, titulo, resultado: ok ? 'PASSOU' : timedOut ? 'TIMEOUT' : 'FALHOU',
+    status: execucao.status, duracaoMs,
+    erro: execucao.error?.message || null,
+  };
+  resultados.push(resultado);
+  console.log(`RESULTADO: ${resultado.resultado} — ${(duracaoMs / 1000).toFixed(2)}s`);
 }
 
-console.log('\n===== RESUMO DO DIAGNÓSTICO =====');
-for (const r of resultados) {
-  console.log(`${r.ok ? 'PASSOU' : r.timedOut ? 'TIMEOUT' : 'FALHOU'} | ${r.duracaoMs}ms | ${r.rotulo}`);
-}
-const aprovados = resultados.filter((r) => r.ok).length;
-const falhas = resultados.length - aprovados;
-console.log(`TOTAL: ${resultados.length} | PASSOU: ${aprovados} | FALHOU/TIMEOUT: ${falhas}`);
-if (falhas) process.exitCode = 1;
+const aprovados = resultados.filter((r) => r.resultado === 'PASSOU').length;
+const falhas = resultados.filter((r) => r.resultado === 'FALHOU').length;
+const timeouts = resultados.filter((r) => r.resultado === 'TIMEOUT').length;
+const relatorio = {
+  geradoEm: new Date().toISOString(),
+  arquivos,
+  total: resultados.length,
+  aprovados,
+  falhas,
+  timeouts,
+  resultados,
+};
+writeFileSync('diagnostico-etapa20-seguranca.json', JSON.stringify(relatorio, null, 2));
+const resumo = [
+  '# Diagnóstico individual — Etapa 20 + Segurança/Privacidade',
+  '',
+  `- Arquivos: ${arquivos.length}`,
+  `- Testes encontrados: ${resultados.length}`,
+  `- Passaram: ${aprovados}`,
+  `- Falharam: ${falhas}`,
+  `- Timeouts: ${timeouts}`,
+  '',
+  '| Resultado | Duração | Arquivo | Teste |',
+  '|---|---:|---|---|',
+  ...resultados.map((r) => `| ${r.resultado} | ${(r.duracaoMs / 1000).toFixed(2)}s | ${r.arquivo} | ${r.titulo.replaceAll('|', '\\|')} |`),
+].join('\n');
+console.log('\n' + resumo);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, resumo + '\n');
+if (falhas || timeouts) process.exitCode = 1;
