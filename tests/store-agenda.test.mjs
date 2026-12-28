@@ -352,7 +352,7 @@ test('contrato moderno não pode ser excluído nem ter identidade alterada após
   const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
   const agora = Date.now();
   const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
-  const contrato = { clienteId: 'c1', nome: 'Manutenção', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' };
+  const contrato = { clienteId: 'c1', nome: 'Manutenção', total: 4, usadasMigradas: 1, preco: 200, contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31' };
   try {
     banco.sincronizar(usuarioId, 0, [
       m('clientes', 'c1', { nome: 'Ana' }),
@@ -368,7 +368,12 @@ test('contrato moderno não pode ser excluído nem ter identidade alterada após
       () => banco.sincronizar(usuarioId, 0, [m('contratosPacote', 'p1', { ...contrato, total: 6 }, 4)]),
       /identidade e quantidade do contrato não podem mudar/,
     );
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [m('contratosPacote', 'p1', { ...contrato, usadasMigradas: 2 }, 5)]),
+      /identidade e quantidade do contrato não podem mudar/,
+    );
     assert.equal(banco.lista(usuarioId, 'contratosPacote')[0].total, 4);
+    assert.equal(banco.lista(usuarioId, 'contratosPacote')[0].usadasMigradas, 1);
   } finally {
     banco.fechar(); rmSync(dir, { recursive: true, force: true });
   }
