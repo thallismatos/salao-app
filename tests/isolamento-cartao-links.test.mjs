@@ -171,11 +171,11 @@ test('cartão público não expõe saldo de crédito nem valores financeiros ind
     const agora = Date.now();
     const salvo = await sincronizar(c, dona.token, [
       registro('config', 'regras', { salao: 'Studio Cartão', whatsapp: '(21) 90000-0000', visitasPremio: 3, premio: 'Nail art' }, agora),
-      registro('clientes', 'cliente-cartao', { nome: 'Maria Souza', telefone: '(21) 98888-7777', token: 'tokenCartao12345', credito: 123.45 }, agora),
+      registro('clientes', 'cliente-cartao', { nome: 'Maria Souza', telefone: '(21) 98888-7777', token: 'tokencartao12345', credito: 123.45 }, agora),
       registro('atendimentos', 'at-cartao-1', { clienteId: 'cliente-cartao', data: '2026-12-01', servico: 'Manicure', valor: 80, pagamento: 'PIX' }, agora + 1),
     ]);
     assert.equal(salvo.status, 200);
-    const r = await c.chamar('GET', '/api/publico/cartao/tokenCartao12345');
+    const r = await c.chamar('GET', '/api/publico/cartao/tokencartao12345');
     assert.equal(r.status, 200);
     assert.equal(r.dados.nome, 'Maria');
     assert.equal(r.dados.carimbos, 1);
@@ -195,7 +195,7 @@ test('links públicos de horário preservam consulta e confirmação, mas bloque
   const c = await subir();
   try {
     const dona = await criarConta(c, 'horarios@teste.com', 'Studio Horários');
-    const tokenHorario = 'tokenHorario12345';
+    const tokenHorario = 'tokenhorario12345';
     const gravado = await sincronizar(c, dona.token, [
       registro('agendamentos', 'ag-link-1', {
         token: tokenHorario, clienteId: 'cliente-1', data: '2030-05-10', hora: '10:00',
