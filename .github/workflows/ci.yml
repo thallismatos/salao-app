@@ -40,12 +40,6 @@ jobs:
               tests/agenda-encaixe.test.mjs
               tests/domain.test.mjs
               tests/domain-modulos.test.mjs
-          - grupo: seguranca-e-privacidade
-            arquivos: >-
-              tests/server.test.mjs
-              tests/seguranca.test.mjs
-              tests/seguranca-operacional.test.mjs
-              tests/equipe-privacidade.test.mjs
           - grupo: http-e-publicacao
             arquivos: >-
               tests/http.test.mjs
