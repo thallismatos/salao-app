@@ -122,12 +122,13 @@ async function mudarStatus(ag, status) {
 function abrirCancelamento(ag) {
   if (ag.status === 'Concluído') { aviso('Atendimento concluído não pode ser cancelado sem correção autorizada.'); return; }
   if (ag.status === 'Cancelado') { aviso('Este horário já está cancelado.'); return; }
+  const sinalRecebido = !!ag.sinalRecebidoEm || st.recebimentos.some((x) => x.agendamentoId === ag.id);
   const calc = antecedenciaCancelamento(ag);
   const rotulo = calc?.categoria === 'no_limite_exato' ? 'No limite exato de 24 h'
     : calc?.categoria === 'menos_de_24h' ? 'Menos de 24 h'
     : calc?.categoria === 'mais_de_24h' ? 'Mais de 24 h'
     : 'Antecedência indisponível';
-  const sugestao = ag.sinalRecebidoEm && ag.sinal > 0
+  const sugestao = sinalRecebido && ag.sinal > 0
     ? (calc?.categoria === 'menos_de_24h' ? 'Sugestão: reter o sinal; a dona decide.'
       : calc?.categoria === 'mais_de_24h' ? 'Sugestão: devolver o sinal; a dona decide.'
       : 'Sem sugestão automática no limite exato.')
@@ -139,7 +140,7 @@ function abrirCancelamento(ag) {
       { nome: 'procedimentoInfo', rotulo: 'Procedimento', valor: ag.servico || 'Não informado', obrigatorio: false },
       { nome: 'horarioInfo', rotulo: 'Data e hora', valor: `${fmtData(ag.data)} às ${ag.hora}`, obrigatorio: false },
       { nome: 'valorInfo', rotulo: 'Valor total', valor: ag.valor ? fmtBRL(ag.valor) : 'Não informado', obrigatorio: false },
-      { nome: 'sinalInfo', rotulo: 'Sinal recebido', valor: ag.sinalRecebidoEm && ag.sinal ? fmtBRL(ag.sinal) : 'Sem sinal recebido', obrigatorio: false },
+      { nome: 'sinalInfo', rotulo: 'Sinal recebido', valor: sinalRecebido && ag.sinal ? fmtBRL(ag.sinal) : 'Sem sinal recebido', obrigatorio: false },
       { nome: 'antecedenciaInfo', rotulo: 'Antecedência', valor: rotulo, dica: sugestao, obrigatorio: false },
       { nome: 'motivo', rotulo: 'Motivo', tipo: 'select', opcoes: ['Solicitação da cliente', 'Indisponibilidade da profissional', 'Problema operacional', 'Emergência', 'Saúde', 'Reagendamento', 'Outro'], obrigatorio: true },
       { nome: 'obs', rotulo: 'Observação', tipo: 'area' },
@@ -157,7 +158,7 @@ function abrirCancelamento(ag) {
         cancelamentoObs: (v.obs || '').trim(),
         cancelamentoResponsavel: st.conta?.nome || st.conta?.email || 'Equipe',
         cancelamentoAntecedencia: { categoria: calc?.categoria || null, calculadoEm: new Date(agora).toISOString() },
-        ...(ag.sinalRecebidoEm && ag.sinal > 0 ? {
+        ...(sinalRecebido && ag.sinal > 0 ? {
           sinalEstado: 'aguardando_decisao',
           cancelamentoFinanceiro: { estado: 'aguardando_decisao', decisaoEm: null, motivo: null, valorAntes: ag.sinal, valorDepois: ag.sinal },
         } : {}),
@@ -172,7 +173,7 @@ function abrirCancelamento(ag) {
 
 function decidirSinal(ag) {
   if (!ehDona()) { aviso('Só a dona pode decidir sobre o sinal.'); return; }
-  if (!ag.sinalRecebidoEm || ag.sinal <= 0) { aviso('Não há sinal recebido neste agendamento.'); return; }
+  if ((!ag.sinalRecebidoEm && !st.recebimentos.some((r) => r.agendamentoId === ag.id)) || ag.sinal <= 0) { aviso('Não há sinal recebido neste agendamento.'); return; }
   formulario({
     titulo: 'Decidir sobre o sinal',
     campos: [
@@ -210,7 +211,7 @@ function decidirSinal(ag) {
         },
       };
       const existente = st.recebimentos.find((r) => r.agendamentoId === ag.id);
-      const dataRecebimento = ag.sinalRecebidoEm ? new Date(ag.sinalRecebidoEm).toLocaleDateString('sv-SE') : hoje();
+      const dataRecebimento = existente?.data || (ag.sinalRecebidoEm ? new Date(ag.sinalRecebidoEm).toLocaleDateString('sv-SE') : hoje());
       const recebimentoLegado = existente || { id: novoId(), agendamentoId: ag.id, valor: ag.sinal, metodo: 'PIX', data: dataRecebimento, recebidoEm: ag.sinalRecebidoEm || Date.now(), origem: 'sinal-agendamento' };
       const devolvido = Math.max(0, Math.round((ag.sinal - valorRetido) * 100) / 100);
       const estorno = devolvido > 0 ? { id: novoId(), recebimentoId: recebimentoLegado.id, agendamentoId: ag.id, valor: devolvido, metodo: 'PIX', data: hoje(), motivo: v.motivo.trim(), registradoEm: new Date().toISOString() } : null;
@@ -266,7 +267,7 @@ const blocoSinal = (ag, aoMudar) => ag.sinal > 0 && h('div', { class: 'cartao de
   ag.sinalEstado === 'aguardando_decisao' && h('p', { class: 'pequeno neg', id: 'sinal-aguardando' }, 'Sinal: aguardando decisão da dona. Nada foi devolvido ou retido.'),
   ag.sinalEstado && ag.sinalEstado !== 'aguardando_decisao' && h('p', { class: 'muted pequeno' }, `Decisão do sinal: ${ag.sinalEstado}.`),
   ag.sinalEstado === 'aguardando_decisao' && ehDona() && h('button', { class: 'sec pequeno', id: 'btn-decidir-sinal', onclick: () => decidirSinal(ag) }, 'Decidir sinal'),
-  h('button', { class: 'sec pequeno', id: 'btn-sinal', disabled: !!ag.sinalRecebidoEm || st.recebimentos.some((r) => r.agendamentoId === ag.id), onclick: async () => {
+  ehDona() && h('button', { class: 'sec pequeno', id: 'btn-sinal', disabled: !!ag.sinalRecebidoEm || st.recebimentos.some((r) => r.agendamentoId === ag.id), onclick: async () => {
     if (ag.sinalRecebidoEm || st.recebimentos.some((r) => r.agendamentoId === ag.id)) { aviso('Este sinal já possui registro financeiro. Não é possível desfazer o recebimento por aqui.'); return; }
     const recebidoEm = Date.now();
     const [recebimento] = await db.salvarLote([
