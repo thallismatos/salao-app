@@ -16,8 +16,15 @@ await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${srv.address().port}`;
 const browser = await chromium.launch();
 const erros = [];
-const vigiar = (p) => { vigiar2(p); p.on('pageerror', (e) => erros.push(String(e))); p.on('console', (m) => m.type() === 'error' && erros.push(m.text())); };
-const vigiar2 = (p) => p.on('response', async (r) => { if (r.status() === 400) console.log('HTTP400', r.url(), (await r.text().catch(() => '')).slice(0, 200)); });
+// 4xx fazem parte dos cenários negativos (consentimento, login e permissões).
+// O teste registra erros JavaScript e respostas 5xx, que indicam falhas inesperadas.
+const vigiar = (p) => {
+  p.on('pageerror', (e) => erros.push(String(e)));
+  p.on('console', (m) => m.type() === 'error' && !/Failed to load resource: the server responded with a status of 4\\d\\d/.test(m.text()) && erros.push(m.text()));
+  p.on('response', async (r) => {
+    if (r.status() >= 500) erros.push(`HTTP${r.status()} ${r.url()} ${(await r.text().catch(() => '')).slice(0, 200)}`);
+  });
+};
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 const p = await ctx.newPage(); vigiar(p);
 const foto = (pg, nome) => pg.screenshot({ path: join(fotos, nome + '.png') });
@@ -71,8 +78,8 @@ await pub.goto(`${base}/c/${link}`);
 await pub.waitForSelector('.fidelidade');
 await foto(pub, '06-cartao-publico');
 await semRolagemLateral(pub, 'cartao publico');
-const slug = await p.evaluate(async () => { const m = await import('/src/db.js'); const c = (await m.listar('config'))[0]; return c?.slug || c?.dados?.slug; });
-console.log('slug', slug);
+const slug = await p.evaluate(async () => (await import('/src/estado.js')).st.conta.slug);
+assert.ok(slug, 'slug da conta autenticada');
 
 // modo escuro
 const esc = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' });
