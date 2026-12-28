@@ -221,6 +221,10 @@ test('estorno de pacote deriva vínculos e autoria no servidor e impede duplicid
     assert.ok(evento);
     assert.equal(JSON.parse(evento.detalhe).responsavel, 'dona@exemplo.com');
     assert.equal(banco.lista(usuarioId, 'estornosPacote').length, 1);
+    assert.equal(banco.lista(usuarioId, 'atendimentos').length, 1, 'o atendimento original permanece');
+    assert.equal(banco.lista(usuarioId, 'atendimentos')[0].valor, 50, 'o valor do atendimento não muda');
+    assert.equal(banco.lista(usuarioId, 'recebimentos').length, 0, 'o estorno de sessão não cria movimentação financeira');
+    assert.equal(banco.lista(usuarioId, 'contratosPacote')[0].total, 4, 'o total contratado não muda');
   } finally {
     banco.fechar(); rmSync(dir, { recursive: true, force: true });
   }
