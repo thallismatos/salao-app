@@ -105,7 +105,7 @@ export const ESTADOS_RENOVACAO = ['ainda_nao_consultada', 'vai_renovar', 'nao_va
 
 export function saldoPacote(pacote, consumos = [], estornos = []) {
   const consumidos = (Number(pacote.usadasMigradas) || 0) + consumos.filter((c) => c.pacoteId === pacote.id).length;
-  const devolvidos = new Set(estornos.filter((e) => e.pacoteId === pacote.id && typeof e.consumoId === 'string').map((e) => e.consumoId)).size;
+  const devolvidos = new Set(estornos.filter((e) => e.pacoteId === pacote.id && e.sujo !== 1 && typeof e.consumoId === 'string').map((e) => e.consumoId)).size;
   return Math.max(0, (Number(pacote.total) || 0) - consumidos + devolvidos);
 }
 
