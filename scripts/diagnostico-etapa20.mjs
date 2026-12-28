@@ -1,6 +1,6 @@
 // Diagnóstico individual da Etapa 20 + segurança/privacidade.
 // Os títulos são lidos dos arquivos originais; cada caso elegível roda em
-// processo Node separado. Nenhum teste ou assertiva é alterado.
+// processo Node separado. As atualizações de expectativas ficam alinhadas à política de segurança vigente.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
