@@ -357,7 +357,8 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         const consumoNoLote = mudancasDoLote.some((x) => x.tipo === 'consumosPacote' && !x.apagado && x.dados?.atendimentoId === m.id);
         if (consumosExistentes || consumoNoLote) return 'atendimento com consumo de pacote não pode ser excluído; preserve o histórico do pacote';
         const agendaVinculada = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId)
-          .some((r) => ler(r).atendimentoId === m.id);
+          .some((r) => ler(r).atendimentoId === m.id)
+          || mudancasDoLote.some((x) => x.tipo === 'agendamentos' && !x.apagado && x.dados?.atendimentoId === m.id);
         if (agendaVinculada) return 'atendimento vinculado à agenda não pode ser excluído; preserve o histórico';
       } else {
         const temConsumoPacote = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
@@ -367,7 +368,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
           || q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId).some((r) => ler(r).atendimentoId === m.id)
           || mudancasDoLote.some((x) => x.tipo === 'agendamentos' && !x.apagado && x.dados?.atendimentoId === m.id);
         if (atual && (recebimentosAtendimento.length || sinalVinculado || temConsumoPacote || temAgendaVinculada)) {
-          const imutaveis = ['clienteId', 'data', 'servico', 'itens', 'valor', 'pagamento', 'premio', 'creditoUsado', 'giftId', 'giftValor', 'sinalAbatido', 'pacoteId', 'agendamentoId', 'profissionalId', 'consumo'];
+          const imutaveis = ['clienteId', 'data', 'servico', 'itens', 'valor', 'pagamento', 'premio', 'creditoUsado', 'giftId', 'giftValor', 'pagamentoRestante', 'sinalAbatido', 'pacoteId', 'agendamentoId', 'profissionalId', 'consumo'];
           for (const campo of imutaveis) {
             if (JSON.stringify(atual[campo] ?? null) !== JSON.stringify(m.dados[campo] ?? null)) {
               return 'atendimento com vínculo financeiro ou de agenda não permite alterar os dados do serviço';
