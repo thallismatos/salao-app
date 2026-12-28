@@ -58,3 +58,20 @@ test('controller público mantém o contrato de consulta do cartão', async () =
   assert.deepEqual(chamadas[0], ['limitar', 'pub:127.0.0.1', 90, 60_000]);
   assert.deepEqual(chamadas[1], ['registroPorToken', 'clientes', 'tokenabc23456']);
 });
+
+
+test('token público do cartão não autoriza exportação de dados pessoais', async () => {
+  const { tratar } = montar();
+  await assert.rejects(
+    () => tratar({ method: 'GET' }, resposta(), new URL('http://local/api/publico/meus-dados/tokenabc23456'), '127.0.0.1'),
+    { status: 403 },
+  );
+});
+
+test('token público do cartão não pode reativar consentimento de mensagens', async () => {
+  const { tratar } = montar({ corpoJson: async () => ({ voltar: true }) });
+  await assert.rejects(
+    () => tratar({ method: 'POST' }, resposta(), new URL('http://local/api/publico/parar/tokenabc23456'), '127.0.0.1'),
+    { status: 403 },
+  );
+});
