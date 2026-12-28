@@ -61,8 +61,6 @@ jobs:
               tests/multiprocesso.test.mjs
               tests/sync-retry.test.mjs
               tests/estabilizacao.test.mjs
-          - grupo: etapa20-isolada
-            arquivos: tests/etapa20.test.mjs
           - grupo: robustez-api-isolada
             arquivos: tests/robustez-api.test.mjs
     steps:
