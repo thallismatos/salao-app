@@ -355,6 +355,8 @@ function blocoPacotes(c) {
               onclick: async () => {
                 if (!confirm('Descartar esta correção rejeitada somente deste aparelho? O consumo original será mantido.')) return;
                 await db.descartarPendente('estornosPacote', estorno.id);
+                // Reconsulta o histórico remoto: a revisão pode já ter avançado quando o servidor recusou o ID local duplicado.
+                await db.gravarMeta('rev', 0);
                 await sync.sincronizar();
                 await carregar();
                 app.render();
