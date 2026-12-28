@@ -51,7 +51,7 @@ export function abrirEdicaoAtendimento(a) {
       { nome: 'nota', rotulo: 'Nota da cliente (1 a 5)', tipo: 'select', opcoes: NOTAS.map(([valor, rotulo]) => ({ valor, rotulo })), valor: String(a.nota || '') },
       { nome: 'comentario', rotulo: 'O que ela disse (opcional)', tipo: 'area', valor: a.comentario || '' },
     ],
-    rodape: h('div', { class: 'coluna' }, temVinculos ? h('p', { class: 'muted pequeno' }, 'Data, serviço, valor e forma de pagamento estão protegidos porque este atendimento possui recebimento, consumo de pacote ou vínculo com a agenda. Para corrigir dados financeiros, preserve o histórico e faça o ajuste pelo fluxo correspondente.') : null, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}.`) : null, botaoRecibo(a)),
+    rodape: h('div', { class: 'coluna' }, temVinculos ? h('p', { class: 'muted pequeno' }, 'Data, serviço, valor e forma de pagamento estão protegidos porque este atendimento possui recebimento, consumo de pacote ou vínculo com a agenda. Qualquer correção precisa preservar o histórico financeiro e do serviço.') : null, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}.`) : null, botaoRecibo(a)),
     aoSalvar: async (v) => {
       const multi = a.itens?.length > 1;
       const valor = multi || temVinculos ? a.valor : parseValor(v.valor);
