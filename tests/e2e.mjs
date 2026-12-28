@@ -48,6 +48,23 @@ await foto(p, '01b-codigo');
 assert.equal(await p.locator('text=Pronto, guardei').isDisabled(), true);
 await p.check('#codigo-guardei'); await p.click('text=Pronto, guardei');
 await p.waitForSelector('#abas a');
+
+// Uma falha ao gravar a segunda loja precisa reverter também a primeira.
+const rollbackLote = await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  let rejeitou = false;
+  try {
+    await db.salvarLote([
+      { loja: 'clientes', obj: { id: 'teste-rollback-lote', nome: 'Não deve persistir' } },
+      { loja: 'atendimentos', obj: { id: 'teste-rollback-atendimento', valor: 1, naoClonavel: () => {} } },
+    ]);
+  } catch { rejeitou = true; }
+  await new Promise((ok) => setTimeout(ok, 0));
+  return { rejeitou, persistiu: (await db.listar('clientes')).some((x) => x.id === 'teste-rollback-lote') };
+});
+assert.equal(rollbackLote.rejeitou, true, 'a segunda gravação inválida deve falhar');
+assert.equal(rollbackLote.persistiu, false, 'a primeira loja também deve sofrer rollback');
+console.log('OK - lote IndexedDB é atômico em falha');
 await p.waitForTimeout(500);
 await foto(p, '02-inicio-vazio');
 
