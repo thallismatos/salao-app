@@ -208,6 +208,9 @@ test('estorno de pacote deriva vínculos e autoria no servidor e impede duplicid
     assert.equal(estorno.clienteId, 'c1');
     assert.equal(estorno.responsavel, 'dona@exemplo.com');
     assert.notEqual(estorno.registradoEm, '1999-01-01T00:00:00.000Z');
+    assert.doesNotThrow(() => banco.sincronizar(usuarioId, 0, [
+      m('estornosPacote', 'est1', { consumoId: 'cons1', motivo: 'Reenvio idempotente' }, 5),
+    ]), 'o mesmo ID não deve criar nem rejeitar um segundo estorno');
     assert.throws(
       () => banco.sincronizar(usuarioId, 0, [m('estornosPacote', 'est2', { consumoId: 'cons1', motivo: 'Segunda tentativa' }, 4)]),
       /já foi estornado/,
