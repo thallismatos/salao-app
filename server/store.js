@@ -222,7 +222,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         const anterior = ler(atualContrato);
         const possuiConsumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
           .some((r) => ler(r).pacoteId === m.id);
-        if (possuiConsumo && ['clienteId', 'total', 'preco', 'contratadoEm', 'migradoDe'].some((campo) => anterior[campo] !== m.dados[campo])) {
+        if (possuiConsumo && ['clienteId', 'total', 'usadasMigradas', 'preco', 'contratadoEm', 'migradoDe'].some((campo) => anterior[campo] !== m.dados[campo])) {
           throw new Error('dados de identidade e quantidade do contrato não podem mudar após consumo de sessões');
         }
       }
