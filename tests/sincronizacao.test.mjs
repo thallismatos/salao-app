@@ -76,3 +76,24 @@ test('controller devolve HTTP 409 para conflito de agenda na sincronização', a
     (falha) => falha.status === 409 && falha.message === 'Conflito de agenda' && falha.extra?.conflito?.id === 'ag-1',
   );
 });
+
+
+test('controller rejeita tentativa de estorno de pacote por funcionária com HTTP 403', async () => {
+  let chamouBanco = false;
+  const { tratar } = montar({
+    usuarioLogado: () => ({ id: 'conta-1', email: 'ana@exemplo.com', func: { nome: 'Ana' } }),
+    corpoJson: async () => ({
+      desde: 0,
+      mudancas: [{ tipo: 'estornosPacote', id: 'e1', atualizado: Date.now(), apagado: false, dados: { consumoId: 'c1', motivo: 'Correção' } }],
+    }),
+    banco: {
+      sincronizar: () => { chamouBanco = true; return {}; },
+      auditar() {},
+    },
+  });
+  await assert.rejects(
+    tratar(requisicao(), resposta(), new URL('http://local/api/sync'), '127.0.0.1'),
+    (erro) => erro.status === 403 && /Só a dona/.test(erro.message),
+  );
+  assert.equal(chamouBanco, false, 'a tentativa deve ser bloqueada antes de chegar à persistência');
+});
