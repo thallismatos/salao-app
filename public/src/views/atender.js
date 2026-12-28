@@ -260,50 +260,44 @@ export function vAtender() {
         ...(selProf.value ? { profissionalId: selProf.value } : {}),
         ...((itens ? itens.flatMap((i) => i.consumo || []) : consumoDoServico(st.regras, selServico.value)).length ? { consumo: itens ? itens.flatMap((i) => i.consumo || []) : consumoDoServico(st.regras, selServico.value) } : {}),
       };
-      await db.salvar('atendimentos', reg);
+      const operacoes = [{ loja: 'atendimentos', obj: reg }];
+      let recebimento = null;
       if (resto > 0 && selPag.value !== 'Fiado' && selPag.value !== 'Pacote') {
         const metodo = restoComGift ? selResto.value : selPag.value;
         if (['PIX', 'Dinheiro', 'Débito', 'Crédito'].includes(metodo)) {
-          await db.salvar('recebimentos', {
-            id: `rec-atendimento-${reg.id}-pagamento`,
-            atendimentoId: reg.id,
-            valor: resto,
-            metodo,
-            data: reg.data,
-            recebidoEm: Date.now(),
-            origem: 'atendimento',
-          });
-          st.recebimentos.push({
-            id: `rec-atendimento-${reg.id}-pagamento`,
-            atendimentoId: reg.id,
-            valor: resto,
-            metodo,
-            data: reg.data,
-            recebidoEm: Date.now(),
-            origem: 'atendimento',
-          });
+          recebimento = {
+            id: `rec-atendimento-${reg.id}-pagamento`, atendimentoId: reg.id, valor: resto,
+            metodo, data: reg.data, recebidoEm: Date.now(), origem: 'atendimento',
+          };
+          operacoes.push({ loja: 'recebimentos', obj: recebimento });
         }
       }
       if (pk) {
         if (pk.legado) {
           const legado = pk.pacote;
-          await db.salvar('clientes', { ...c, pacotes: c.pacotes.map((p) => (p.id === legado.id ? { ...p, usadas: (p.usadas || 0) + 1 } : p)) });
-          await db.salvar('contratosPacote', {
+          operacoes.push({ loja: 'clientes', obj: { ...c, pacotes: c.pacotes.map((p) => (p.id === legado.id ? { ...p, usadas: (p.usadas || 0) + 1 } : p)) } });
+          operacoes.push({ loja: 'contratosPacote', obj: {
             id: `contrato-legado-${legado.id}`, clienteId: c.id, nome: legado.nome,
             total: legado.total, usadasMigradas: legado.usadas || 0, preco: legado.preco || 0,
             contratadoEm: legado.comprado || data.value, validade: legado.validade,
             validadeEm: legado.validade, migradoDe: legado.id,
-          });
-          const consumoId = `consumo-${reg.id}`;
-          await db.salvar('consumosPacote', { id: consumoId, clienteId: c.id, pacoteId: `contrato-legado-${legado.id}`, atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString() });
+          } });
+          operacoes.push({ loja: 'consumosPacote', obj: {
+            id: `consumo-${reg.id}`, clienteId: c.id, pacoteId: `contrato-legado-${legado.id}`,
+            atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString(),
+          } });
         } else {
           const pacote = pk.pacote;
-          const consumoId = `consumo-${reg.id}`;
-          await db.salvar('consumosPacote', { id: consumoId, clienteId: c.id, pacoteId: pacote.id, atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString() });
+          operacoes.push({ loja: 'consumosPacote', obj: {
+            id: `consumo-${reg.id}`, clienteId: c.id, pacoteId: pacote.id,
+            atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString(),
+          } });
         }
       }
       const ag = st.agendamentos.find((x) => x.id === pre.agendamentoId);
-      if (ag) await db.salvar('agendamentos', { ...ag, status: 'Concluído', atendimentoId: reg.id });
+      if (ag) operacoes.push({ loja: 'agendamentos', obj: { ...ag, status: 'Concluído', atendimentoId: reg.id } });
+      const gravados = await db.salvarLote(operacoes);
+      if (recebimento) st.recebimentos.push(gravados.find((r) => r.id === recebimento.id));
       await new Promise((ok) => setTimeout(ok, 0));
       aviso(`${c.nome} atendida. Registrado!`);
       app.ir(ag ? '#/agenda' : '#/atender');

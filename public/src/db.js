@@ -107,19 +107,6 @@ export async function salvar(loja, obj) {
   return r;
 }
 
-/** Grava registros relacionados em uma única transação IndexedDB, evitando estados parciais no fluxo de negócio. */
-export async function salvarLote(operacoes) {
-  if (!Array.isArray(operacoes) || !operacoes.length) return [];
-  for (const op of operacoes) {
-    if (!op || !LOJAS.includes(op.loja) || !op.obj || typeof op.obj.id !== 'string') throw new Error('Operação de gravação inválida');
-  }
-  const registros = operacoes.map(({ loja, obj }) => ({ loja, registro: { ...obj, atualizado: Math.max(Date.now(), (obj.atualizado || 0) + 1), apagado: false, sujo: 1 } }));
-  const lojas = [...new Set(registros.map((x) => x.loja))];
-  await transacao(lojas, 'readwrite', (t) => { for (const { loja, registro } of registros) t.objectStore(loja).put(registro); });
-  ouvintes.forEach((f) => f());
-  return registros.map((x) => x.registro);
-}
-
 /** Lançamento automático: nasce com data mínima (o que já houver no servidor vence) e não recria o que foi apagado. */
 export async function criarAutomatico(loja, obj) {
   if ((await todos(loja)).some((r) => r.id === obj.id)) return null;

@@ -98,6 +98,24 @@ test('caixa: venda de gift card entra pela forma de pagamento; vendas antigas se
   assert.equal(cx.total, 150);
 });
 
+/* ---------- integridade financeira do atendimento ---------- */
+test('servidor: não permite reduzir ou excluir atendimento abaixo de recebimentos já registrados', async () => {
+  const c = await subir();
+  const tk = await conta(c);
+  const agora = Date.now();
+  const atendimento = { tipo: 'atendimentos', id: 'at-fin-1', atualizado: agora, apagado: false, dados: { id: 'at-fin-1', data: D, servico: 'Manicure', valor: 100, pagamento: 'PIX' } };
+  const recebimento = { tipo: 'recebimentos', id: 'rec-fin-1', atualizado: agora + 1, apagado: false, dados: { id: 'rec-fin-1', atendimentoId: 'at-fin-1', valor: 100, metodo: 'PIX', data: D } };
+  const criado = await sync(c, tk, [atendimento, recebimento]);
+  assert.equal(criado.status, 200, JSON.stringify(criado.dados));
+  const reduzido = await sync(c, tk, [{ ...atendimento, atualizado: agora + 2, dados: { ...atendimento.dados, valor: 50 } }]);
+  assert.notEqual(reduzido.status, 200);
+  assert.match(reduzido.dados?.erro || '', /inferior ao total já recebido/);
+  const excluido = await sync(c, tk, [{ ...atendimento, atualizado: agora + 3, apagado: true, dados: { id: 'at-fin-1' } }]);
+  assert.notEqual(excluido.status, 200);
+  assert.match(excluido.dados?.erro || '', /não pode ser excluído/);
+  await c.fechar();
+});
+
 /* ---------- servidor: revogação com data no futuro ---------- */
 test('revogação da cliente persiste mesmo com data futura e o link não pode reativá-la', async () => {
   const c = await subir();
