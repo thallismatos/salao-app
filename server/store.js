@@ -720,7 +720,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         const mudancasResposta = [...porChave.values()];
         if (permissao) for (const m of mudancasResposta) if (m.tipo === 'config' && !m.apagado) m.dados = ocultarParaEquipe(m.dados);
         const rev = mais ? lote[lote.length - 1].rev : q('SELECT rev FROM usuarios WHERE id = ?').get(usuarioId).rev;
-        return { rev, mais, aceitos, recusados, resumo, mudancas: mudancasResposta };
+        return { rev, mais, aceitos, recusados, resumo, mudancas: mudancasResposta, canonicos: canonicosIdempotentes };
       } catch (e) {
         db.exec('ROLLBACK');
         throw e;
