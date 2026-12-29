@@ -51,8 +51,14 @@ const comandos = {
         // Só consegue o modo exclusivo se nenhum outro processo (o servidor) estiver com o banco aberto.
         atual.exec('PRAGMA locking_mode = EXCLUSIVE');
         atual.exec('BEGIN EXCLUSIVE'); atual.exec('COMMIT');
+        // Antes de substituir o arquivo principal, incorpora todo o WAL ao banco.
+        // Se algum leitor/escritor impedir o checkpoint completo, aborta sem remover sidecars.
+        const checkpoint = atual.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+        if (checkpoint.busy || (checkpoint.log >= 0 && checkpoint.checkpointed < checkpoint.log)) {
+          throw new Error('database is locked: checkpoint WAL incompleto');
+        }
         revisoes = atual.prepare('SELECT id, rev FROM usuarios').all();
-        atual.prepare('VACUUM INTO ?').run(anterior); // cópia completa, incluindo o que estava no WAL
+        atual.prepare('VACUUM INTO ?').run(anterior); // cópia completa e autoconsistente do banco atual
         atual.close();
       } catch (e) {
         try { atual?.close(); } catch { /* já fechado */ }
