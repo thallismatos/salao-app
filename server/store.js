@@ -530,11 +530,11 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       if (usados - estornos.size > (Number(p.total) || 0)) return 'pacote sem sessão disponível';
       if (tipoConsumo === 'conclusao') {
         if (new Set(mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && (x.dados?.tipo || 'conclusao') === 'conclusao' && x.dados?.atendimentoId === d.atendimentoId).map((x) => x.id)).size > 1) return 'consumo duplicado no lote';
-        if (q("SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+        if (q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
           .map((r) => ler(r)).some((r) => (r.tipo || 'conclusao') === 'conclusao' && r.atendimentoId === d.atendimentoId)) return 'este atendimento já consumiu um pacote';
       } else {
         if (new Set(mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && x.dados?.tipo === 'falta_decidida' && x.dados?.agendamentoId === d.agendamentoId).map((x) => x.id)).size > 1) return 'falta já consumiu o pacote no lote';
-        if (q("SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+        if (q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
           .map((r) => ler(r)).some((r) => r.tipo === 'falta_decidida' && r.agendamentoId === d.agendamentoId)) return 'esta falta já consumiu um pacote';
       }
     }
