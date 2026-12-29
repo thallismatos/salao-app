@@ -603,5 +603,5 @@ test('estimativa de antecedência distingue o limite de 24h sem substituir a val
   assert.equal(antecedenciaCancelamento(ag, atendimento - limite + 1).categoria, 'menos_de_24h');
   assert.equal(antecedenciaCancelamento(ag, atendimento - limite - 1).categoria, 'mais_de_24h');
   assert.equal(antecedenciaCancelamento({}, atendimento), null);
-  assert.equal(antecedenciaCancelamento({ data: 'data inválida', hora: 'hora inválida' }, atendimento), null);
+  assert.equal(antecedenciaCancelamento({ data: '2026-99-99', hora: '99:99' }, atendimento), null);
 });
