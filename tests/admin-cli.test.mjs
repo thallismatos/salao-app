@@ -234,3 +234,34 @@ test('teste de restauração valida a cópia sem modificar o banco de origem', (
     env.limpar();
   }
 });
+
+
+test('restauração de backup preserva cópia do banco ativo quando ele está ilegível', () => {
+  const env = ambiente();
+  try {
+    const usuarioId = criarConta(env.banco);
+    const backup = join(env.raiz, 'backup-integro.db');
+    const criado = env.executar('backup', backup);
+    assert.equal(criado.status, 0, criado.stderr + criado.stdout);
+
+    writeFileSync(env.banco, 'banco ativo corrompido — preservar antes de restaurar');
+    const resultado = env.executar('restaurar', backup);
+    assert.equal(resultado.status, 0, resultado.stderr + resultado.stdout);
+
+    const nomeAnterior = /banco anterior ficou em ([^\s]+)/.exec(resultado.stdout)?.[1];
+    assert.ok(nomeAnterior, 'deve informar onde guardou o banco ativo ilegível');
+    const preservado = join(env.dados, nomeAnterior);
+    assert.ok(existsSync(preservado));
+    assert.match(readFileSync(preservado, 'utf8'), /banco ativo corrompido/);
+
+    const restaurado = abrirBanco(env.banco);
+    try {
+      assert.equal(restaurado.usuarioPorId(usuarioId).email, 'dona@exemplo.com');
+      assert.equal(restaurado.lista(usuarioId, 'clientes')[0].nome, 'Antes do backup');
+    } finally {
+      restaurado.fechar();
+    }
+  } finally {
+    env.limpar();
+  }
+});
