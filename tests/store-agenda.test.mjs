@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { abrirBanco } from '../server/store.js';
+import { abrirBanco, pacoteExpirado } from '../server/store.js';
 import { spawn } from 'node:child_process';
 
 function pastaTemporaria() { return mkdtempSync(join(tmpdir(), 'salao-agenda-')); }
@@ -440,5 +440,43 @@ test('processos concorrentes não estornam duas vezes a mesma sessão', async ()
     finally { leitura.fechar(); }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('validade ISO de pacote segue a data civil no fuso do salão', () => {
+  const antesDoFim = new Date('2026-12-30T02:59:59.000Z'); // 23:59:59 em São Paulo
+  const depoisDoFim = new Date('2026-12-30T03:00:00.000Z'); // 00:00:00 do dia seguinte
+  assert.equal(pacoteExpirado('2026-12-29T23:59:59.000Z', 'America/Sao_Paulo', antesDoFim), false);
+  assert.equal(pacoteExpirado('2026-12-29T23:59:59.000Z', 'America/Sao_Paulo', depoisDoFim), true);
+  assert.equal(pacoteExpirado('2026-12-30', 'America/Sao_Paulo', antesDoFim), false);
+});
+
+test('registros append-only reconhecem repetição idêntica e rejeitam colisão de ID', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const base = Date.now();
+  const cliente = { tipo: 'clientes', id: 'c1', atualizado: base, apagado: false, dados: { id: 'c1', nome: 'Ana' } };
+  const intencao = (estado, atualizado) => ({
+    tipo: 'intencoesRenovacao', id: 'int1', atualizado, apagado: false,
+    dados: { id: 'int1', clienteId: 'c1', pacoteId: 'p1', estado, observacao: 'Retorno' },
+  });
+  try {
+    banco.sincronizar(usuarioId, 0, [cliente]);
+    const primeira = banco.sincronizar(usuarioId, 0, [intencao('pensando', base + 1)]);
+    assert.equal(primeira.aceitos, 1);
+    const repetida = banco.sincronizar(usuarioId, primeira.rev, [intencao('pensando', base + 2)]);
+    assert.equal(repetida.aceitos, 1);
+    assert.equal(repetida.canonicos.length, 1);
+    assert.equal(repetida.canonicos[0].dados.estado, 'pensando');
+    assert.equal(banco.lista(usuarioId, 'intencoesRenovacao').length, 1);
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [intencao('vai_renovar', base + 3)]),
+      /conflito de idempotência/,
+    );
+    assert.equal(banco.lista(usuarioId, 'intencoesRenovacao')[0].estado, 'pensando');
+  } finally {
+    banco.fechar(); rmSync(dir, { recursive: true, force: true });
   }
 });
