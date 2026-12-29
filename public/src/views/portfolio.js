@@ -1,6 +1,6 @@
 // Portfólio: fotos de trabalhos que aparecem na página pública de agendamento. Só a dona mexe; nunca são as fotos de referência das clientes.
 import { h, janela, icone, aviso } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje } from '../estado.js';
 import { novoId } from '../domain.js';
 import { reduzirImagem } from './ficha.js';
