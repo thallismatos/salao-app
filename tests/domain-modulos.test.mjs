@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras } from '../public/src/domain/datas.js';
+import { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras, dataCivilISO } from '../public/src/domain/datas.js';
 import { fmtBRL, parseValor, primeiroNome, slugify } from '../public/src/domain/formatacao.js';
 import { tokenSeguro, novoId, codigoQR, lerCodigoQR } from '../public/src/domain/identificadores.js';
 
@@ -9,6 +9,10 @@ test('módulo de datas mantém calendário ISO local', () => {
   assert.equal(diasEntre('2026-12-17', '2026-12-18'), 1);
   assert.equal(somarDias('2026-12-18', 2), '2026-12-20');
   assert.equal(fmtData('2026-12-18'), '18/12/2026');
+  assert.equal(dataCivilISO('2026-12-29'), '2026-12-29');
+  assert.equal(dataCivilISO('2026-12-29T02:00:00.000Z', 'America/Sao_Paulo'), '2026-12-28');
+  assert.equal(dataCivilISO('2026-12-30T02:59:59.000Z', 'America/Sao_Paulo'), '2026-12-29');
+  assert.equal(dataCivilISO('2026-02-31'), '');
   assert.equal(diaSemana('2026-12-18'), 'sexta');
   assert.equal(rotuloMes('2026-12'), 'dez');
   assert.equal(mesesAtras('2026-01', 1), '2025-12');
