@@ -6,6 +6,7 @@ const CHAVE = 'salao.sessao';
 let sessao = null;
 let estado = 'parado'; // parado | sincronizando | ok | offline | erro | conflito
 let mensagemConflito = '';
+let rejeicoesSync = new Set();
 let rodando = false;
 let outraVez = false;
 let timer = null;
@@ -25,6 +26,7 @@ export const sessaoAtual = () => sessao;
 const nomeBanco = (s) => (s.papel === 'funcionaria' ? `salao-${s.slug}-func` : `salao-${s.slug}`);
 export const estadoSync = () => estado;
 export const detalheConflitoSync = () => mensagemConflito;
+export const foiRejeitado = (tipo, id) => rejeicoesSync.has(`${tipo}/${id}`);
 export const aoMudarEstado = (fn) => { ouvintesEstado.add(fn); return () => ouvintesEstado.delete(fn); };
 export const aoReceberDados = (fn) => { aoReceber = fn; };
 export const aoPerderSessao = (fn) => { aoSairDaConta = fn; };
@@ -204,6 +206,7 @@ async function executarSincronizacao() {
     clearTimeout(timerNovaTentativa);
     timerNovaTentativa = null;
     tentativasFalhas = 0;
+    rejeicoesSync = new Set(recusados.keys());
     const conflito = [...recusados.values()].find((r) => r.codigo === 'CONFLITO_AGENDA');
     if (conflito) { mensagemConflito = textoDoConflito(conflito.extra); definirEstado('conflito'); }
     else if (recusados.size) {
