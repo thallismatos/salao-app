@@ -85,18 +85,30 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     );
     CREATE INDEX IF NOT EXISTS idx_funcionarios ON funcionarios (usuario_id);
   `);
-  for (const alter of [
-    'ALTER TABLE usuarios ADD COLUMN codigo TEXT',
-    'ALTER TABLE usuarios ADD COLUMN aceite_em TEXT',
-    'ALTER TABLE usuarios ADD COLUMN aceite_versao TEXT',
-    'ALTER TABLE registros ADD COLUMN token TEXT',
-    'ALTER TABLE usuarios ADD COLUMN totp_segredo TEXT',
-    'ALTER TABLE usuarios ADD COLUMN totp_ativo INTEGER NOT NULL DEFAULT 0',
-    'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT',
-    'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0',
-    'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE',
-  ]) { try { db.exec(alter); } catch { /* coluna já existe */ } }
-  db.exec("CREATE INDEX IF NOT EXISTS idx_registros_token ON registros (tipo, token) WHERE token IS NOT NULL");
+  // DDL incremental: só uma coluna duplicada é esperada em bancos já atualizados.
+  // Qualquer outro erro (I/O, readonly, lock, corrupção) precisa interromper a inicialização.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const alter of [
+      'ALTER TABLE usuarios ADD COLUMN codigo TEXT',
+      'ALTER TABLE usuarios ADD COLUMN aceite_em TEXT',
+      'ALTER TABLE usuarios ADD COLUMN aceite_versao TEXT',
+      'ALTER TABLE registros ADD COLUMN token TEXT',
+      'ALTER TABLE usuarios ADD COLUMN totp_segredo TEXT',
+      'ALTER TABLE usuarios ADD COLUMN totp_ativo INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT',
+      'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE',
+    ]) {
+      try { db.exec(alter); }
+      catch (e) { if (!/duplicate column name/i.test(e.message)) throw e; }
+    }
+    db.exec("CREATE INDEX IF NOT EXISTS idx_registros_token ON registros (tipo, token) WHERE token IS NOT NULL");
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
 
   const q = (sql) => db.prepare(sql);
   const ler = (r) => JSON.parse(cifra.decifrar(r.dados));
@@ -140,16 +152,24 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 
-  // Migrações de privacidade: apagados não guardam dados pessoais; token ganha coluna própria; criptografa o que ainda está em texto puro.
-  q("UPDATE registros SET dados = '{}', token = NULL WHERE apagado = 1 AND dados != '{}'").run();
-  for (const r of q("SELECT usuario_id, tipo, id, dados FROM registros WHERE apagado = 0 AND (token IS NULL AND tipo IN ('clientes','presentes') OR (? = 1 AND dados NOT LIKE 'v1:%'))").all(cifra.ativa ? 1 : 0)) {
-    const d = JSON.parse(cifra.decifrar(r.dados));
-    q('UPDATE registros SET dados = ?, token = ? WHERE usuario_id = ? AND tipo = ? AND id = ?')
-      .run(cifra.cifrar(JSON.stringify(d)), TOKENS.includes(r.tipo) && d.token ? hashToken(d.token) : null, r.usuario_id, r.tipo, r.id);
-  }
-  // Bancos antigos guardavam o token em texto puro: converte para hash.
-  for (const r of q("SELECT usuario_id, tipo, id, token FROM registros WHERE token IS NOT NULL AND token NOT LIKE 'h1:%'").all()) {
-    q('UPDATE registros SET token = ? WHERE usuario_id = ? AND tipo = ? AND id = ?').run(hashToken(r.token), r.usuario_id, r.tipo, r.id);
+  // Migrações de privacidade formam uma única unidade: ou todas as lápides,
+  // cifras e hashes são aplicados, ou nenhuma alteração fica persistida.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    q("UPDATE registros SET dados = '{}', token = NULL WHERE apagado = 1 AND dados != '{}'").run();
+    for (const r of q("SELECT usuario_id, tipo, id, dados FROM registros WHERE apagado = 0 AND (token IS NULL AND tipo IN ('clientes','presentes') OR (? = 1 AND dados NOT LIKE 'v1:%'))").all(cifra.ativa ? 1 : 0)) {
+      const d = JSON.parse(cifra.decifrar(r.dados));
+      q('UPDATE registros SET dados = ?, token = ? WHERE usuario_id = ? AND tipo = ? AND id = ?')
+        .run(cifra.cifrar(JSON.stringify(d)), TOKENS.includes(r.tipo) && d.token ? hashToken(d.token) : null, r.usuario_id, r.tipo, r.id);
+    }
+    // Bancos antigos guardavam o token em texto puro: converte para hash.
+    for (const r of q("SELECT usuario_id, tipo, id, token FROM registros WHERE token IS NOT NULL AND token NOT LIKE 'h1:%'").all()) {
+      q('UPDATE registros SET token = ? WHERE usuario_id = ? AND tipo = ? AND id = ?').run(hashToken(r.token), r.usuario_id, r.tipo, r.id);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
   }
 
   /** Campos que só o servidor/a titular podem definir: o app do salão não pode desfazê-los sem querer. */
