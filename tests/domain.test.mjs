@@ -540,6 +540,7 @@ test('validade de pacotes usa data civil do salão, inclusive no último dia', a
   assert.equal(pacoteDentroValidade({ validadeEm: '2026-12-29T00:30:00.000Z' }, '2026-12-29'), true);
   assert.equal(pacoteDentroValidade({ validade: '2026-12-28' }, '2026-12-29'), false);
   assert.equal(pacoteDentroValidade({ validade: 'data-invalida' }, '2026-12-29'), false);
+  assert.equal(pacoteDentroValidade({ validade: '2026-02-30', validadeEm: '2026-12-29T00:30:00.000Z' }, '2026-12-29'), false);
 });
 
 test('cancelamentos por origem, retenção e lista de bloqueio', async () => {
