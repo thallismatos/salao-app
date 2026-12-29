@@ -125,6 +125,17 @@ const nomesOpcoesPacote = await opcoesPacote.allTextContents();
 assert.equal(nomesOpcoesPacote.filter((nome) => nome.includes('Pacote regressão')).length, 1, 'a compra nova deve aparecer uma única vez, sem duplicar a representação legada');
 
 // A mesma garantia deve sobreviver à reconstrução do estado após recarregar o app.
+// Aguarde o envio real ao servidor: o debounce de sincronização local é de 700 ms.
+await p.evaluate(async () => { const sync = await import('/src/sync.js'); await sync.sincronizar(); });
+const pendenciasVenda = await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const [clientes, contratos] = await Promise.all([db.listar('clientes'), db.listar('contratosPacote')]);
+  const legado = clientes.find((c) => c.id === 'cli1').pacotes.find((x) => x.nome === 'Pacote regressão');
+  const contrato = contratos.find((x) => x.migradoDe === legado.id);
+  return { pacoteSujo: legado.sujo, contratoSujo: contrato.sujo };
+});
+assert.equal(pendenciasVenda.pacoteSujo, 0, 'pacote legado deve ser confirmado pelo servidor antes do reload');
+assert.equal(pendenciasVenda.contratoSujo, 0, 'contrato vinculado deve ser confirmado pelo servidor antes do reload');
 await p.reload();
 await p.waitForSelector('#cli');
 await p.selectOption('#cli', 'cli1');
