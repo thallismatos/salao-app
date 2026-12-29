@@ -54,6 +54,33 @@ await teste('migra banco v5 com sujo booleano (bug da etapa 18) e enxerga as pen
   assert.equal(r.versao, 7);
 });
 
+await teste('salvarLote grava pacote legado e contrato atomicamente', async () => {
+  const r = await p.evaluate(async () => {
+    const db = await import('/src/db.js');
+    db.usarConta('salao-pacote-atomico');
+    await db.salvarLote([
+      { loja: 'clientes', obj: { id: 'cliente-1', pacotes: [{ id: 'pacote-1', total: 4 }] } },
+      { loja: 'contratosPacote', obj: { id: 'contrato-legado-pacote-1', clienteId: 'cliente-1', migradoDe: 'pacote-1', total: 4 } },
+    ]);
+    const sucesso = {
+      pacotes: (await db.listar('clientes'))[0]?.pacotes?.length,
+      contratos: (await db.listar('contratosPacote')).length,
+    };
+    let falhou = false;
+    try {
+      await db.salvarLote([
+        { loja: 'clientes', obj: { id: 'cliente-2', nome: 'Não pode persistir' } },
+        { loja: 'contratosPacote', obj: { id: 'contrato-invalido', fn() {} } },
+      ]);
+    } catch { falhou = true; }
+    return { sucesso, falhou, clienteParcial: (await db.listar('clientes')).some((c) => c.id === 'cliente-2'), contratoParcial: (await db.listar('contratosPacote')).some((c) => c.id === 'contrato-invalido') };
+  });
+  assert.deepEqual(r.sucesso, { pacotes: 1, contratos: 1 });
+  assert.equal(r.falhou, true);
+  assert.equal(r.clienteParcial, false, 'a falha no contrato não pode deixar o cadastro alterado');
+  assert.equal(r.contratoParcial, false);
+});
+
 await teste('lote respeita limite de quantidade e continua depois de confirmar', async () => {
   const r = await p.evaluate(async () => {
     const db = await import('/src/db.js');
