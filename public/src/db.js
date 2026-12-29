@@ -1,7 +1,7 @@
 // Armazenamento local (IndexedDB) com marcas para sincronizar com o servidor.
 // Cada registro guarda `atualizado` (quando mudou), `apagado` (exclusão) e `sujo` (ainda não enviado).
 
-import { dadosDaRecusa } from '../../shared/recusa.js';
+import { dadosDaRecusa } from '../shared/recusa.js';
 
 export const LOJAS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'];
 let nomeBanco = null;
