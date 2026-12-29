@@ -1,6 +1,6 @@
 import { h, formulario, aviso, icone, janela } from '../ui.js';
-import * as db from '../db.js';
-import * as sync from '../sync.js';
+import * as db from '../servicos/persistencia.js';
+import * as sync from '../servicos/sincronizacao.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
 import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, servicosDoSalao, precoPadraoServico, tokenSeguro, resumoRecibo, escolherPacoteElegivel } from '../domain.js';
 import { sugerirRetorno } from './agenda.js';
