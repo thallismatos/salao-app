@@ -10,7 +10,7 @@ import { novoSegredo, verificarTotp, uriTotp, novosCodigosReserva, hashReserva }
 import { VERSAO_LEGAL, paginaLegal } from './legal.js';
 import {
   REGRAS_PADRAO, slugify, tokenSeguro, novoId, telefoneWhatsApp, cartaoPublico, statusPresente, opcoesOnline, duracaoOnline, precoOnline, horariosLivres, acoesDoHorario, pixConfigurado, sinalValor, pedidoExpirado, clienteBloqueada,
-} from '../shared/domain.js';
+} from '../public/shared/domain.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 import { ErroHttp, MIME, responder, json, corpoJson } from './http.js';
