@@ -1,4 +1,5 @@
 import { h, formulario, janela, icone, aviso, avisoDesfazer } from '../ui.js';
+import { dataCivilISO } from '../domain/datas.js';
 import * as db from '../db.js';
 import { st, app, hoje, clientePorId, porNome, ehDona, linkHorario } from '../estado.js';
 import { resumoPreferencias } from './ficha.js';
@@ -112,7 +113,7 @@ async function mudarStatus(ag, status) {
     }
   }
   if (status === 'Faltou') {
-    const elegivel = st.contratosPacote.find((p) => p.clienteId === ag.clienteId && (p.validadeEm || p.validade) >= hoje() && p.total > st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length);
+    const elegivel = st.contratosPacote.find((p) => p.clienteId === ag.clienteId && dataCivilISO(p.validade || p.validadeEm) >= hoje() && p.total > st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length);
     if (elegivel) novo = { ...novo, pacoteFaltaEstado: 'aguardando_decisao', pacoteFaltaPacoteId: elegivel.id };
   }
   await db.salvar('agendamentos', novo);
