@@ -1,1 +1,1 @@
-export * from '../../shared/recusa.js';
+export * from '../shared/recusa.js';
