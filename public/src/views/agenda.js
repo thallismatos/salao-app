@@ -5,7 +5,7 @@ import { resumoPreferencias } from './ficha.js';
 import { abrirEspera, avisarVaga, sairDaEspera } from './espera.js';
 import {
   SERVICOS, agendaDoDia, conflito, minutos, horaDe, somarDias, diaSemana, fmtBRL, parseValor, novoId, linkWhatsApp,
-  mensagemConfirmacao, mensagemCancelamento, mensagemProximo, quando, fmtData, proximoAgendamento, inicioSemana, resumoAgenda, aConfirmar, aceitaMensagens, telefoneWhatsApp, tokenSeguro,
+  mensagemConfirmacao, mensagemCancelamento, mensagemProximo, quando, fmtData, proximoAgendamento, inicioSemana, resumoAgenda, aConfirmar, aceitaMensagens, telefoneWhatsApp, tokenSeguro, pacoteDentroValidade,
   bloqueiosDoDia, choqueBloqueio, calendarioMes, feriadosNacionais, moduloAtivo, servicosDoSalao, antecedenciaCancelamento } from '../domain.js';
 import { dadosDaRecusa } from '../domain/agenda.js';
 
@@ -112,7 +112,7 @@ async function mudarStatus(ag, status) {
     }
   }
   if (status === 'Faltou') {
-    const elegivel = st.contratosPacote.find((p) => p.clienteId === ag.clienteId && (p.validadeEm || p.validade) >= hoje() && p.total > st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length);
+    const elegivel = st.contratosPacote.find((p) => p.clienteId === ag.clienteId && pacoteDentroValidade(p, hoje()) && p.total > st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length);
     if (elegivel) novo = { ...novo, pacoteFaltaEstado: 'aguardando_decisao', pacoteFaltaPacoteId: elegivel.id };
   }
   await db.salvar('agendamentos', novo);
