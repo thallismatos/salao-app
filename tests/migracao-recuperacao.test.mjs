@@ -65,7 +65,7 @@ test('migração TOTP reverte todos os segredos quando uma atualização falha',
 
   const verificar = new DatabaseSync(caminho);
   try {
-    const segredos = verificar.prepare('SELECT id, totp_segredo FROM usuarios ORDER BY id').all();
+    const segredos = verificar.prepare('SELECT id, totp_segredo FROM usuarios ORDER BY id').all().map(({ id, totp_segredo }) => ({ id, totp_segredo }));
     assert.deepEqual(segredos, [
       { id: primeiro, totp_segredo: 'SEGREDO-LEGADO-1' },
       { id: segundo, totp_segredo: 'SEGREDO-LEGADO-2' },
