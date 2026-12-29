@@ -28,7 +28,9 @@ function adicionar(origem, relativo) {
 }
 for (const arquivo of arquivos) {
   const codigo = readFileSync(arquivo, 'utf8');
-  if (arquivo.includes(path.join('public', 'src', 'views')) && /from\\s*['\"]\\.\\.\\/(?:db|sync)\\.js/.test(codigo)) {
+  const tela = arquivo.includes(path.join('public', 'src', 'views'));
+  const importaInfraDireta = [\"from '../db.js'\", 'from \\"../db.js\\"', \"from '../sync.js'\", 'from \\"../sync.js\\"'].some((trecho) => codigo.includes(trecho));
+  if (tela && importaInfraDireta) {
     throw new Error(`Tela depende diretamente de infraestrutura: ${path.relative(raiz, arquivo)}. Use public/src/servicos/`);
   }
   const estaticos = /(?:^|\n)\s*import\s+(?:[\s\S]*?\sfrom\s*)?['"]([.]{1,2}\/[^'"]+)['"]/g;
