@@ -467,8 +467,8 @@ test('registros append-only reconhecem repetição idêntica e rejeitam colisão
     const primeira = banco.sincronizar(usuarioId, 0, [intencao('pensando', base + 1)]);
     assert.equal(primeira.aceitos, 1);
     const repetida = banco.sincronizar(usuarioId, primeira.rev, [intencao('pensando', base + 2)]);
-    assert.equal(repetida.aceitos, 1);
-    assert.equal(repetida.canonicos.length, 1);
+    assert.equal(repetida.aceitos, 0, 'reenvio idempotente não representa nova gravação');
+    assert.equal(repetida.canonicos.length, 1, 'o registro canônico é devolvido para reconciliação');
     assert.equal(repetida.canonicos[0].dados.estado, 'pensando');
     assert.equal(banco.lista(usuarioId, 'intencoesRenovacao').length, 1);
     assert.throws(
