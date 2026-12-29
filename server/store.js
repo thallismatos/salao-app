@@ -33,8 +33,8 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
   const cifra = criarCifra(chave);
   const db = new DatabaseSync(caminho);
   db.exec(`
-    PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 5000;
+    PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS usuarios (
       id INTEGER PRIMARY KEY,
