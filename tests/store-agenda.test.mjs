@@ -175,3 +175,102 @@ test('sincronização ignora agendamentos cancelados ao detectar sobreposição'
     banco.fechar(); rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('sincronização do cliente preserva pedidos pendentes que o servidor já registrou', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  try {
+    const base = Date.now();
+    const pedidosServidor = [
+      { id: 'pedido-1', tipo: 'confirmacao', criadoEm: '2026-12-20T10:00:00.000Z' },
+      { id: 'pedido-2', tipo: 'cancelamento', criadoEm: '2026-12-20T11:00:00.000Z' },
+    ];
+
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'clientes', id: 'cliente-1',
+      dados: { id: 'cliente-1', nome: 'Ana', pedidos: pedidosServidor },
+      atualizado: base, apagado: false,
+    }]);
+
+    // O aparelho pode estar com uma cópia antiga e enviar o cliente sem o campo pedidos.
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'clientes', id: 'cliente-1',
+      dados: { id: 'cliente-1', nome: 'Ana Maria' },
+      atualizado: base + 1, apagado: false,
+    }]);
+
+    const salvo = banco.lista(usuarioId, 'clientes').find((c) => c.id === 'cliente-1');
+    assert.equal(salvo.nome, 'Ana Maria');
+    assert.deepEqual(salvo.pedidos, pedidosServidor);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('estorno de pacote exige motivo e consumo original existente', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  try {
+    const base = Date.now();
+    const tentativa = (id, dados) => banco.sincronizar(usuarioId, 0, [{
+      tipo: 'estornosPacote', id, dados: { clienteId: 'cliente-1', ...dados },
+      atualizado: base + id.length, apagado: false,
+    }]);
+
+    assert.throws(
+      () => tentativa('estorno-motivo-curto', { consumoId: 'consumo-1', motivo: '  ' }),
+      /estorno de pacote inválido/,
+    );
+    assert.throws(
+      () => tentativa('estorno-sem-consumo', { consumoId: 'nao-existe', motivo: 'Correção solicitada' }),
+      /consumo original não encontrado/,
+    );
+    assert.deepEqual(banco.lista(usuarioId, 'estornosPacote'), []);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('estorno válido de pacote gera trilha de auditoria com motivo e vínculo', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  try {
+    const base = Date.now();
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'contratosPacote', id: 'pacote-1',
+      dados: { id: 'pacote-1', clienteId: 'cliente-1', total: 4, preco: 200, contratadoEm: '2026-12-29', validade: '2027-12-29' },
+      atualizado: base, apagado: false,
+    }]);
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'consumosPacote', id: 'consumo-1',
+      dados: { id: 'consumo-1', clienteId: 'cliente-1', pacoteId: 'pacote-1', atendimentoId: 'atendimento-1', tipo: 'consumo' },
+      atualizado: base + 1, apagado: false,
+    }]);
+
+    const resultado = banco.sincronizar(usuarioId, 0, [{
+      tipo: 'estornosPacote', id: 'estorno-1',
+      dados: { id: 'estorno-1', clienteId: 'cliente-1', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'Correção solicitada pela cliente' },
+      atualizado: base + 2, apagado: false,
+    }]);
+
+    assert.equal(resultado.aceitos, 1);
+    const evento = banco.auditoriaDe(usuarioId).find((x) => x.evento === 'pacote_consumo_estornado');
+    assert.ok(evento, 'estorno deve gerar evento de auditoria');
+    const detalhe = JSON.parse(evento.detalhe);
+    assert.deepEqual(
+      [detalhe.id, detalhe.consumoId, detalhe.motivo, detalhe.responsavel],
+      ['estorno-1', 'consumo-1', 'Correção solicitada pela cliente', 'dona'],
+    );
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
