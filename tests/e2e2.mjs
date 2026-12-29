@@ -44,6 +44,53 @@ await p.evaluate(async ({ alvo, hoje }) => {
   await sync.sincronizar();
 }, { alvo, hoje: iso(0) });
 
+// 0) estorno de consumo de pacote pela interface da dona
+await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const sync = await import('/src/sync.js');
+  const hoje = new Date().toLocaleDateString('sv-SE');
+  await db.salvar('contratosPacote', {
+    id: 'pac-estorno', clienteId: 'cli1', nome: 'Pacote de teste', total: 4, preco: 200,
+    contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31',
+  });
+  await db.salvar('atendimentos', {
+    id: 'at-estorno', clienteId: 'cli1', data: hoje, servico: 'Manicure pacote',
+    valor: 50, pagamento: 'Pacote', pacoteId: 'pac-estorno', criadoEm: Date.now(),
+  });
+  await db.salvar('consumosPacote', {
+    id: 'cons-estorno', clienteId: 'cli1', pacoteId: 'pac-estorno',
+    atendimentoId: 'at-estorno', tipo: 'conclusao', data: hoje,
+  });
+  await sync.sincronizar();
+});
+await p.evaluate(() => (location.hash = '#/cliente/cli1'));
+await p.waitForSelector('#pacotes-cliente');
+await p.click('#pacotes-cliente >> text=Corrigir consumo');
+await p.waitForSelector('dialog[open] textarea');
+await p.fill('dialog[open] textarea', 'Consumo lançado incorretamente no histórico.');
+p.once('dialog', (dialog) => dialog.accept());
+await p.click('dialog[open] button[type=submit]');
+await p.waitForSelector('#pacotes-cliente:has-text("Estornada")');
+const estornoUi = await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const dominio = await import('/src/domain/clientes.js');
+  const [atendimentos, recebimentos, contratos, consumos, estornos] = await Promise.all([
+    db.listar('atendimentos'), db.listar('recebimentos'), db.listar('contratosPacote'),
+    db.listar('consumosPacote'), db.listar('estornosPacote'),
+  ]);
+  const pacote = contratos.find((x) => x.id === 'pac-estorno');
+  return {
+    estornoConfirmado: estornos.some((x) => x.consumoId === 'cons-estorno' && x.sujo === 0),
+    saldo: dominio.saldoPacote(pacote, consumos, estornos),
+    atendimentoPreservado: atendimentos.find((x) => x.id === 'at-estorno')?.valor === 50,
+    recebimentos: recebimentos.length,
+  };
+});
+assert.equal(estornoUi.estornoConfirmado, true);
+assert.equal(estornoUi.saldo, 4);
+assert.equal(estornoUi.atendimentoPreservado, true);
+assert.equal(estornoUi.recebimentos, 0, 'estorno de sessão não cria nem altera recebimentos');
+
 // 1) caixa e fiado
 await p.evaluate(() => (location.hash = '#/caixa'));
 await p.waitForSelector('#a-receber');
