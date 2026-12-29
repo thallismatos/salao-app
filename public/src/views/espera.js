@@ -1,6 +1,6 @@
 // Lista de espera: a cliente que quer um horário e não achou. Fica guardada na própria ficha (c.espera), então segue as regras de LGPD da cliente.
 import { h, formulario, janela, icone } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje, clientePorId, porNome } from '../estado.js';
 import { PERIODOS, listaEspera, esperaCompativel, linkWhatsApp, mensagemVaga, quando, fmtData, aceitaMensagens, motivoSemMensagem, telefoneWhatsApp } from '../domain.js';
 
@@ -62,7 +62,7 @@ export function abrirEspera(abrirAgendamento) {
 }
 
 /** Um horário vagou (cancelado ou falta): mostra quem da lista combina, com o WhatsApp pronto. */
-export function avisarVaga(ag) {
+export function avisarVaga(ag, abrirAgendamento) {
   const compat = esperaCompativel(st.clientes, ag);
   if (!compat.length) return;
   const txt = quando(ag, hoje());

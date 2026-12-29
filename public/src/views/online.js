@@ -1,6 +1,6 @@
 // Agendamento online: link para a cliente pedir horário + regras de funcionamento (somente a dona).
 import { h, icone, copiar, aviso } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app } from '../estado.js';
 import { SERVICOS, opcoesOnline, parseValor , servicosDoSalao } from '../domain.js';
 import { qrSvg } from '../qr.js';

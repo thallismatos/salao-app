@@ -1,6 +1,6 @@
 import { h, icone, aviso, formulario } from '../ui.js';
-import * as db from '../db.js';
-import * as sync from '../sync.js';
+import * as db from '../servicos/persistencia.js';
+import * as sync from '../servicos/sincronizacao.js';
 import { st, pedidosPendentes } from '../estado.js';
 import { aceitaMensagens, somarDias } from '../domain.js';
 import { pedidoTitular } from './clientes.js';

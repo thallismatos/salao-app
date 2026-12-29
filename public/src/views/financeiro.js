@@ -1,6 +1,6 @@
 // Gastos, gift cards e retornos.
 import { h, formulario, janela, icone, copiar } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje, statusGift, linkPresente, pendentesRetorno, ehDona } from '../estado.js';
 import { abrirAgendamento } from './agenda.js';
 import {

@@ -1,6 +1,6 @@
 // Lembretes do dia: confirmar amanhã, lembrar quem vem hoje e chamar quem deve voltar. Um toque abre o WhatsApp com a mensagem pronta.
 import { h, icone } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, hoje, clientePorId, pendentesRetorno, linkHorario } from '../estado.js';
 import { agendaDoDia, aConfirmar, somarDias, aceitaMensagens, motivoSemMensagem, linkWhatsApp, mensagemConfirmacao, esperaCompativel, mensagemVaga, quando, mensagemLembrete, mensagemRetorno, telefoneWhatsApp, fmtData, aniversariantes, mensagemAniversario, fmtAniversario, mensagemAvaliacao, moduloAtivo } from '../domain.js';
 

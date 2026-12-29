@@ -1,4 +1,4 @@
-import { statsCliente, telefoneWhatsApp as numeroZap, resumoRecibo } from '../public/src/domain.js';
+import { statsCliente, telefoneWhatsApp as numeroZap, resumoRecibo } from '../public/shared/domain.js';
 // Endpoints públicos do salão, cartões, presentes, titularidade e agendamento online.
 // Regras e contratos HTTP permanecem compatíveis com o servidor anterior.
 const TOKEN_OK = /^[a-z2-9]{10,40}$/;

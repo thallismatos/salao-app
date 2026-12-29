@@ -1,6 +1,6 @@
 // A receber (fiado) e fechamento do caixa do dia — somente a dona.
 import { h, icone, aviso, copiar, janela, formulario } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje , ehDona } from '../estado.js';
 import { FORMAS_RECEBER, aReceber, totalAReceber, valorLiquido, caixaDoDia, fmtBRL, fmtData, parseValor, diasEntre, linkWhatsApp, aceitaMensagens, motivoSemMensagem, fluxoDeCaixa, taxaFaltaRecente, novoId } from '../domain.js';
 

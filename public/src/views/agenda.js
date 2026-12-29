@@ -1,5 +1,5 @@
 import { h, formulario, janela, icone, aviso, avisoDesfazer } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje, clientePorId, porNome, ehDona, linkHorario } from '../estado.js';
 import { resumoPreferencias } from './ficha.js';
 import { abrirEspera, avisarVaga, sairDaEspera } from './espera.js';
@@ -116,7 +116,7 @@ async function mudarStatus(ag, status) {
     if (elegivel) novo = { ...novo, pacoteFaltaEstado: 'aguardando_decisao', pacoteFaltaPacoteId: elegivel.id };
   }
   await db.salvar('agendamentos', novo);
-  if (['Cancelado', 'Faltou'].includes(status) && ag.data >= hoje() && moduloAtivo(st.regras, 'espera')) avisarVaga(ag);
+  if (['Cancelado', 'Faltou'].includes(status) && ag.data >= hoje() && moduloAtivo(st.regras, 'espera')) avisarVaga(ag, abrirAgendamento);
 }
 
 function abrirCancelamento(ag) {
