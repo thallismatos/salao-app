@@ -248,7 +248,7 @@ test('restauração de backup preserva cópia do banco ativo quando ele está il
     const resultado = env.executar('restaurar', backup);
     assert.equal(resultado.status, 0, resultado.stderr + resultado.stdout);
 
-    const nomeAnterior = /banco anterior ficou em ([^\s]+)/.exec(resultado.stdout)?.[1];
+    const nomeAnterior = /banco anterior ficou em (.+?)\. Reinicie o servidor/.exec(resultado.stdout)?.[1];
     assert.ok(nomeAnterior, 'deve informar onde guardou o banco ativo ilegível');
     const preservado = join(env.dados, nomeAnterior);
     assert.ok(existsSync(preservado));
