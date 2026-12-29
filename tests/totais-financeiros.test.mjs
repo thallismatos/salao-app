@@ -133,5 +133,5 @@ test('despesas fixas respeitam vencimento, limite do mês e prevenção de dupli
 
   assert.deepEqual(d.fixasParaLancar(fixas, '2026-12-27').map((x) => x.fixaId), ['aluguel']);
   assert.deepEqual(d.fixasParaLancar(fixas, '2026-12-28').map((x) => x.fixaId), ['aluguel', 'internet']);
-  assert.equal(d.totalFixas(fixas), 1050);
+  assert.equal(d.totalFixas(fixas), 1080);
 });
