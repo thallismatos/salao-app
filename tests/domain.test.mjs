@@ -6,7 +6,7 @@ import {
   statusPresente, conflito, agendaDoDia, proximoAgendamento, serieMeses, mesesAtras, tokenSeguro,
   cartaoPublico, slugify, quando,
   consumoDoServico, estoqueAtual, estoqueBaixo, lucroPorServico, inicioSemana, resumoAgenda, aConfirmar,
-  horariosLivres, opcoesOnline, relatorioMes,
+  horariosLivres, opcoesOnline, relatorioMes, catalogoServicos, servicosDoSalao, precoPadraoServico, duracaoPadraoServico, antecedenciaCancelamento,
 } from '../public/src/domain.js';
 
 const regras = { ...REGRAS_PADRAO, salao: 'Studio Bia', premio: 'nail art grátis' };
@@ -555,4 +555,53 @@ test('venda de produto: entra nas receitas e no caixa, baixa o estoque, e não d
   const cx = caixaDoDia('2026-12-10', ats, [], [], vendas);
   assert.equal(cx.entradas.Dinheiro, 40); assert.equal(cx.total, 140);
   assert.equal(serieMeses(1, '2026-12', ats, [], vendas)[0].receita, 140);
+});
+
+
+test('catálogo de serviços mantém preço e duração do online e preserva serviço legado', () => {
+  const regrasCatalogo = {
+    online: {
+      precos: { 'Esmaltação': 55 },
+      duracoes: { 'Esmaltação': 40, 'Banho Gel': 75 },
+    },
+    catalogo: [
+      { nome: 'Banho Gel', preco: 130, dur: 90 },
+      { nome: 'Esmaltação' },
+      { nome: 'Serviço sem preço' },
+      { nome: 'Outro', preco: 999, dur: 999 },
+      null,
+    ],
+  };
+  assert.deepEqual(catalogoServicos(regrasCatalogo), [
+    { nome: 'Banho Gel', dur: 90, preco: 130 },
+    { nome: 'Esmaltação', dur: 40, preco: 55 },
+    { nome: 'Serviço sem preço', dur: 60, preco: 0 },
+  ]);
+  assert.deepEqual(
+    servicosDoSalao(regrasCatalogo, 'Serviço antigo'),
+    ['Banho Gel', 'Esmaltação', 'Serviço sem preço', 'Serviço antigo', 'Outro'],
+  );
+  assert.equal(precoPadraoServico(regrasCatalogo, 'Banho Gel'), 130);
+  assert.equal(duracaoPadraoServico(regrasCatalogo, 'Banho Gel'), 90);
+
+  const padrao = catalogoServicos({});
+  assert.ok(padrao.length > 0);
+  assert.equal(padrao.some((x) => x.nome === 'Outro'), false);
+  assert.equal(precoPadraoServico({}, 'Serviço inexistente'), 0);
+  assert.equal(duracaoPadraoServico({}, 'Serviço inexistente'), 60);
+});
+
+test('estimativa de antecedência distingue o limite de 24h sem substituir a validação do servidor', () => {
+  const ag = { data: '2026-12-30', hora: '12:00' };
+  const atendimento = new Date('2026-12-30T12:00:00').getTime();
+  const limite = 24 * 60 * 60 * 1000;
+
+  assert.deepEqual(antecedenciaCancelamento(ag, atendimento - limite), {
+    diferencaMs: limite,
+    categoria: 'no_limite_exato',
+  });
+  assert.equal(antecedenciaCancelamento(ag, atendimento - limite + 1).categoria, 'menos_de_24h');
+  assert.equal(antecedenciaCancelamento(ag, atendimento - limite - 1).categoria, 'mais_de_24h');
+  assert.equal(antecedenciaCancelamento({}, atendimento), null);
+  assert.equal(antecedenciaCancelamento({ data: '2026-99-99', hora: '99:99' }, atendimento), null);
 });
