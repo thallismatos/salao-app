@@ -61,7 +61,7 @@ test('módulo de agenda calcula bloqueios, feriados e horário seguinte', () => 
   assert.equal(minutosAte(ag, '2026-12-19', '13:00'), 60);
 });
 
-import { statsCliente, saldoCredito, lerAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, pacoteAtivo, pacotesARealizar, saldoPacote, pacotesAtencao, escolherPacoteElegivel } from '../public/src/domain/clientes.js';
+import { statsCliente, saldoCredito, lerAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, pacoteAtivo, pacoteElegivel, pacotesARealizar, saldoPacote, pacotesAtencao, escolherPacoteElegivel } from '../public/src/domain/clientes.js';
 
 test('módulo de clientes calcula fidelidade, cashback e consentimento', () => {
   const cliente = { id: 'c1' };
@@ -82,6 +82,8 @@ test('módulo de clientes trata aniversários e pacotes', () => {
   assert.equal(diasParaAniversario('12-20', '2026-12-18'), 2);
   assert.equal(aniversariantes([{ id: 'c', aniversario: '12-20' }], '2026-12-18')[0].c.id, 'c');
   assert.equal(pacoteAtivo({ total: 5, usadas: 2, validade: '2026-12-31' }, '2026-12-18'), true);
+  assert.equal(pacoteAtivo({ total: 1, usadas: 0, validade: '2026-12-29T02:00:00.000Z' }, '2026-12-29'), false);
+  assert.equal(pacoteElegivel({ total: 1, usadas: 0, validadeEm: '2026-12-29T02:00:00.000Z' }, '2026-12-29'), false);
   assert.equal(pacotesARealizar([{ pacotes: [{ total: 5, usadas: 2, preco: 100, validade: '2026-12-31' }] }], '2026-12-18'), 60);
 });
 
