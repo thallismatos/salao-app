@@ -210,7 +210,8 @@ export async function marcarEnviados(enviados, conta = nomeBanco) {
 }
 
 /** Aplica uma página remota em uma transação por loja, sem pisar em edição local mais nova. */
-export async function aplicarRemotos(mudancas, conta = nomeBanco) {
+export async function aplicarRemotos(mudancas, conta = nomeBanco, confirmados = []) {
+  const idsConfirmados = new Set(confirmados.map((m) => `${m.tipo}/${m.id}`));
   const banco = await abrir(conta);
   let quantidade = 0;
   for (const tipo of LOJAS) {
@@ -223,7 +224,9 @@ export async function aplicarRemotos(mudancas, conta = nomeBanco) {
         req.onsuccess = () => {
           const local = req.result;
           if (local && local.sujo && local.atualizado >= m.atualizado) return;
-          // Mesmo com a revisão local igual, o servidor pode ter normalizado campos autoritativos do registro aceito.
+          if (local && local.atualizado > m.atualizado) return;
+          if (local && local.atualizado === m.atualizado && !local.sujo && !idsConfirmados.has(`${m.tipo}/${m.id}`)) return;
+          // Mudanças aceitas podem voltar normalizadas pelo servidor (ex.: autoria e data do estorno).
           loja.put({ ...m.dados, id: m.id, atualizado: m.atualizado, apagado: !!m.apagado, sujo: 0 });
           quantidade++;
         };
