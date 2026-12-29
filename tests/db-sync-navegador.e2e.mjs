@@ -244,6 +244,7 @@ await teste('sincronização substitui autoria e data locais pelos campos canôn
   assert.notEqual(r.registradoEm, '1999-01-01T00:00:00.000Z');
   assert.equal(r.pacoteId, 'pac-aut');
   assert.equal(r.clienteId, 'cli-aut');
+  assert.equal(r.motivo, 'Correção administrativa', 'reenvio idempotente deve restaurar o motivo canônico');
   assert.equal(r.sujo, 0);
 });
 
