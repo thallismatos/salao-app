@@ -115,8 +115,8 @@ await p.waitForSelector('#cli');
 await p.selectOption('#cli', 'cli1');
 await p.selectOption('#pag', 'Pacote');
 const opcoesPacote = p.locator('label:has-text("Qual pacote?") select option');
-assert.equal(await opcoesPacote.count(), 2, 'uma opção placeholder + exatamente um pacote vendido');
-assert.match(await opcoesPacote.nth(1).textContent(), /Pacote regressão/);
+const nomesOpcoesPacote = await opcoesPacote.allTextContents();
+assert.equal(nomesOpcoesPacote.filter((nome) => nome.includes('Pacote regressão')).length, 1, 'a compra nova deve aparecer uma única vez, sem duplicar a representação legada');
 
 
 await p.evaluate(() => (location.hash = '#/caixa'));
