@@ -85,17 +85,22 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     );
     CREATE INDEX IF NOT EXISTS idx_funcionarios ON funcionarios (usuario_id);
   `);
-  for (const alter of [
-    'ALTER TABLE usuarios ADD COLUMN codigo TEXT',
-    'ALTER TABLE usuarios ADD COLUMN aceite_em TEXT',
-    'ALTER TABLE usuarios ADD COLUMN aceite_versao TEXT',
-    'ALTER TABLE registros ADD COLUMN token TEXT',
-    'ALTER TABLE usuarios ADD COLUMN totp_segredo TEXT',
-    'ALTER TABLE usuarios ADD COLUMN totp_ativo INTEGER NOT NULL DEFAULT 0',
-    'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT',
-    'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0',
-    'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE',
-  ]) { try { db.exec(alter); } catch { /* coluna já existe */ } }
+  // Migrações incrementais: só pula uma coluna quando ela realmente existe.
+  // Qualquer outro erro de schema deve interromper a inicialização, não ser ocultado.
+  for (const [tabela, coluna, alter] of [
+    ['usuarios', 'codigo', 'ALTER TABLE usuarios ADD COLUMN codigo TEXT'],
+    ['usuarios', 'aceite_em', 'ALTER TABLE usuarios ADD COLUMN aceite_em TEXT'],
+    ['usuarios', 'aceite_versao', 'ALTER TABLE usuarios ADD COLUMN aceite_versao TEXT'],
+    ['registros', 'token', 'ALTER TABLE registros ADD COLUMN token TEXT'],
+    ['usuarios', 'totp_segredo', 'ALTER TABLE usuarios ADD COLUMN totp_segredo TEXT'],
+    ['usuarios', 'totp_ativo', 'ALTER TABLE usuarios ADD COLUMN totp_ativo INTEGER NOT NULL DEFAULT 0'],
+    ['usuarios', 'totp_reserva', 'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT'],
+    ['usuarios', 'totp_ultimo', 'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0'],
+    ['sessoes', 'funcionario_id', 'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE'],
+  ]) {
+    const existentes = db.prepare(`PRAGMA table_info(${tabela})`).all();
+    if (!existentes.some((item) => item.name === coluna)) db.exec(alter);
+  }
   db.exec("CREATE INDEX IF NOT EXISTS idx_registros_token ON registros (tipo, token) WHERE token IS NOT NULL");
 
   const q = (sql) => db.prepare(sql);
