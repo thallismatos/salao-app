@@ -486,7 +486,7 @@ Os itens abaixo foram apontados por uma segunda auditoria e **reproduzidos antes
 
 ### Validação da entrega
 
-No commit de código `e2c00f7d6358b21e30ea01fccc981f637954b000`, os workflows `ci` #667 (push) e #668 (pull_request) concluíram com sucesso, assim como o diagnóstico individual #145. A suíte registrou 210 testes aprovados, sem falhas, e Playwright passou em Node 22 e 26. O verificador Tarjan e a comparação dos arquivos do grafo passaram com 69 módulos, 198 arestas, zero ciclos e zero imports dinâmicos não resolvidos. As métricas de cobertura constam no inventário `docs/inventario-prs-arquitetura.md`.
+No commit final `6ed6a55c6386aa048b61da2644506d2700e4dc72`, os workflows `ci` #669 (push) e #670 (pull_request) concluíram com sucesso, assim como o diagnóstico individual #146. A suíte registrou 210 testes aprovados, sem falhas, e Playwright passou em Node 22 e 26. O verificador Tarjan e a comparação dos arquivos do grafo passaram com 69 módulos, 198 arestas, zero ciclos e zero imports dinâmicos não resolvidos. As métricas de cobertura constam no inventário `docs/inventario-prs-arquitetura.md`.
 
 ### Limites e pendências
 
