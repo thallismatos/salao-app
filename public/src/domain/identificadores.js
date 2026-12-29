@@ -1,1 +1,1 @@
-export * from '../../../shared/domain/identificadores.js';
+export * from '../../shared/domain/identificadores.js';
