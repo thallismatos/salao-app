@@ -310,7 +310,7 @@ function blocoPacotes(c) {
   const contratos = st.contratosPacote.filter((p) => p.clienteId === c.id);
   if (!lista.length && !contratos.length) return null;
   return h('section', { class: 'cartao coluna', id: 'pacotes-cliente' }, h('h3', {}, 'Pacotes'),
-    h('ul', { class: 'lista' }, [...lista.slice().reverse().map((p) => {
+    h('ul', { class: 'lista' }, [...lista.filter((p) => !contratos.some((x) => x.migradoDe === p.id)).slice().reverse().map((p) => {
       const ativo = pacoteAtivo(p, hoje());
       const rest = pacoteRestante(p);
       const contratoMigrado = st.contratosPacote.some((x) => x.clienteId === c.id && x.migradoDe === p.id);
