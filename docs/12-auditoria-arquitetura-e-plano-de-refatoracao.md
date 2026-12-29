@@ -1,14 +1,32 @@
 # Auditoria de arquitetura e plano de refatoração
 
 **Projeto auditado:** Meu Salão / Salão App  
-**Versão informada no `package.json`:** 4.2.0 (este documento foi escrito na 4.1.0; os números de linha citados nas seções antigas podem ter mudado)  
-**Data da auditoria:** 18/12/2026
+**Versão de referência inicial:** 4.1.0  
+**Versão mais recente registrada neste histórico:** 4.2.0  
+**Data da auditoria inicial:** 18/12/2026  
+
+> Este arquivo preserva o histórico das auditorias e entregas. As observações de cada etapa descrevem o estado daquele momento e não devem ser tratadas automaticamente como pendências atuais. Consulte a seção “Estado atual registrado” para riscos e pendências ainda documentados.
 
 ## 1. Escopo e limites
 
 Esta etapa estabelece uma linha de base técnica e registra a ordem segura de evolução. Não moveu módulos nem alterou regras de negócio. A divisão física dos arquivos deve ocorrer em etapas pequenas, com testes entre cada extração, porque os módulos atuais possuem dependências cruzadas.
 
 Foram inspecionados a árvore de arquivos, os módulos ES, os scripts, o workflow de CI, os testes e os arquivos de configuração. A suíte automatizada principal foi executada localmente.
+
+## Estado atual registrado
+
+Esta síntese reflete os riscos e pendências descritos na entrega 20 (versão 4.2.0), registrada neste documento. Não substitui uma nova auditoria do código, da implantação e dos testes.
+
+| Item | Estado documentado | Evidência / ação para revalidar |
+|---|---|---|
+| Revisão independente de segurança | Pendente | Realizar teste de invasão por terceiro e registrar escopo, data e achados |
+| Testes em aparelho físico | Pendente | Executar o roteiro `docs/11-roteiro-de-teste-no-celular.md` em aparelhos reais |
+| Carga e Docker real | Pendente no histórico | Executar testes em ambiente representativo de produção |
+| Revisão jurídica dos textos | Pendente do titular | Obter revisão profissional e registrar versão/data |
+| Contato de segurança e titular da licença | Pendente de preenchimento | Completar `SECURITY.md` e `LICENSE` com dados reais |
+| Dados locais sem criptografia, limites em memória e ausência de rotação automática da chave | Riscos conhecidos documentados | Reavaliar impacto e mitigação antes de alterar arquitetura |
+
+Atualize esta tabela somente após verificar a implementação e registrar evidência recente. Os detalhes históricos permanecem nas entregas abaixo.
 
 ## 2. Arquitetura encontrada
 
