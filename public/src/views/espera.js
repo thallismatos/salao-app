@@ -3,7 +3,6 @@ import { h, formulario, janela, icone } from '../ui.js';
 import * as db from '../db.js';
 import { st, app, hoje, clientePorId, porNome } from '../estado.js';
 import { PERIODOS, listaEspera, esperaCompativel, linkWhatsApp, mensagemVaga, quando, fmtData, aceitaMensagens, motivoSemMensagem, telefoneWhatsApp } from '../domain.js';
-import { abrirAgendamento } from './agenda.js';
 
 const rotuloPeriodo = (p) => PERIODOS.find(([v]) => v === p)?.[1] || 'Qualquer horário';
 const servicosOpcoes = () => [{ valor: '', rotulo: 'Qualquer serviço' }, ...(st.regras.online?.servicos || []).map((x) => ({ valor: x, rotulo: x }))];
@@ -40,7 +39,7 @@ export function entrarNaEspera(clienteId = '', depois = () => {}) {
 }
 
 /** A lista inteira, com WhatsApp (convite genérico) e atalho para agendar. */
-export function abrirEspera() {
+export function abrirEspera(abrirAgendamento) {
   const corpo = h('div', { class: 'coluna' });
   const dlg = janela('Lista de espera', corpo);
   const desenhar = () => {
