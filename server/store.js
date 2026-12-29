@@ -791,8 +791,9 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
           if (r?.idempotente) {
             // Repetição dentro do mesmo lote não deve inflar o contador de aceitos.
             // Reenvio idempotente em um lote posterior continua contado como aceito.
+            // Idempotência devolve o canônico para reconciliação, mas não conta
+            // como nova gravação aceita; o contador preserva a semântica histórica.
             if (!chaveAppend || !appendIdsAceitosNoLote.has(chaveAppend)) {
-              aceitos++;
               canonicosIdempotentes.push(r.canonico);
             }
             if (chaveAppend) appendIdsAceitosNoLote.add(chaveAppend);
