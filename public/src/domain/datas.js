@@ -17,7 +17,8 @@ export function dataCivilISO(valor) {
 
 /** A data civil é fonte da verdade; timestamp existe por compatibilidade legada. */
 export function validadeCivilISO(pacote) {
-  return dataCivilISO(pacote?.validade) || dataCivilISO(pacote?.validadeEm);
+  if (pacote?.validade != null && pacote.validade !== '') return dataCivilISO(pacote.validade);
+  return dataCivilISO(pacote?.validadeEm);
 }
 
 /** A validade inclui todo o dia civil informado no fuso do salão. */
