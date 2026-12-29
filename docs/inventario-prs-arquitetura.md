@@ -224,15 +224,16 @@ O commit `01a0e7f680084fd25a68e95fe721dd1d8ab9a6c1` passou no workflow `ci` #618
 
 ### Validação consolidada
 
-Commit validado: `c5170192063102bab956a413657b51bb9fa98c6e`.
+Commit de código validado: `e2c00f7d6358b21e30ea01fccc981f637954b000`.
 
-- Workflow `ci` #651 (push): todos os 14 jobs aprovados.
-- Workflow `ci` #652 (pull_request): concluído com sucesso.
-- Diagnóstico individual #137: concluído com sucesso.
-- Suíte completa: **208 testes aprovados, 0 falhas**, Node 22 e Node 26.
-- Playwright: aprovado em Node 22 e Node 26.
-- Cobertura Node 22: linhas 99,21%; branches 89,32%; funções 94,37%.
-- Cobertura Node 26: linhas 98,48%; branches 87,17%; funções 93,47%.
+- Workflow `ci` #667 (push): todos os 14 jobs aprovados.
+- Workflow `ci` #668 (pull_request): todos os 14 jobs aprovados.
+- Diagnóstico individual #145: concluído com sucesso.
+- Suíte completa: **210 testes aprovados, 0 falhas**, Node 22 e Node 26.
+- Playwright: aprovado em Node 22 e Node 26, incluindo gravação multi-loja e rollback.
+- Cobertura Node 22: linhas 99,21%; branches 89,38%; funções 94,38%.
+- Cobertura Node 26: linhas 98,48%; branches 87,05%; funções 93,47%.
+- Verificação do grafo e comparação dos arquivos versionados: 69 módulos, 198 arestas, 0 ciclos, 0 imports dinâmicos não resolvidos.
 
 ### Pendências reais — não declarar concluído
 
