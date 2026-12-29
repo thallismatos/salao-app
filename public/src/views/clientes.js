@@ -1,4 +1,5 @@
 import { h, formulario, icone, copiar, aviso } from '../ui.js';
+import { dataCivilISO } from '../domain/datas.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, norm, linkCartao, linkEntrada, ehDona, carregar } from '../estado.js';
@@ -205,7 +206,7 @@ function venderPacote(c) {
       const p = { id: novoId(), nome: v.nome.trim().slice(0, 60), total, usadas: 0, preco, comprado: hoje(), validade: somarDias(hoje(), dias), contratadoEm, validadeEm };
       const contrato = {
         id: novoId(), clienteId: c.id, nome: p.nome, total, usadas: 0, preco,
-        contratadoEm, validade: validadeEm.slice(0, 10), validadeEm,
+        contratadoEm, validade: p.validade, validadeEm,
         regraValidadeDias: 30, estadoRenovacao: 'ainda_nao_consultada',
         procedimentos: ['livre'], criadoPor: st.conta?.nome || st.conta?.email || 'Dona',
       };
@@ -251,7 +252,7 @@ function decidirPacoteVencido(pacote, tipo) {
         ...pacote,
         ...(tipo === 'estender' ? {
           validadeAnterior: pacote.validadeEm || pacote.validade,
-          validadeEm: `${v.novaValidade}T23:59:59.000Z`,
+          validadeEm: v.novaValidade,
           validade: v.novaValidade,
           estadoVencimento: 'estendido',
         } : { estadoVencimento: 'encerrado_com_perda', perdaRegistradaEm: new Date().toISOString() }),
@@ -328,8 +329,8 @@ function blocoPacotes(c) {
       const estornosConfirmados = new Set(st.estornosPacote.filter((x) => x.pacoteId === p.id && x.sujo !== 1).map((x) => x.consumoId)).size;
       const consumidosLiquidos = Math.max(0, consumidos - estornosConfirmados);
       const rest = saldoPacote(p, st.consumosPacote, st.estornosPacote);
-      const validade = p.validadeEm || p.validade || '';
-      const vencido = !!validade && String(validade).slice(0, 10) < hoje();
+      const validade = dataCivilISO(p.validade || p.validadeEm);
+      const vencido = !!validade && validade < hoje();
       const historico = h('div', { class: 'coluna' },
         h('strong', {}, 'Histórico de sessões'),
         consumos.length ? h('ul', { class: 'lista' }, consumos.map((consumo) => {
