@@ -179,3 +179,13 @@ test('estorno de pacote vencido devolve saldo histórico sem reativar a sessão'
     'pacote vencido não volta a ser elegível apenas pelo estorno');
   assert.equal(pacote.validadeEm, '2026-12-27', 'validade permanece inalterada');
 });
+
+
+test('pacote legado migrado aparece uma vez e é consumido pelo contrato moderno', () => {
+  const cliente = { id: 'c1', pacotes: [{ id: 'leg1', total: 6, usadas: 2, preco: 300, validade: '2027-01-05' }] };
+  const contrato = { id: 'contrato-legado-leg1', clienteId: 'c1', migradoDe: 'leg1', total: 6, usadasMigradas: 2, preco: 300, validadeEm: '2027-01-05' };
+  const escolhido = escolherPacoteElegivel(cliente, '2026-12-28', [contrato], [], []);
+  assert.equal(escolhido.id, contrato.id);
+  assert.equal(pacotesARealizar([cliente], '2026-12-28', [contrato], [], []), 200,
+    'o valor a realizar não deve contar o mesmo pacote legado e moderno duas vezes');
+});
