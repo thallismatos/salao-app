@@ -295,8 +295,9 @@ function abrirEstornoConsumo(consumo, pacote) {
       const salvo = st.estornosPacote.find((e) => e.consumoId === consumo.id);
       if (salvo?.sujo === 1) {
         const detalhe = sync.detalheConflitoSync();
-        aviso(sync.estadoSync() === 'recusado'
-          ? `O servidor não confirmou a correção. Ela continua pendente neste aparelho. ${detalhe}`
+        const rejeitado = sync.foiRejeitado('estornosPacote', salvo.id);
+        aviso(rejeitado
+          ? `O servidor rejeitou esta correção. Ela continua pendente neste aparelho. ${detalhe}`
           : 'Correção salva neste aparelho, mas ainda aguarda confirmação do servidor. O saldo confirmado não foi alterado.');
       } else {
         aviso('Sessão devolvida ao saldo do pacote. Atendimento e financeiro permaneceram intactos.');
@@ -340,7 +341,7 @@ function blocoPacotes(c) {
             ? `Falta decidida pela dona${agendamento?.data ? ` · ${fmtData(agendamento.data)}` : ''}`
             : `Atendimento · ${atendimento?.servico || 'Atendimento concluído'}`;
           const situacao = !estorno ? 'Consumida' : estorno.sujo === 1
-            ? (sync.estadoSync() === 'recusado' ? 'Correção rejeitada — pendente de resolução' : 'Correção pendente de confirmação')
+            ? (sync.foiRejeitado('estornosPacote', estorno.id) ? 'Correção rejeitada — pendente de resolução' : 'Correção pendente de confirmação')
             : 'Estornada';
           return h('li', { class: 'item' },
             h('div', { class: 'cresce' },
@@ -350,7 +351,7 @@ function blocoPacotes(c) {
               estorno && h('span', { class: 'sub' }, `Motivo: ${estorno.motivo || 'Não informado'}`),
               estorno && h('span', { class: 'sub' }, `Correção: ${estorno.registradoEm ? fmtData(estorno.registradoEm.slice(0, 10)) : 'aguardando servidor'} · ${estorno.responsavel || 'Responsável autenticado pelo servidor'}`)),
             !estorno && ehDona() && h('button', { class: 'sec pequeno', onclick: () => abrirEstornoConsumo(consumo, p) }, 'Corrigir consumo'),
-            estorno?.sujo === 1 && sync.estadoSync() === 'recusado' && ehDona() && h('button', {
+            estorno?.sujo === 1 && sync.foiRejeitado('estornosPacote', estorno.id) && ehDona() && h('button', {
               class: 'perigo pequeno',
               onclick: async () => {
                 if (!confirm('Descartar esta correção rejeitada somente deste aparelho? O consumo original será mantido.')) return;
