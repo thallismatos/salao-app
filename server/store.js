@@ -420,7 +420,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const d = m.dados;
       if (!['4', '6'].includes(String(d.total)) && !(Number(d.total) >= 1 && Number(d.total) <= 60)) return 'quantidade de pacote inválida';
       if (!Number.isFinite(d.preco) || (d.preco < 0) || (!d.migradoDe && d.preco <= 0)) return 'preço do pacote inválido';
-      if (!/^\d{4}-\d{2}-\d{2}/.test(d.contratadoEm || '') || !/^\d{4}-\d{2}-\d{2}/.test(d.validade || '') && !d.validadeEm) return 'datas do pacote inválidas';
+      if (!dataCivilISO(d.contratadoEm) || !validadeCivilISO(d)) return 'datas do pacote inválidas';
     }
     if (m.tipo === 'consumosPacote') {
       const d = m.dados;
