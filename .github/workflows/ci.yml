@@ -30,6 +30,8 @@ jobs:
       - run: npm ci
       - run: node scripts/verificar-dependencias.mjs
       - run: npm run check
+      - name: Medir baseline da persistência SQLite
+        run: npm run benchmark:store
       - name: Gerar grafo de dependências
         run: npm run grafo:modulos
       - name: Conferir se o grafo versionado está atualizado
