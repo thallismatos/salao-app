@@ -1,3 +1,4 @@
+import { dataCivilISO, validadeCivilISO } from '../public/shared/domain/datas.js';
 // Banco de dados do servidor (SQLite embutido no Node 22: node:sqlite).
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
@@ -168,6 +169,13 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const tem = new Set(pedidos.map((p) => p.id));
       m.dados.pedidos = [...pedidos, ...existente.pedidos.filter((p) => !tem.has(p.id))].slice(-20);
     }
+  }
+
+  function hojeNoFuso() {
+    const partes = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date()).filter((p) => p.type !== 'literal').map((p) => [p.type, p.value]));
+    return `${partes.year}-${partes.month}-${partes.day}`;
   }
 
   function instanteLocal(data, hora) {
@@ -417,7 +425,9 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const d = m.dados;
       if (!['4', '6'].includes(String(d.total)) && !(Number(d.total) >= 1 && Number(d.total) <= 60)) return 'quantidade de pacote inválida';
       if (!Number.isFinite(d.preco) || (d.preco < 0) || (!d.migradoDe && d.preco <= 0)) return 'preço do pacote inválido';
-      if (!/^\d{4}-\d{2}-\d{2}/.test(d.contratadoEm || '') || !/^\d{4}-\d{2}-\d{2}/.test(d.validade || '') && !d.validadeEm) return 'datas do pacote inválidas';
+      if (!dataCivilISO(d.contratadoEm) || !validadeCivilISO(d)) return 'datas do pacote inválidas';
+      const usadasMigradas = d.usadasMigradas == null ? 0 : Number(d.usadasMigradas);
+      if (!Number.isInteger(usadasMigradas) || usadasMigradas < 0 || usadasMigradas > Number(d.total)) return 'sessões migradas inválidas';
     }
     if (m.tipo === 'consumosPacote') {
       const d = m.dados;
@@ -426,15 +436,15 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const novoContrato = mudancasDoLote.find((x) => x.tipo === 'contratosPacote' && x.id === d.pacoteId);
       if (!contrato && !novoContrato) return 'pacote do consumo não encontrado';
       const p = contrato ? ler(contrato) : novoContrato.dados;
-      const validade = p.validadeEm || p.validade;
-      if (validade && !p.validadeAnterior && (validade.length === 10 ? `${validade}T23:59:59.999Z` : validade) < new Date().toISOString() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
+      const validade = validadeCivilISO(p);
+      if (validade && !p.validadeAnterior && validade < hojeNoFuso() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
       const gravados = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
         .map((r) => ({ ...ler(r), id: r.id })).filter((r) => r.pacoteId === d.pacoteId && r.tipo !== 'estorno');
       const estornos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId).map((r) => ler(r)).filter((r) => r.pacoteId === d.pacoteId);
       const doLote = mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && x.dados?.pacoteId === d.pacoteId);
       // Cada consumo conta uma vez, mesmo repetido no lote ou já gravado. O total já inclui o que está sendo validado.
       const usados = new Set([...gravados.map((r) => r.id), ...doLote.map((x) => x.id)]).size;
-      if (usados - estornos.length > (Number(p.total) || 0)) return 'pacote sem sessão disponível';
+      if ((Number(p.usadasMigradas) || 0) + usados - estornos.length > (Number(p.total) || 0)) return 'pacote sem sessão disponível';
       if (new Set(doLote.filter((x) => x.dados?.atendimentoId === d.atendimentoId).map((x) => x.id)).size > 1) return 'consumo duplicado no lote';
       if (gravados.some((r) => r.atendimentoId === d.atendimentoId && r.id !== m.id)) return 'este atendimento já consumiu o pacote';
     }

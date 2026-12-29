@@ -5,6 +5,7 @@ import { st, app, hoje, stats, credito, clientePorId, porNome, norm, linkCartao,
 import {
   ORIGENS, fmtData, fmtBRL, kpisCliente, novoId, tokenSeguro, codigoQR, linkWhatsApp, mensagemRetorno, quando, proximoAgendamento, lerAniversario, fmtAniversario , linhaDoTempo , situacaoMimo } from '../domain.js';
 import { qrSvg } from '../qr.js';
+import { pacoteDentroValidade, validadeCivilISO, saldoPacote } from '../domain.js';
 import { blocoFicha, fotosDa } from './ficha.js';
 import { abrirAgendamento } from './agenda.js';
 import { aceitaMensagens, pedidosAbertos, faltasDaCliente } from '../domain.js';
@@ -193,16 +194,19 @@ function venderPacote(c) {
       if (dias !== 30) throw new Error('Pacotes novos devem vencer em 30 dias corridos.');
       const agora = new Date();
       const contratadoEm = agora.toISOString();
-      const validadeEm = new Date(agora.getTime() + 30 * 86400_000).toISOString();
-      const p = { id: novoId(), nome: v.nome.trim().slice(0, 60), total, usadas: 0, preco, comprado: hoje(), validade: somarDias(hoje(), dias), contratadoEm, validadeEm };
+      const validade = somarDias(hoje(), dias);
+      const validadeEm = `${validade}T23:59:59.999Z`;
+      const p = { id: novoId(), nome: v.nome.trim().slice(0, 60), total, usadas: 0, preco, comprado: hoje(), validade, contratadoEm, validadeEm };
       const contrato = {
-        id: novoId(), clienteId: c.id, nome: p.nome, total, usadas: 0, preco,
-        contratadoEm, validade: validadeEm.slice(0, 10), validadeEm,
-        regraValidadeDias: 30, estadoRenovacao: 'ainda_nao_consultada',
+        id: `contrato-legado-${p.id}`, clienteId: c.id, nome: p.nome, total, usadasMigradas: 0, preco,
+        contratadoEm, validade: p.validade, validadeEm, migradoDe: p.id,
+        regraValidadeDias: dias, estadoRenovacao: 'ainda_nao_consultada',
         procedimentos: ['livre'], criadoPor: st.conta?.nome || st.conta?.email || 'Dona',
       };
-      await db.salvar('clientes', { ...c, pacotes: [...(c.pacotes || []), p] });
-      await db.salvar('contratosPacote', contrato);
+      await db.salvarLote([
+        { loja: 'clientes', obj: { ...c, pacotes: [...(c.pacotes || []), p] } },
+        { loja: 'contratosPacote', obj: contrato },
+      ]);
       app.render();
     },
   });
@@ -260,8 +264,10 @@ function decidirPacoteVencido(pacote, tipo) {
 }
 
 function blocoPacotes(c) {
-  const lista = c.pacotes || [];
+  const todosLegados = c.pacotes || [];
   const contratos = st.contratosPacote.filter((p) => p.clienteId === c.id);
+  const idsMigrados = new Set(contratos.map((p) => p.migradoDe).filter(Boolean));
+  const lista = todosLegados.filter((p) => !idsMigrados.has(p.id));
   if (!lista.length && !contratos.length) return null;
   return h('section', { class: 'cartao coluna', id: 'pacotes-cliente' }, h('h3', {}, 'Pacotes'),
     h('ul', { class: 'lista' }, [...lista.slice().reverse().map((p) => {
@@ -270,17 +276,17 @@ function blocoPacotes(c) {
       return h('li', { class: 'item' },
         h('div', { class: 'cresce' }, h('strong', {}, p.nome), h('span', { class: 'sub' }, `${p.usadas || 0} de ${p.total} usadas · ${fmtBRL(p.preco)} (${fmtBRL(valorPorSessao(p))} por sessão)`),
           h('span', { class: 'sub' }, ativo ? `Vale até ${fmtData(p.validade)}` : rest ? `Venceu em ${fmtData(p.validade)} com ${rest} ${rest === 1 ? 'sessão' : 'sessões'} sobrando` : 'Concluído')),
-        ehDona() && h('button', { class: 'perigo pequeno', onclick: async () => { if (confirm(`Remover o pacote "${p.nome}"? Os atendimentos já feitos continuam.`)) { await db.salvar('clientes', { ...c, pacotes: lista.filter((x) => x.id !== p.id) }); app.render(); } } }, 'Remover'));
+        ehDona() && h('button', { class: 'perigo pequeno', onclick: async () => { if (confirm(`Remover o pacote "${p.nome}"? Os atendimentos já feitos continuam.`)) { await db.salvar('clientes', { ...c, pacotes: todosLegados.filter((x) => x.id !== p.id) }); app.render(); } } }, 'Remover'));
     }), ...contratos.slice().reverse().map((p) => {
-      const consumidos = st.consumosPacote.filter((x) => x.pacoteId === p.id).length;
-      const estornos = st.estornosPacote.filter((x) => x.pacoteId === p.id).length;
-      const rest = Math.max(0, p.total - consumidos + estornos);
-      const vencido = (p.validadeEm || p.validade) < new Date().toISOString();
+      const consumidos = (Number(p.usadasMigradas) || 0) + st.consumosPacote.filter((x) => x.pacoteId === p.id).length;
+      const rest = saldoPacote(p, st.consumosPacote, st.estornosPacote);
+      const vencido = !pacoteDentroValidade(p, hoje());
+      const validade = validadeCivilISO(p);
       return h('li', { class: 'item', id: `pacote-${p.id}` },
         h('div', { class: 'cresce' },
           h('strong', {}, p.nome),
           h('span', { class: 'sub' }, `${consumidos} de ${p.total} usadas · ${rest} restantes · ${fmtBRL(p.preco)}`),
-          h('span', { class: 'sub' }, vencido && rest > 0 ? `Vencido com ${rest} sessões; aguardando decisão da dona` : `Vale até ${fmtData((p.validadeEm || p.validade).slice(0, 10))}`),
+          h('span', { class: 'sub' }, vencido && rest > 0 ? `Vencido com ${rest} sessões; aguardando decisão da dona` : `Vale até ${validade ? fmtData(validade) : 'sem validade'}`),
           ehDona() && h('span', { class: 'sub' }, `Renovação: ${p.estadoRenovacao || 'ainda_nao_consultada'}`)),
         h('div', { class: 'duplo' },
           ehDona() && h('button', { class: 'sec pequeno', onclick: () => abrirIntencaoRenovacao(p) }, 'Renovação'),

@@ -4,6 +4,7 @@ import * as sync from '../servicos/sincronizacao.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
 import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, servicosDoSalao, precoPadraoServico, tokenSeguro, resumoRecibo, escolherPacoteElegivel } from '../domain.js';
 import { sugerirRetorno } from './agenda.js';
+import { pacoteDentroValidade, saldoPacote } from '../domain.js';
 import { resumoPreferencias } from './ficha.js';
 
 /** Recibo pronto para o WhatsApp, só para quem autorizou mensagens. */
@@ -183,16 +184,14 @@ export function vAtender(abrirCliente = () => {}) {
     blocoPacote.hidden = !usaPacote;
     let pk = null;
     if (usaPacote) {
-      const atuais = pacotesAtivos(c, hoje());
-      const contratos = st.contratosPacote.filter((p) => p.clienteId === c.id).filter((p) => {
-        const consumed = st.consumosPacote.filter((x) => x.pacoteId === p.id).length;
-        const restored = st.estornosPacote.filter((x) => x.pacoteId === p.id).length;
-        return p.total - consumed + restored > 0 && (p.validadeEm || p.validade) >= hoje();
-      });
+      const contratos = st.contratosPacote.filter((p) => p.clienteId === c.id)
+        .filter((p) => p.estadoVencimento !== 'encerrado_com_perda' && saldoPacote(p, st.consumosPacote, st.estornosPacote) > 0 && pacoteDentroValidade(p, hoje()));
+      const idsMigrados = new Set(contratos.map((p) => p.migradoDe).filter(Boolean));
+      const atuais = pacotesAtivos(c, hoje()).filter((p) => !idsMigrados.has(p.id));
       const sel = selPacote.value;
       const opcoes = [
         ...atuais.map((p) => ({ id: p.id, nome: p.nome, restante: pacoteRestante(p), legado: true, pacote: p })),
-        ...contratos.map((p) => ({ id: p.id, nome: p.nome, restante: p.total - st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length, legado: false, pacote: p })),
+        ...contratos.map((p) => ({ id: p.id, nome: p.nome, restante: saldoPacote(p, st.consumosPacote, st.estornosPacote), legado: false, pacote: p })),
       ];
       selPacote.replaceChildren(h('option', { value: '' }, opcoes.length ? 'Escolha' : 'Esta cliente não tem pacote ativo'), ...opcoes.map((p) => h('option', { value: p.id }, `${p.nome} · restam ${p.restante}`)));
       selPacote.value = opcoes.some((p) => p.id === sel) ? sel : (opcoes.length === 1 ? opcoes[0].id : '');
@@ -258,7 +257,7 @@ export function vAtender(abrirCliente = () => {}) {
         ...(selProf.value ? { profissionalId: selProf.value } : {}),
         ...((itens ? itens.flatMap((i) => i.consumo || []) : consumoDoServico(st.regras, selServico.value)).length ? { consumo: itens ? itens.flatMap((i) => i.consumo || []) : consumoDoServico(st.regras, selServico.value) } : {}),
       };
-      await db.salvar('atendimentos', reg);
+      if (!pk) await db.salvar('atendimentos', reg);
       if (resto > 0 && selPag.value !== 'Fiado' && selPag.value !== 'Pacote') {
         const metodo = restoComGift ? selResto.value : selPag.value;
         if (['PIX', 'Dinheiro', 'Débito', 'Crédito'].includes(metodo)) {
@@ -283,21 +282,30 @@ export function vAtender(abrirCliente = () => {}) {
         }
       }
       if (pk) {
+        const consumoId = `consumo-${reg.id}`;
+        const pacoteId = pk.legado ? `contrato-legado-${pk.pacote.id}` : pk.pacote.id;
+        const consumo = { id: consumoId, clienteId: c.id, pacoteId, atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString() };
         if (pk.legado) {
           const legado = pk.pacote;
-          await db.salvar('clientes', { ...c, pacotes: c.pacotes.map((p) => (p.id === legado.id ? { ...p, usadas: (p.usadas || 0) + 1 } : p)) });
-          await db.salvar('contratosPacote', {
-            id: `contrato-legado-${legado.id}`, clienteId: c.id, nome: legado.nome,
-            total: legado.total, usadasMigradas: legado.usadas || 0, preco: legado.preco || 0,
+          const clienteAtualizado = { ...c, pacotes: c.pacotes.map((p) => (p.id === legado.id ? { ...p, usadas: (p.usadas || 0) + 1 } : p)) };
+          const contrato = {
+            id: pacoteId, clienteId: c.id, nome: legado.nome,
+            total: legado.total, usadasMigradas: Number(legado.usadas) || 0, preco: legado.preco || 0,
             contratadoEm: legado.comprado || data.value, validade: legado.validade,
             validadeEm: legado.validade, migradoDe: legado.id,
-          });
-          const consumoId = `consumo-${reg.id}`;
-          await db.salvar('consumosPacote', { id: consumoId, clienteId: c.id, pacoteId: `contrato-legado-${legado.id}`, atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString() });
+          };
+          reg.pacoteId = pacoteId;
+          await db.salvarLote([
+            { loja: 'atendimentos', obj: reg },
+            { loja: 'clientes', obj: clienteAtualizado },
+            { loja: 'contratosPacote', obj: contrato },
+            { loja: 'consumosPacote', obj: consumo },
+          ]);
         } else {
-          const pacote = pk.pacote;
-          const consumoId = `consumo-${reg.id}`;
-          await db.salvar('consumosPacote', { id: consumoId, clienteId: c.id, pacoteId: pacote.id, atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString() });
+          await db.salvarLote([
+            { loja: 'atendimentos', obj: reg },
+            { loja: 'consumosPacote', obj: consumo },
+          ]);
         }
       }
       const ag = st.agendamentos.find((x) => x.id === pre.agendamentoId);

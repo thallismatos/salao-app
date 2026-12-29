@@ -8,6 +8,7 @@ import {
   mensagemConfirmacao, mensagemCancelamento, mensagemProximo, quando, fmtData, proximoAgendamento, inicioSemana, resumoAgenda, aConfirmar, aceitaMensagens, telefoneWhatsApp, tokenSeguro,
   bloqueiosDoDia, choqueBloqueio, calendarioMes, feriadosNacionais, moduloAtivo, servicosDoSalao, antecedenciaCancelamento } from '../domain.js';
 import { dadosDaRecusa } from '../domain/agenda.js';
+import { pacoteDentroValidade, saldoPacote } from '../domain.js';
 
 let diaSel = null;
 const visiveis = () => (profSel ? st.agendamentos.filter((a) => a.profissionalId === profSel) : st.agendamentos);
@@ -112,7 +113,7 @@ async function mudarStatus(ag, status) {
     }
   }
   if (status === 'Faltou') {
-    const elegivel = st.contratosPacote.find((p) => p.clienteId === ag.clienteId && (p.validadeEm || p.validade) >= hoje() && p.total > st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length);
+    const elegivel = st.contratosPacote.find((p) => p.clienteId === ag.clienteId && p.estadoVencimento !== 'encerrado_com_perda' && pacoteDentroValidade(p, hoje()) && saldoPacote(p, st.consumosPacote, st.estornosPacote) > 0);
     if (elegivel) novo = { ...novo, pacoteFaltaEstado: 'aguardando_decisao', pacoteFaltaPacoteId: elegivel.id };
   }
   await db.salvar('agendamentos', novo);

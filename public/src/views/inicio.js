@@ -77,7 +77,7 @@ export function vInicio() {
         kpi('Ocupação da agenda', pct(kn.ocupacao), '', false, 'horas ocupadas ÷ expediente'),
         kpi('Clientes que voltaram', pct(kn.taxaRetorno), '', false, `${kn.clientesQueVoltaram} de ${kn.clientesAtendidas} atendidas`),
         !moduloAtivo(st.regras, 'avaliacao') ? null : kpi('Avaliação das clientes', kn.nota ? `★ ${String(kn.nota.media).replace('.', ',')}` : '—', '', kn.nota != null && kn.nota.media < 3.5, kn.nota ? `${kn.nota.qtd} ${kn.nota.qtd === 1 ? 'nota' : 'notas'} no mês` : 'registre a nota no atendimento'),
-        moduloAtivo(st.regras, 'pacotes') && pacotesARealizar(st.clientes, h0) > 0 && kpi('Pacotes a realizar', fmtBRL(pacotesARealizar(st.clientes, h0)), '', false, 'já recebido, sessões ainda não usadas'),
+        moduloAtivo(st.regras, 'pacotes') && pacotesARealizar(st.clientes, h0, st.contratosPacote, st.consumosPacote, st.estornosPacote) > 0 && kpi('Pacotes a realizar', fmtBRL(pacotesARealizar(st.clientes, h0, st.contratosPacote, st.consumosPacote, st.estornosPacote)), '', false, 'já recebido, sessões ainda não usadas'),
         kpi('Clientes novas', kn.novas, '', false, kn.indicacoes ? `${kn.indicacoes} por indicação` : ''),
         kpi('Custo fixo', pct(kn.custoFixoPct), '', kn.custoFixoPct != null && kn.custoFixoPct > 0.6, 'sobre a receita'),
         kpi('Descontos dados', fmtBRL(r.descontos)))),

@@ -54,6 +54,31 @@ await teste('migra banco v5 com sujo booleano (bug da etapa 18) e enxerga as pen
   assert.equal(r.versao, 7);
 });
 
+await teste('salvarLote grava pacote e contrato atomicamente entre lojas', async () => {
+  const resultado = await p.evaluate(async () => {
+    const db = await import('/src/db.js');
+    db.usarConta('e2e-pacote-atomico');
+    await db.salvarLote([
+      { loja: 'clientes', obj: { id: 'cliente-atomico', nome: 'Ana', pacotes: [{ id: 'pacote-1' }] } },
+      { loja: 'contratosPacote', obj: { id: 'contrato-legado-pacote-1', clienteId: 'cliente-atomico', total: 4, usadasMigradas: 0, preco: 200, migradoDe: 'pacote-1' } },
+    ]);
+    let falhou = false;
+    try {
+      await db.salvarLote([
+        { loja: 'clientes', obj: { id: 'cliente-parcial', nome: 'Não deve persistir' } },
+        { loja: 'contratosPacote', obj: { id: 'contrato-invalido', serializar: () => {} } },
+      ]);
+    } catch { falhou = true; }
+    return {
+      cliente: (await db.listar('clientes')).some((x) => x.id === 'cliente-atomico'),
+      contrato: (await db.listar('contratosPacote')).some((x) => x.id === 'contrato-legado-pacote-1'),
+      falhou,
+      parcial: (await db.listar('clientes')).some((x) => x.id === 'cliente-parcial'),
+    };
+  });
+  assert.deepEqual(resultado, { cliente: true, contrato: true, falhou: true, parcial: false });
+});
+
 await teste('lote respeita limite de quantidade e continua depois de confirmar', async () => {
   const r = await p.evaluate(async () => {
     const db = await import('/src/db.js');

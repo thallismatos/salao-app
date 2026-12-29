@@ -605,3 +605,28 @@ test('estimativa de antecedência distingue o limite de 24h sem substituir a val
   assert.equal(antecedenciaCancelamento({}, atendimento), null);
   assert.equal(antecedenciaCancelamento({ data: '2026-99-99', hora: '99:99' }, atendimento), null);
 });
+
+test('pacotes migrados descontam sessões anteriores e não duplicam legado em KPIs e seleção', async () => {
+  const { saldoPacote, escolherPacoteElegivel, pacotesARealizar, pacotesAtencao } = await import('../public/src/domain.js');
+  const cliente = { id: 'cliente-migrado', pacotes: [{ id: 'legado-1', total: 4, usadas: 2, preco: 200, validade: '2026-12-31' }] };
+  const contrato = { id: 'contrato-legado-legado-1', clienteId: cliente.id, total: 4, usadasMigradas: 2, preco: 200, validade: '2026-12-31', migradoDe: 'legado-1' };
+  const consumos = [{ id: 'consumo-1', pacoteId: contrato.id, atendimentoId: 'atendimento-1' }];
+  assert.equal(saldoPacote(contrato, consumos, []), 1);
+  assert.equal(escolherPacoteElegivel(cliente, '2026-12-29', [contrato], consumos, []).id, contrato.id);
+  assert.equal(pacotesARealizar([cliente], '2026-12-29', [contrato], consumos, []), 50);
+  const atencao = pacotesAtencao([cliente], '2026-12-29', [contrato], consumos, []);
+  assert.equal(atencao.vencendo.length, 1);
+  assert.equal(atencao.vencendo[0].restante, 1);
+  assert.equal(atencao.acabando.length, 1);
+});
+
+test('validade civil considera o último dia inteiro e rejeita datas inválidas', async () => {
+  const { dataCivilISO, validadeCivilISO, pacoteDentroValidade } = await import('../public/src/domain.js');
+  assert.equal(dataCivilISO('2026-02-30'), null);
+  assert.equal(dataCivilISO('2026-12-29T00:30:00.000Z'), '2026-12-29');
+  const pacote = { validade: '2026-12-29', validadeEm: '2026-12-29T00:30:00.000Z' };
+  assert.equal(validadeCivilISO(pacote), '2026-12-29');
+  assert.equal(pacoteDentroValidade(pacote, '2026-12-29'), true);
+  assert.equal(pacoteDentroValidade(pacote, '2026-12-30'), false);
+  assert.equal(pacoteDentroValidade({ validade: '2026-02-30' }, '2026-02-28'), false);
+});

@@ -107,6 +107,28 @@ export async function salvar(loja, obj) {
   return r;
 }
 
+/** Grava vários registros em lojas diferentes numa única transação atômica. */
+export async function salvarLote(itens) {
+  if (!Array.isArray(itens) || !itens.length) throw new Error('Lote de gravação vazio.');
+  const chaves = new Set();
+  for (const item of itens) {
+    if (!item || !LOJAS.includes(item.loja) || !item.obj || typeof item.obj.id !== 'string' || !item.obj.id.trim()) {
+      throw new Error('Registro inválido no lote de gravação.');
+    }
+    const chave = `${item.loja}:${item.obj.id}`;
+    if (chaves.has(chave)) throw new Error('Registro duplicado no lote de gravação.');
+    chaves.add(chave);
+  }
+  const lojas = [...new Set(itens.map((item) => item.loja))];
+  const agora = Date.now();
+  await transacao(lojas, 'readwrite', (t) => {
+    for (const { loja, obj } of itens) {
+      t.objectStore(loja).put({ ...obj, atualizado: Math.max(agora, (Number(obj.atualizado) || 0) + 1), apagado: false, sujo: 1 });
+    }
+  });
+  ouvintes.forEach((f) => f());
+}
+
 /** Lançamento automático: nasce com data mínima (o que já houver no servidor vence) e não recria o que foi apagado. */
 export async function criarAutomatico(loja, obj) {
   if ((await todos(loja)).some((r) => r.id === obj.id)) return null;

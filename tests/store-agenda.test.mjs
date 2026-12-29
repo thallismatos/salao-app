@@ -349,3 +349,34 @@ test('falha inesperada de ALTER TABLE interrompe a inicialização', (t) => {
   assert.notEqual(resultado.status, 0, 'a inicialização não pode continuar após falha de schema');
   assert.match(resultado.stderr, /view/i, 'o erro original do SQLite deve permanecer visível');
 });
+
+test('servidor respeita validade civil e desconta sessões migradas antes de aceitar consumo', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'), { fusoHorario: 'America/Sao_Paulo' });
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  try {
+    const partes = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date()).filter((p) => p.type !== 'literal').map((p) => [p.type, p.value]));
+    const hoje = `${partes.year}-${partes.month}-${partes.day}`;
+    const base = Date.now();
+    const contrato = {
+      id: 'contrato-migrado', clienteId: 'cliente-1', total: 4, usadasMigradas: 3, preco: 200,
+      contratadoEm: `${hoje}T10:00:00.000Z`, validade: hoje, validadeEm: `${hoje}T00:00:00.000Z`,
+    };
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'contratosPacote', id: contrato.id, dados: contrato, atualizado: base, apagado: false,
+    }]);
+    const consumo = (id, atualizado) => ({
+      tipo: 'consumosPacote', id, dados: {
+        id, clienteId: 'cliente-1', pacoteId: contrato.id, atendimentoId: `atendimento-${id}`, tipo: 'conclusao',
+      }, atualizado, apagado: false,
+    });
+    assert.equal(banco.sincronizar(usuarioId, 0, [consumo('consumo-1', base + 1)]).aceitos, 1);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [consumo('consumo-2', base + 2)]), /pacote sem sessão disponível/);
+    assert.equal(banco.lista(usuarioId, 'consumosPacote').length, 1);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
