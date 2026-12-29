@@ -271,6 +271,16 @@ test('estorno válido de pacote gera trilha de auditoria com motivo e vínculo',
       [detalhe.id, detalhe.consumoId, detalhe.motivo, detalhe.responsavel],
       ['estorno-1', 'consumo-1', 'Correção solicitada pela cliente', 'dona'],
     );
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      tipo: 'estornosPacote', id: 'estorno-duplicado',
+      dados: { id: 'estorno-duplicado', clienteId: 'cliente-1', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'Segundo estorno' },
+      atualizado: base + 3, apagado: false,
+    }]), /consumo já estornado/);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      tipo: 'estornosPacote', id: 'estorno-pacote-errado',
+      dados: { id: 'estorno-pacote-errado', clienteId: 'cliente-1', pacoteId: 'outro-pacote', consumoId: 'consumo-1', motivo: 'Pacote incorreto' },
+      atualizado: base + 4, apagado: false,
+    }]), /não pertence ao pacote original/);
   } finally {
     banco.fechar();
     rmSync(dir, { recursive: true, force: true });

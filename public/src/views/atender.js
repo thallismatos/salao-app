@@ -4,7 +4,7 @@ import * as sync from '../servicos/sincronizacao.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
 import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, servicosDoSalao, precoPadraoServico, tokenSeguro, resumoRecibo, escolherPacoteElegivel } from '../domain.js';
 import { sugerirRetorno } from './agenda.js';
-import { pacoteDentroValidade, saldoPacote } from '../domain.js';
+import { pacoteDentroValidade, saldoPacote, idEstorno } from '../domain.js';
 import { resumoPreferencias } from './ficha.js';
 
 /** Recibo pronto para o WhatsApp, só para quem autorizou mensagens. */
@@ -76,9 +76,23 @@ export function abrirEdicaoAtendimento(a) {
       }
     },
     aoExcluir: ehDona() ? async () => {
-      await db.apagar('atendimentos', a.id);
       const dono = clientePorId(a.clienteId);
-      if (a.pacoteId && dono?.pacotes) await db.salvar('clientes', { ...dono, pacotes: dono.pacotes.map((p) => (p.id === a.pacoteId ? { ...p, usadas: Math.max(0, (p.usadas || 0) - 1) } : p)) });
+      const consumo = st.consumosPacote.find((x) => x.atendimentoId === a.id);
+      const itens = [{ loja: 'atendimentos', obj: { ...a, apagado: true } }];
+      if (consumo) {
+        if (!st.estornosPacote.some((x) => x.consumoId === consumo.id)) {
+          itens.unshift({ loja: 'estornosPacote', obj: {
+            id: idEstorno(), clienteId: consumo.clienteId || a.clienteId, pacoteId: consumo.pacoteId,
+            consumoId: consumo.id, motivo: 'Atendimento desfeito pela dona', registradoEm: new Date().toISOString(),
+          } });
+        }
+      } else if (a.pacoteId && dono?.pacotes?.some((p) => p.id === a.pacoteId)) {
+        itens.push({ loja: 'clientes', obj: { ...dono, pacotes: dono.pacotes.map((p) => (p.id === a.pacoteId ? { ...p, usadas: Math.max(0, (p.usadas || 0) - 1) } : p)) } });
+      } else if (a.pacoteId) {
+        aviso('Não foi possível desfazer: o consumo original do pacote não foi encontrado.');
+        return;
+      }
+      await db.salvarLote(itens);
       app.render();
     } : null,
   });

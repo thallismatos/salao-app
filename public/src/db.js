@@ -123,7 +123,7 @@ export async function salvarLote(itens) {
   const agora = Date.now();
   await transacao(lojas, 'readwrite', (t) => {
     for (const { loja, obj } of itens) {
-      t.objectStore(loja).put({ ...obj, atualizado: Math.max(agora, (Number(obj.atualizado) || 0) + 1), apagado: false, sujo: 1 });
+      t.objectStore(loja).put({ ...obj, atualizado: Math.max(agora, (Number(obj.atualizado) || 0) + 1), apagado: obj.apagado === true, sujo: 1 });
     }
   });
   ouvintes.forEach((f) => f());
