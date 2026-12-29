@@ -468,7 +468,7 @@ Os itens abaixo foram apontados por uma segunda auditoria e **reproduzidos antes
 - O domínio puro passou a ter uma implementação comum em `public/shared/domain/`. As fachadas `public/src/domain.js` e `public/src/domain/*.js` preservam compatibilidade com os módulos existentes.
 - O servidor importa as regras puras compartilhadas, evitando manter uma cópia independente das funções de data e domínio.
 - As telas passam pelas fronteiras `public/src/servicos/persistencia.js` e `sincronizacao.js`. Essas fronteiras ainda são reexports finos; a implementação de IndexedDB e sincronização não foi extraída para serviços autônomos.
-- `scripts/verificar-ciclos.mjs` usa Tarjan para encontrar componentes fortemente conexos. A execução de CI percorreu 69 módulos de produção e não encontrou ciclos. O scanner resolve imports estáticos, reexports, imports dinâmicos literais e expande o carregador parametrizado das telas em `app.js`. Como usa análise lexical/regex, não substitui parser AST; imports dinâmicos não literais fora da expansão explícita exigem revisão.
+- `scripts/verificar-ciclos.mjs` usa Tarjan para encontrar componentes fortemente conexos. A execução de CI percorreu 69 módulos de produção e 198 arestas locais, sem encontrar ciclos. O grafo DOT e o relatório Markdown estão versionados em `docs/grafo-dependencias-modulos.dot` e `docs/grafo-dependencias-modulos.md`; o JSON pode ser gerado com `node scripts/verificar-ciclos.mjs --json`. O scanner resolve imports estáticos, reexports, imports dinâmicos literais e expande o carregador parametrizado das telas em `app.js`. Como usa análise lexical/regex, não substitui parser AST; imports dinâmicos não literais fora da expansão explícita exigem revisão.
 
 ### Integridade de pacotes e estornos
 

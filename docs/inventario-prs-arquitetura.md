@@ -240,8 +240,19 @@ Commit validado: `c5170192063102bab956a413657b51bb9fa98c6e`.
 2. Configurar e testar um endereço monitorado para relatos de segurança; `SECURITY.md` não inventa contato.
 3. Revisão jurídica dos textos antes de publicação.
 4. Teste em Docker real, healthcheck do Compose e restauração de backup externo via rclone.
-5. Produzir/commitar o artefato visual DOT/JSON do grafo completo; por enquanto, o verificador Tarjan e o resultado de 69 módulos/zero ciclos estão validados.
+5. Concluído: grafo DOT/relatório versionados em `docs/grafo-dependencias-modulos.dot` e `.md`; JSON pode ser emitido com `node scripts/verificar-ciclos.mjs --json` ou baixado do artefato CI.
 6. Medir baseline de sincronização e continuar a decomposição de store/serviços/estado.
 7. Revisão independente antes de integrar na branch principal.
 
 A PR #37 permanece em rascunho. Não fazer merge automático; a branch precisa de revisão final e de nova CI após esta atualização documental.
+
+### Resultado do grafo completo versionado
+
+- **69 módulos**, **198 arestas locais**, **0 componentes fortemente conexos com ciclo**.
+- 1 import dinâmico literal local resolvido (`views/clientes.js → ./atender.js`).
+- 1 carregador dinâmico parametrizado em `app.js`, expandido para as 23 telas permitidas.
+- 0 imports dinâmicos não resolvidos; 9 specifiers externos observados (módulos nativos `node:`).
+- Maiores fan-ins: `ui.js` (26), `domain.js` (25), `estado.js` (24), `servicos/persistencia.js` (18).
+- Maiores fan-outs: `app.js` (29), `server.js` (13), `views/clientes.js` (12), `views/inicio.js` (10).
+- DOT e relatório Markdown estão versionados; o JSON completo é gerado por `npm run grafo:modulos` e disponibilizado como artefato CI.
+

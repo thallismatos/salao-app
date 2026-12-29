@@ -32,6 +32,8 @@ jobs:
       - run: npm run check
       - name: Gerar grafo de dependências
         run: npm run grafo:modulos
+      - name: Conferir se o grafo versionado está atualizado
+        run: git diff --exit-code -- docs/grafo-dependencias-modulos.dot docs/grafo-dependencias-modulos.md
       - uses: actions/upload-artifact@v4
         with:
           name: grafo-dependencias-node-${{ matrix.node }}
