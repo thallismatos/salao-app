@@ -175,3 +175,37 @@ test('sincronização ignora agendamentos cancelados ao detectar sobreposição'
     banco.fechar(); rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('sincronização do cliente preserva pedidos pendentes que o servidor já registrou', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  try {
+    const base = Date.now();
+    const pedidosServidor = [
+      { id: 'pedido-1', tipo: 'confirmacao', criadoEm: '2026-12-20T10:00:00.000Z' },
+      { id: 'pedido-2', tipo: 'cancelamento', criadoEm: '2026-12-20T11:00:00.000Z' },
+    ];
+
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'clientes', id: 'cliente-1',
+      dados: { id: 'cliente-1', nome: 'Ana', pedidos: pedidosServidor },
+      atualizado: base, apagado: false,
+    }]);
+
+    // O aparelho pode estar com uma cópia antiga e enviar o cliente sem o campo pedidos.
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'clientes', id: 'cliente-1',
+      dados: { id: 'cliente-1', nome: 'Ana Maria' },
+      atualizado: base + 1, apagado: false,
+    }]);
+
+    const salvo = banco.lista(usuarioId, 'clientes').find((c) => c.id === 'cliente-1');
+    assert.equal(salvo.nome, 'Ana Maria');
+    assert.deepEqual(salvo.pedidos, pedidosServidor);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
