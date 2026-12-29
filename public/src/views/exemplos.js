@@ -1,4 +1,4 @@
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { aviso } from '../ui.js';
 import { hoje } from '../estado.js';
 import { somarDias, novoId, tokenSeguro } from '../domain.js';
