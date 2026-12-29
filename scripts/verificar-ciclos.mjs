@@ -29,7 +29,7 @@ function adicionar(origem, relativo) {
 for (const arquivo of arquivos) {
   const codigo = readFileSync(arquivo, 'utf8');
   const tela = arquivo.includes(path.join('public', 'src', 'views'));
-  const importaInfraDireta = [\"from '../db.js'\", 'from \\"../db.js\\"', \"from '../sync.js'\", 'from \\"../sync.js\\"'].some((trecho) => codigo.includes(trecho));
+  const importaInfraDireta = ["from '../db.js'", 'from "../db.js"', "from '../sync.js'", 'from "../sync.js"'].some((trecho) => codigo.includes(trecho));
   if (tela && importaInfraDireta) {
     throw new Error(`Tela depende diretamente de infraestrutura: ${path.relative(raiz, arquivo)}. Use public/src/servicos/`);
   }
