@@ -166,8 +166,14 @@ assert.equal(await p.locator('option[value="Corte"]').count() > 0, true);
 await p.locator('select', { has: p.locator('option[value="Corte"]') }).first().selectOption('Corte');
 assert.equal(await p.inputValue('#valor-atendimento'), '45');
 ok('preço padrão é preenchido ao escolher o serviço');
-await p.evaluate(async () => { const db = await import('/src/db.js'); const d = new Date(); await db.salvar('agendamentos', { id: 'hojeag', clienteId: 'comaut', data: d.toLocaleDateString('sv-SE'), hora: '23:00', duracao: 60, servico: 'Corte', valor: 45, status: 'Agendado' }); });
-await p.evaluate(() => (location.hash = '#/inicio')); await p.reload(); await p.click('#btn-atender-agora');
+await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const d = new Date();
+  const hora = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  await db.salvar('agendamentos', { id: 'hojeag', clienteId: 'comaut', data: d.toLocaleDateString('sv-SE'), hora, duracao: 60, servico: 'Corte', valor: 45, status: 'Agendado' });
+});
+await p.evaluate(() => (location.hash = '#/inicio')); await p.reload(); await p.waitForSelector('#btn-atender-agora'); await p.click('#btn-atender-agora');
+await p.waitForFunction(() => document.querySelector('#cli')?.value === 'comaut');
 await p.waitForSelector('#valor-atendimento');
 assert.equal(await p.inputValue('#cli'), 'comaut');
 ok('Atender agora abre o atendimento já preenchido');
