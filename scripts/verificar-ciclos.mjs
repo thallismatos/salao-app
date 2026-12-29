@@ -28,6 +28,9 @@ function adicionar(origem, relativo) {
 }
 for (const arquivo of arquivos) {
   const codigo = readFileSync(arquivo, 'utf8');
+  if (arquivo.includes(path.join('public', 'src', 'views')) && /from\\s*['\"]\\.\\.\\/(?:db|sync)\\.js/.test(codigo)) {
+    throw new Error(`Tela depende diretamente de infraestrutura: ${path.relative(raiz, arquivo)}. Use public/src/servicos/`);
+  }
   const estaticos = /(?:^|\n)\s*import\s+(?:[\s\S]*?\sfrom\s*)?['"]([.]{1,2}\/[^'"]+)['"]/g;
   const reexportacoes = /(?:^|\n)\s*export\s+(?:\*|\{[\s\S]*?\})\s+from\s+['"]([.]{1,2}\/[^'"]+)['"]/g;
   const dinamicos = /\bimport\s*\(\s*['"]([.]{1,2}\/[^'"]+)['"]\s*\)/g;
