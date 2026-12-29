@@ -56,3 +56,16 @@ test('produção não inicia com banco persistente sem chave de criptografia', (
   assert.doesNotThrow(() => exigirChaveEmProducao({ ambiente: 'production', dadosDir: ':memory:', chave: null }));
   assert.doesNotThrow(() => exigirChaveEmProducao({ ambiente: 'test', dadosDir: '/dados', chave: null }));
 });
+
+
+test('Compose aguarda o healthcheck do app antes de iniciar o Caddy', () => {
+  const compose = ler('docker-compose.yml');
+  const dockerfile = ler('Dockerfile');
+  assert.match(dockerfile, /^HEALTHCHECK /m);
+  assert.match(compose, /depends_on:\s*app:\s*condition:\s*service_healthy/);
+});
+
+test('guia de publicação informa o mínimo Node 22.13 exigido pelo projeto', () => {
+  assert.match(ler('docs/10-guia-de-publicacao.md'), /Node 22\.13 ou mais novo/);
+  assert.doesNotMatch(ler('docs/10-guia-de-publicacao.md'), /Node 22\.12 ou mais novo/);
+});

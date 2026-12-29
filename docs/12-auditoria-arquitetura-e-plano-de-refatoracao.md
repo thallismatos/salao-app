@@ -1,14 +1,32 @@
 # Auditoria de arquitetura e plano de refatoração
 
 **Projeto auditado:** Meu Salão / Salão App  
-**Versão informada no `package.json`:** 4.2.0 (este documento foi escrito na 4.1.0; os números de linha citados nas seções antigas podem ter mudado)  
-**Data da auditoria:** 18/12/2026
+**Versão de referência inicial:** 4.1.0  
+**Versão mais recente registrada neste histórico:** 4.2.0  
+**Data da auditoria inicial:** 18/12/2026  
+
+> Este arquivo preserva o histórico das auditorias e entregas. As observações de cada etapa descrevem o estado daquele momento e não devem ser tratadas automaticamente como pendências atuais. Consulte a seção “Estado atual registrado” para riscos e pendências ainda documentados.
 
 ## 1. Escopo e limites
 
 Esta etapa estabelece uma linha de base técnica e registra a ordem segura de evolução. Não moveu módulos nem alterou regras de negócio. A divisão física dos arquivos deve ocorrer em etapas pequenas, com testes entre cada extração, porque os módulos atuais possuem dependências cruzadas.
 
 Foram inspecionados a árvore de arquivos, os módulos ES, os scripts, o workflow de CI, os testes e os arquivos de configuração. A suíte automatizada principal foi executada localmente.
+
+## Estado atual registrado
+
+Esta síntese reflete os riscos e pendências descritos na entrega 20 (versão 4.2.0), registrada neste documento. Não substitui uma nova auditoria do código, da implantação e dos testes.
+
+| Item | Estado documentado | Evidência / ação para revalidar |
+|---|---|---|
+| Revisão independente de segurança | Pendente | Realizar teste de invasão por terceiro e registrar escopo, data e achados |
+| Testes em aparelho físico | Pendente | Executar o roteiro `docs/11-roteiro-de-teste-no-celular.md` em aparelhos reais |
+| Carga e Docker real | Pendente no histórico | Executar testes em ambiente representativo de produção |
+| Revisão jurídica dos textos | Pendente do titular | Obter revisão profissional e registrar versão/data |
+| Contato de segurança e titular da licença | Pendente de preenchimento | Completar `SECURITY.md` e `LICENSE` com dados reais |
+| Dados locais sem criptografia, limites em memória e ausência de rotação automática da chave | Riscos conhecidos documentados | Reavaliar impacto e mitigação antes de alterar arquitetura |
+
+Atualize esta tabela somente após verificar a implementação e registrar evidência recente. Os detalhes históricos permanecem nas entregas abaixo.
 
 ## 2. Arquitetura encontrada
 
@@ -441,3 +459,38 @@ Os itens abaixo foram apontados por uma segunda auditoria e **reproduzidos antes
 - `SECURITY.md` (e-mail de contato) e `LICENSE` (titular dos direitos) têm campos a preencher. `npm run conferir-publicacao` lista o que falta.
 - Revisão dos textos legais por advogado(a).
 - Testes em aparelho físico, carga e Docker real (não há Docker neste ambiente de desenvolvimento).
+
+
+## Entrega 21 — domínio compartilhado e integridade transacional de pacotes (29/12/2026)
+
+### Domínio e dependências
+
+- O domínio puro passou a ter uma implementação comum em `public/shared/domain/`. As fachadas `public/src/domain.js` e `public/src/domain/*.js` preservam compatibilidade com os módulos existentes.
+- O servidor importa as regras puras compartilhadas, evitando manter uma cópia independente das funções de data e domínio.
+- As telas passam pelas fronteiras `public/src/servicos/persistencia.js` e `sincronizacao.js`. Essas fronteiras ainda são reexports finos; a implementação de IndexedDB e sincronização não foi extraída para serviços autônomos.
+- `scripts/verificar-ciclos.mjs` usa Tarjan para encontrar componentes fortemente conexos. A execução de CI percorreu 69 módulos de produção e não encontrou ciclos. O scanner resolve imports estáticos, reexports, imports dinâmicos literais e expande o carregador parametrizado das telas em `app.js`. Como usa análise lexical/regex, não substitui parser AST; imports dinâmicos não literais fora da expansão explícita exigem revisão.
+
+### Integridade de pacotes e estornos
+
+- Validade passou a ser comparada como data civil ISO, considerando o último dia completo e o fuso do salão, em vez de comparar timestamps UTC diretamente.
+- O saldo do contrato desconta `usadasMigradas`, consumos e estornos; seleção, telas, alertas e KPIs não contam simultaneamente o pacote legado e seu contrato migrado.
+- Venda de pacote grava cliente e contrato em uma transação IndexedDB única. Consumo de pacote grava atendimento e ledger de consumo juntos.
+- Desfazer atendimento marca o atendimento como removido e registra estorno vinculado ao consumo original na mesma transação. O servidor valida o vínculo e impede estornar duas vezes o mesmo consumo.
+- IDs de estorno são curtos e respeitam o limite de 40 caracteres do servidor.
+- Testes de regressão cobrem data civil, saldo migrado, limite no servidor, rollback de gravação multi-loja e estorno duplicado.
+
+### Migrações e publicação
+
+- Migrações de schema consultam `PRAGMA table_info` antes de alterar tabelas; erro inesperado de DDL interrompe a inicialização.
+- Compose agora aguarda o healthcheck do app antes de iniciar o Caddy. O guia documenta cópia externa com rclone e verificação/restauração, mas o procedimento não foi executado contra um servidor e destino reais.
+
+### Validação da entrega
+
+No commit `c5170192063102bab956a413657b51bb9fa98c6e`, os workflows `ci` #651 e #652 concluíram com sucesso, assim como o diagnóstico individual #137. A suíte registrou 208 testes aprovados, sem falhas, e Playwright passou em Node 22 e 26. As métricas de cobertura constam no inventário de execução `docs/inventario-prs-arquitetura.md`.
+
+### Limites e pendências
+
+- A localização de `public/shared` dentro da árvore pública mantém uma dependência física do servidor em relação a assets públicos; mover para uma pasta compartilhada na raiz exige análise de rotas, deploy, precache e compatibilidade.
+- `store.js`, estado global e sincronização ainda precisam de decomposição e benchmark; esta entrega não os declara resolvidos.
+- Não houve teste em Docker real, dispositivo físico, carga com milhares de registros ou destino remoto de backup.
+- Titular da licença, canal de segurança e revisão jurídica continuam pendentes.

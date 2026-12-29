@@ -28,7 +28,15 @@ O servidor guarda cópias diárias em `/backups` (volume do Docker). Copie para 
 
     docker run --rm -v salao_backups:/backups -v ~/.config/rclone:/config/rclone rclone/rclone copy /backups remoto:salao-backups
 
-(Configure o `remoto` com `rclone config` antes. Ajuste o nome do volume com `docker volume ls`.) Teste a restauração conforme `docs/06`.
+Configure o remoto com `rclone config` antes e confirme o acesso com `rclone lsd remoto:`. Ajuste o nome do volume com `docker volume ls` (o Compose pode prefixá-lo com o nome do projeto).
+
+Para automatizar a cópia diária, adicione ao `crontab -e` do servidor (ajuste o caminho do arquivo de configuração e o nome real do volume):
+
+```cron
+15 3 * * * docker run --rm -e RCLONE_CONFIG=/config/rclone/rclone.conf -v salao_backups:/backups:ro -v /root/.config/rclone:/config/rclone:ro rclone/rclone copy /backups remoto:salao-backups >> /var/log/salao-backup-offsite.log 2>&1
+```
+
+Confira o log diariamente e teste a cópia com `rclone check`. A cada trimestre, restaure uma cópia baixada do remoto em outra pasta, conforme `docs/06`. O comando de cópia não apaga arquivos antigos no destino; aplique retenção no armazenamento remoto somente depois de confirmar que as cópias recentes e a chave `SALAO_CHAVE` estão preservadas.
 
 ## Monitoramento
 - Crie um monitor gratuito (por exemplo UptimeRobot) para `https://seudominio/api/saude` com aviso por e-mail.
@@ -39,7 +47,7 @@ O servidor guarda cópias diárias em `/backups` (volume do Docker). Copie para 
 Envie os arquivos novos, rode `docker compose up -d --build`. Os dados ficam nos volumes e não se perdem. Faça um backup antes (`docker compose run --rm app node scripts/admin.mjs backup`).
 
 ## Em plataformas de aplicativos (Fly.io, Railway, Render etc.)
-Funciona se houver **disco persistente** montado em `DATA_DIR`, HTTPS do próprio provedor (`TRUST_PROXY=1`, `FORCE_HTTPS=true`) e Node 22.12 ou mais novo. Sem disco persistente, os dados se perdem a cada reinício: não use.
+Funciona se houver **disco persistente** montado em `DATA_DIR`, HTTPS do próprio provedor (`TRUST_PROXY=1`, `FORCE_HTTPS=true`) e Node 22.13 ou mais novo. Sem disco persistente, os dados se perdem a cada reinício: não use.
 
 ## Conferências prontas (rode no servidor)
 - `docker compose run --rm app node scripts/admin.mjs verificar-config`: lista o que falta na configuração (chave, HTTPS, dados da empresa, cadastro fechado).

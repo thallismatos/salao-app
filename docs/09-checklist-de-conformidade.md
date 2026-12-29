@@ -14,7 +14,7 @@ Reaudite a cada trimestre: leia as colunas "Como verificar".
 | 7 | XSS / CSRF | ✅ | CSP, `textContent`, teste e2e de payload; CSRF não se aplica (sem cookies) |
 | 8 | Rate limiting | ✅ | 12 limites + bloqueio por conta; IP via `TRUST_PROXY=N` |
 | 9 | Proteção de APIs | ✅ | validação, limite de tamanho, 404 uniforme, métricas protegidas |
-| 10 | Auditoria de dependências | ✅ | zero dependências; CI roda `scripts/verificar-dependencias.mjs` |
+| 10 | Auditoria de dependências | ✅ | Sem dependências de produção de terceiros declaradas; ferramentas de desenvolvimento/teste conferidas no lockfile; CI executa verificação de dependências e cobertura. |
 | 11 | Política de Privacidade | ✅ | `/privacidade`. ⛔ preencher empresa e revisar com advogado(a) (`LEGAL_REVISADO=true` tira o aviso) |
 | 12 | Bases legais | ✅ | docs/01 e tabela na política |
 | 13 | Minimização | ✅ | nome e WhatsApp por padrão; ficha com cuidados de saúde e fotos só se a cliente concordar; página pública sem telefone; IP truncado; tokens dos links guardados só como hash |
@@ -41,7 +41,7 @@ Reaudite a cada trimestre: leia as colunas "Como verificar".
 | 34 | Resposta a incidentes | ✅ | docs/04 e `scripts/admin.mjs revogar-sessoes` |
 | 35 | Notificação de incidentes | ✅ | docs/04 (modelos). ⛔ definir responsável e encarregado |
 | 36 | Testes de segurança | ✅ | 15 testes de segurança + e2e. ⛔ teste de invasão externo, quando houver clientes pagantes |
-| 37 | Revisão de código | 🟡 | modelo de pull request com checklist, CI. ⛔ colocar o código em um repositório e ter outra pessoa revisando |
+| 37 | Revisão de código | 🟡 | Template de pull request com checklist e CI ativos. ⛔ solicitar revisão independente de outra pessoa antes de integrar mudanças relevantes na branch principal |
 | 38 | Privilégios administrativos | ✅ | sem painel web; scripts locais; container sem root; funcionárias sem acesso a conta, equipe e exclusão |
 | 39 | Gestão de vulnerabilidades | ✅ | `SECURITY.md`, `.nvmrc`, CI com versão fixa de Node. ⛔ atualizar o Node a cada patch de segurança |
 | 40 | Auditoria de conformidade | 🟡 | este checklist. ⛔ rodar trimestralmente e registrar a data abaixo |

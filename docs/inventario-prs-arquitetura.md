@@ -1,6 +1,6 @@
 # Inventário de trabalho existente — auditoria arquitetural
 
-Data da coleta: 2026-12-29
+Data da coleta inicial: 2026-12-29; atualização final: 2026-12-29
 Repositório: thallismatos/salao-app
 Base de comparação: main em 6cde991a99ab79003859e5f161d2643f99ee8cb8
 Branch deste inventário: refactor/arquitetura-incremental
@@ -9,9 +9,9 @@ Branch deste inventário: refactor/arquitetura-incremental
 
 Este documento consolida o trabalho já existente no GitHub antes de iniciar novas alterações de produção. Foram consultados os PRs abertos, seus arquivos, commits, descrições, checks publicados e as branches de refatoração relevantes. A existência de check verde confirma apenas o commit/execução indicado, não substitui revisão de código nem prova de equivalência funcional em produção.
 
-Nenhum PR foi integrado por esta atividade. Nenhuma regra de negócio ou arquivo de produção foi alterado. A branch de trabalho contém apenas este inventário.
+Na coleta inicial, esta atividade foi somente leitura. Após autorização explícita para executar o plano, as alterações selecionadas foram aplicadas na branch de trabalho, sem integrar PRs nem alterar `main`. O estado final e a validação estão registrados na última seção.
 
-## Estado geral
+## Estado geral na coleta inicial
 
 - main permanece na referência-base acima.
 - Há 7 PRs abertos: #24 a #30.
@@ -22,7 +22,7 @@ Nenhum PR foi integrado por esta atividade. Nenhuma regra de negócio ou arquivo
 - PR #25 contém pendências de dados do titular/contato legal e teve execução de CI com falha seguida de execução posterior verde. Manter pendências humanas explícitas.
 - A branch refactor/desacoplamento-dependencias é ampla (81 commits à frente) e não deve ser incorporada integralmente sem revisão e seleção de commits.
 
-## Inventário dos PRs abertos
+## Inventário dos PRs abertos na coleta inicial
 
 ### #24 — test: medir cobertura nativa da suíte Node
 Branch: test/cobertura-risco
@@ -98,7 +98,7 @@ Riscos/observações:
 
 Decisão: usar como fonte de alterações selecionadas e evidências, não como branch de integração. Extrair commits pequenos e necessários após comparar cada diff contra main e rodar testes no conjunto consolidado.
 
-## Matriz de cobertura dos achados arquiteturais F-01 a F-10
+## Matriz de cobertura dos achados arquiteturais F-01 a F-10 na coleta inicial
 
 | Achado | Trabalho existente | Estado após inventário |
 |---|---|---|
@@ -113,7 +113,7 @@ Decisão: usar como fonte de alterações selecionadas e evidências, não como 
 | F-09 migrações SQLite sem versionamento robusto/erros ocultos | #28 melhora detecção de coluna existente e adiciona regressões; #26 contém solução sobreposta mais simples. | Parcialmente coberto por #28; revisar histórico/versionamento e idempotência total antes de declarar concluído. |
 | F-10 documentação/publicação/legal | #25 e #29; #30 matriz de Node. | Parcial; pendências de titular/contato e deploy externo real permanecem. |
 
-## Dependências e ordem de integração recomendadas
+## Dependências e ordem de integração recomendadas na coleta inicial
 
 1. Consolidar #24 + #30 em um workflow único, preservando cobertura e matriz Node 22/26; comparar alterações de package.json e CI.
 2. Revisar #28 como fonte da migração segura. Incorporar somente a quebra do ciclo e seu teste de #26, sem duplicar a alteração de store.js.
@@ -122,7 +122,7 @@ Decisão: usar como fonte de alterações selecionadas e evidências, não como 
 5. Avaliar a branch extensa por commits lógicos: domínio compartilhado; ciclo de dependências; precache/servidor estático; serviços. Não copiar seus 81 commits como bloco.
 6. Só depois iniciar ARC-00/benchmark/extração de persistência e demais mudanças do plano F-01 a F-10, com baseline reproduzível e regressões definidas.
 
-## Próximos passos bloqueados/pendentes
+## Próximos passos bloqueados/pendentes na coleta inicial
 
 - Revisar diffs completos e não apenas descrições dos PRs antes de qualquer integração.
 - Obter os dados reais para LICENSE e SECURITY.md.
@@ -196,3 +196,52 @@ Validação de origem: CI #569 e diagnóstico #111 concluídos com sucesso. Port
 ### Revalidação do head documental
 
 O commit `01a0e7f680084fd25a68e95fe721dd1d8ab9a6c1` passou no workflow `ci` #618 (evento push): dependências/check, quatro grupos de teste, 204/204 testes e E2E aprovados em Node 22 e 26. O workflow de diagnóstico #124 também concluiu com sucesso. O workflow de evento pull_request #620 estava concluindo seus dois jobs E2E quando esta nota foi adicionada; a próxima atualização documental exigirá nova execução para o novo head.
+
+
+## Atualização final da execução — 29/12/2026
+
+**Branch:** `refactor/arquitetura-incremental`  
+**PR de acompanhamento:** #37 — https://github.com/thallismatos/salao-app/pull/37  
+**Base:** `main` em `6cde991a99ab79003859e5f161d2643f99ee8cb8`. Nenhum merge foi feito em `main`.
+
+### Status dos PRs de origem
+
+- **#24 e #30 — integrados seletivamente:** matriz Node 22/26, cobertura nativa, testes administrativos e de risco preservados no workflow único.
+- **#25 — documentação integrada parcialmente:** README, exemplo de ambiente, SECURITY sem endereço fictício, políticas, checklist e inventário de licenças. `LICENSE` continua com o titular em aberto; nenhum nome foi presumido. Revisão jurídica permanece pendente.
+- **#26 — correção de ciclo integrada:** injeção de callback entre agenda e lista de espera e teste arquitetural. A migração de schema foi obtida de #28, não da implementação sobreposta de #26.
+- **#27 — correções de pacote/estorno integradas e ampliadas:** ID curto, data civil, saldo migrado, deduplicação de legado/contrato, gravação multi-loja atômica, estorno ao desfazer atendimento e rejeição de estorno duplicado ou incompatível com o consumo original.
+- **#28 — migração segura integrada:** `PRAGMA table_info`, reabertura idempotente e falha explícita em DDL inesperado.
+- **#29 — publicação integrada documentalmente:** Compose espera healthcheck, guia de cópia externa via rclone e teste de publicação. Docker real, credenciais remotas e restauração externa não foram executados.
+- **Branch extensa `refactor/desacoplamento-dependencias` — selecionada, não incorporada em bloco:** domínio compartilhado, fachadas e fronteiras de tela foram transportados; não foram copiados os 81 commits indiscriminadamente.
+
+### Estado técnico atual
+
+- Domínio compartilhado em `public/shared/domain/`; fachadas de compatibilidade mantêm imports antigos.
+- Servidor e navegador usam as mesmas regras puras de data e domínio.
+- `public/src/servicos/persistencia.js` e `sincronizacao.js` ainda são fachadas de reexportação; não representam extração completa das implementações IndexedDB/sync.
+- O scanner Tarjan percorre `public/src`, `public/shared` e `server`, resolve imports/reexports locais e imports dinâmicos literais, e expande o carregador parametrizado de telas em `app.js`. A execução validada encontrou **69 módulos e nenhum ciclo**. O scanner não é um parser AST completo; imports dinâmicos não literais fora da expansão explícita devem continuar sendo auditados.
+- Migrações SQLite estão mais seguras, mas a decomposição de `server/store.js`, a redução do estado global e o benchmark de sincronização continuam pendentes.
+
+### Validação consolidada
+
+Commit validado: `c5170192063102bab956a413657b51bb9fa98c6e`.
+
+- Workflow `ci` #651 (push): todos os 14 jobs aprovados.
+- Workflow `ci` #652 (pull_request): concluído com sucesso.
+- Diagnóstico individual #137: concluído com sucesso.
+- Suíte completa: **208 testes aprovados, 0 falhas**, Node 22 e Node 26.
+- Playwright: aprovado em Node 22 e Node 26.
+- Cobertura Node 22: linhas 99,21%; branches 89,32%; funções 94,37%.
+- Cobertura Node 26: linhas 98,48%; branches 87,17%; funções 93,47%.
+
+### Pendências reais — não declarar concluído
+
+1. Confirmar titular de direitos autorais para substituir o placeholder de `LICENSE`.
+2. Configurar e testar um endereço monitorado para relatos de segurança; `SECURITY.md` não inventa contato.
+3. Revisão jurídica dos textos antes de publicação.
+4. Teste em Docker real, healthcheck do Compose e restauração de backup externo via rclone.
+5. Produzir/commitar o artefato visual DOT/JSON do grafo completo; por enquanto, o verificador Tarjan e o resultado de 69 módulos/zero ciclos estão validados.
+6. Medir baseline de sincronização e continuar a decomposição de store/serviços/estado.
+7. Revisão independente antes de integrar na branch principal.
+
+A PR #37 permanece em rascunho. Não fazer merge automático; a branch precisa de revisão final e de nova CI após esta atualização documental.

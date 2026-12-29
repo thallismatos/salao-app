@@ -31,7 +31,7 @@ Em todas as páginas de venda e nos Termos: razão social, CNPJ, endereço físi
 - Somente de pessoas reais, com autorização escrita, indicando se houve pagamento ou vantagem; sem edição que mude o sentido; sem depoimentos fictícios. Os dados "(exemplo)" do app são sempre rotulados.
 
 ## Licenças
-- O app usa apenas código próprio e o runtime Node.js (licença MIT). Revise ao adicionar bibliotecas e mantenha `docs/licencas.md` com nome, versão e licença.
+- O servidor não declara dependências de produção de terceiros. O projeto mantém ferramentas de desenvolvimento em `package.json`. Revise as licenças ao adicionar ou atualizar pacotes e mantenha o inventário em [`docs/licencas.md`](licencas.md), com nome, versão e licença conferida nos metadados do pacote e no lockfile.
 - Licença deste código: ver `LICENSE`.
 
 ## Transparência sobre IA
