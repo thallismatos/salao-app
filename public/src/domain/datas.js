@@ -35,7 +35,7 @@ export function mesesAtras(ym, n) {
 /** Normaliza uma validade para a data civil do salão, preservando datas sem horário. */
 export function dataCivilISO(valor, fusoHorario = 'America/Sao_Paulo') {
   const texto = String(valor ?? '').trim();
-  const m = /^(\\d{4}-\\d{2}-\\d{2})(?:$|T)/.exec(texto);
+  const m = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(texto);
   if (!m) return '';
   const data = m[1];
   const dia = new Date(`${data}T00:00:00.000Z`);
