@@ -209,3 +209,30 @@ test('sincronização do cliente preserva pedidos pendentes que o servidor já r
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('estorno de pacote exige motivo e consumo original existente', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  try {
+    const base = Date.now();
+    const tentativa = (id, dados) => banco.sincronizar(usuarioId, 0, [{
+      tipo: 'estornosPacote', id, dados: { clienteId: 'cliente-1', ...dados },
+      atualizado: base + id.length, apagado: false,
+    }]);
+
+    assert.throws(
+      () => tentativa('estorno-motivo-curto', { consumoId: 'consumo-1', motivo: '  ' }),
+      /estorno de pacote inválido/,
+    );
+    assert.throws(
+      () => tentativa('estorno-sem-consumo', { consumoId: 'nao-existe', motivo: 'Correção solicitada' }),
+      /consumo original não encontrado/,
+    );
+    assert.deepEqual(banco.lista(usuarioId, 'estornosPacote'), []);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
