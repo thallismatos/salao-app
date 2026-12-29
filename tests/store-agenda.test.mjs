@@ -198,7 +198,7 @@ test('estorno de pacote deriva vínculos e autoria no servidor e impede duplicid
       }, 3)]),
       /não pertence ao pacote/,
     );
-    banco.sincronizar(usuarioId, 0, [
+    const primeiroEstorno = banco.sincronizar(usuarioId, 0, [
       m('estornosPacote', 'est1', {
         consumoId: 'cons1',
         motivo: 'Consumo registrado incorretamente',
@@ -210,9 +210,19 @@ test('estorno de pacote deriva vínculos e autoria no servidor e impede duplicid
     assert.equal(estorno.clienteId, 'c1');
     assert.equal(estorno.responsavel, 'dona@exemplo.com');
     assert.notEqual(estorno.registradoEm, '1999-01-01T00:00:00.000Z');
-    assert.doesNotThrow(() => banco.sincronizar(usuarioId, 0, [
+    const repeticao = banco.sincronizar(usuarioId, primeiroEstorno.rev, [
       m('estornosPacote', 'est1', { consumoId: 'cons1', motivo: 'Reenvio idempotente' }, 5),
-    ]), 'o mesmo ID não deve criar nem rejeitar um segundo estorno');
+    ]);
+    assert.equal(repeticao.aceitos, 1, 'reenvio legítimo deve ser reconhecido como aceito');
+    const canonico = repeticao.mudancas.find((x) => x.tipo === 'estornosPacote' && x.id === 'est1');
+    assert.ok(canonico, 'servidor deve devolver o registro canônico mesmo sem nova gravação');
+    assert.deepEqual(canonico.dados, estorno, 'cliente deve receber autoria, data e motivo efetivamente persistidos');
+    assert.equal(banco.lista(usuarioId, 'estornosPacote').length, 1, 'repetição não cria outro registro');
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [m('estornosPacote', 'est1', { consumoId: 'consumo-diferente', motivo: 'Colisão de identificador' }, 6)]),
+      /conflito de idempotência/,
+      'mesmo ID associado a outro consumo deve ser conflito explícito',
+    );
     assert.throws(
       () => banco.sincronizar(usuarioId, 0, [m('estornosPacote', 'est2', { consumoId: 'cons1', motivo: 'Segunda tentativa' }, 4)]),
       /já foi estornado/,
