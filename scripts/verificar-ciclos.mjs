@@ -159,7 +159,7 @@ ${tabela(entradas.slice(0, 12), 'entradas')}
 
 ## Importações dinâmicas
 
-${dinamicosExpandidos.map((x) => `- ${x.arquivo}: \`${x.expressao}\`; expandido para ${x.destinos.length} telas.`).join('\n') || '- Nenhuma expansão manual.'}
+${dinamicosExpandidos.map((x) => `- ${x.arquivo}: carregador parametrizado expandido para ${x.destinos.length} telas.`).join('\n') || '- Nenhuma expansão manual.'}
 ${dinamicosLiterais.map((x) => `- ${x.arquivo}: \`${x.specifier}\`.`).join('\n') || ''}
 
 ## Limites da análise
