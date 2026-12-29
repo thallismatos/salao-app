@@ -1,6 +1,6 @@
 # Auditoria da persistência SQLite
 
-**Escopo:** leitura estática de `server/store.js`, `server/server.js`, `scripts/admin.mjs` e testes de persistência existentes. Nenhuma alteração foi feita no esquema, nos dados ou no código de persistência nesta etapa.
+**Escopo original:** leitura estática de `server/store.js`, `server/server.js`, `scripts/admin.mjs` e testes de persistência existentes. A auditoria inicial não alterou esquema nem dados. As correções posteriores estão registradas na seção de acompanhamento ao final deste documento.
 
 ## Resumo executivo
 
@@ -72,4 +72,18 @@ Antes de alterar a persistência:
 4. Executar teste de estresse multiprocesso e validar `PRAGMA integrity_check`.
 5. Confirmar a versão real do Node no host do backend e a política de backup externo.
 
-**Estado desta auditoria:** somente leitura para persistência. Nenhuma migração foi executada contra dados reais e nenhum banco de produção foi aberto ou alterado.
+**Estado da auditoria inicial:** somente leitura. Nenhuma migração foi executada contra dados reais e nenhum banco de produção foi aberto ou alterado.
+
+
+## Acompanhamento das correções — PR #38
+
+**Implementado na branch `fix/sqlite-migration-recovery`:**
+
+- **DDL incremental:** os nove `ALTER TABLE` agora são executados em uma transação `BEGIN IMMEDIATE`. Somente a mensagem específica `duplicate column name` é tratada como idempotência; qualquer outro erro provoca rollback e interrompe a inicialização.
+- **Migração de privacidade:** limpeza de lápides, cifragem de registros e conversão de tokens para hash agora compartilham uma transação. Uma falha em qualquer linha reverte todas as alterações dessa etapa.
+- **TOTP legado:** a migração já era transacional; foram adicionados testes de falha na segunda linha para demonstrar o rollback integral.
+- **Restauração:** antes da cópia de segurança do banco ativo e da substituição do arquivo, o comando exige checkpoint WAL completo. Se houver bloqueio ou checkpoint incompleto, a restauração aborta antes de remover os sidecars.
+
+**Testes de recuperação adicionados:** `tests/migracao-recuperacao.test.mjs`, incluído em `npm test` e `npm run coverage`. Os testes injetam erros SQLite via triggers e comparam os valores persistidos antes/depois para detectar migração parcial.
+
+**Ainda pendente:** CI do PR #38 (Node 22, Node 26, Playwright e suítes segmentadas); teste de estresse multiprocesso com p95/p99; teste explícito de interrupção do processo em cada etapa de restauração; confirmação do runtime Node e da cópia externa de backup no host real. Até essas verificações passarem, não executar migração nem restauração em produção.
