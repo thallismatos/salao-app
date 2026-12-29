@@ -164,7 +164,7 @@ ${dinamicosLiterais.map((x) => `- ${x.arquivo}: \`${x.specifier}\`.`).join('\n')
 
 ## Limites da análise
 
-A leitura de imports usa expressões regulares, não um parser AST completo. O carregador parametrizado de telas em `public/src/app.js` é expandido explicitamente para todos os módulos em `public/src/views`. Qualquer outra importação dinâmica não literal é listada como não resolvida e faz o verificador falhar. Imports externos são inventariados, mas não são arestas do grafo local.
+A leitura de imports usa expressões regulares, não um parser AST completo. O carregador parametrizado de telas em \`public/src/app.js\` é expandido explicitamente para todos os módulos em \`public/src/views\`. Qualquer outra importação dinâmica não literal é listada como não resolvida e faz o verificador falhar. Imports externos são inventariados, mas não são arestas do grafo local.
 
 Arquivos completos: [DOT](grafo-dependencias-modulos.dot) · [JSON](grafo-dependencias-modulos.json).
 `;
