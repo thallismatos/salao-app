@@ -179,3 +179,20 @@ Execução GitHub Actions `ci`, run #600, evento `push`, no commit `b8b27687f65e
 A primeira execução da combinação encontrou dois testes de migração sem os imports de `DatabaseSync` e `spawnSync`; os imports foram adicionados no commit `b8b2768`. A execução #600, feita após a correção, concluiu todos os 14 jobs com sucesso. O workflow de diagnóstico individual #118 também terminou com sucesso.
 
 **Ressalva:** a execução #600 valida o commit acima. Esta atualização documental cria um novo commit e, portanto, exige nova execução dos checks no novo head antes de qualquer merge. A PR #37 permanece em rascunho e `main` permanece sem alterações.
+
+
+### Reavaliação do PR #27 após consultar o diff completo
+
+A conclusão inicial de que #27 continha somente o primeiro achado ficou desatualizada. O head atual `630d612e0e3515aba6f9f04d30bf86cdf12c2702` altera 13 arquivos e contém três grupos de correção:
+
+1. **ID de estorno:** passa a usar `idEstorno()`, identificador curto independente do ID de origem e compatível com o limite de 40 caracteres do servidor; há teste com 500 gerações.
+2. **Validade civil de pacotes:** adiciona `dataCivilISO`, `validadeCivilISO` e `pacoteDentroValidade`; atualiza seleção/expiração em telas e regras do domínio para considerar o último dia civil do pacote, inclusive quando há timestamp UTC.
+3. **Persistência atômica:** adiciona `db.salvarLote` e grava pacote legado + contrato na mesma transação IndexedDB; teste E2E verifica rollback quando um dos registros é inválido.
+
+Validação de origem: CI #569 e diagnóstico #111 concluídos com sucesso. Portanto, os três grupos têm implementação e testes no head atual, apesar do texto do PR ainda descrever apenas a primeira etapa.
+
+**Não integrar o PR #27 inteiro ainda.** O diff faz `server/store.js` importar `../public/src/domain/datas.js`, criando dependência do servidor sobre a árvore de código do frontend. Também altera `server/store.js` (sobreposição com a migração #28 já selecionada) e `public/src/views/agenda.js` (sobreposição com a quebra de ciclo #26 já selecionada). A validade civil deve ser portada junto com uma fronteira de domínio compartilhada adequada, preservando a migração segura e a correção de ciclo já incorporadas à PR #37.
+
+### Revalidação do head documental
+
+O commit `01a0e7f680084fd25a68e95fe721dd1d8ab9a6c1` passou no workflow `ci` #618 (evento push): dependências/check, quatro grupos de teste, 204/204 testes e E2E aprovados em Node 22 e 26. O workflow de diagnóstico #124 também concluiu com sucesso. O workflow de evento pull_request #620 estava concluindo seus dois jobs E2E quando esta nota foi adicionada; a próxima atualização documental exigirá nova execução para o novo head.
