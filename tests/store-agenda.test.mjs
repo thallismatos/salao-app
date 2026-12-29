@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { abrirBanco } from '../server/store.js';
+import { DatabaseSync } from 'node:sqlite';
 
 function pastaTemporaria() { return mkdtempSync(join(tmpdir(), 'salao-agenda-')); }
 function agendamento(id, hora, extra = {}) {
@@ -174,4 +175,46 @@ test('sincronização ignora agendamentos cancelados ao detectar sobreposição'
   } finally {
     banco.fechar(); rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test('migrações incrementais completam colunas ausentes em banco legado e são idempotentes', (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), 'salao-migracao-'));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, 'legado.db');
+  const legado = new DatabaseSync(caminho);
+  legado.exec(`
+    CREATE TABLE usuarios (
+      id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, senha TEXT NOT NULL,
+      slug TEXT UNIQUE NOT NULL, salao TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0,
+      criado_em TEXT NOT NULL, codigo TEXT
+    );
+    CREATE TABLE sessoes (
+      hash TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, expira INTEGER NOT NULL
+    );
+    CREATE TABLE registros (
+      usuario_id INTEGER NOT NULL, tipo TEXT NOT NULL, id TEXT NOT NULL,
+      dados TEXT NOT NULL, atualizado INTEGER NOT NULL, rev INTEGER NOT NULL,
+      apagado INTEGER NOT NULL DEFAULT 0
+    );
+  `);
+  legado.close();
+
+  const banco = abrirBanco(caminho);
+  try {
+    const colunas = (tabela) => banco.db.prepare(`PRAGMA table_info(${tabela})`).all().map((c) => c.name);
+    assert.deepEqual(
+      ['codigo', 'aceite_em', 'aceite_versao', 'totp_segredo', 'totp_ativo', 'totp_reserva', 'totp_ultimo']
+        .filter((nome) => colunas('usuarios').includes(nome)),
+      ['codigo', 'aceite_em', 'aceite_versao', 'totp_segredo', 'totp_ativo', 'totp_reserva', 'totp_ultimo'],
+    );
+    assert.ok(colunas('registros').includes('token'));
+    assert.ok(colunas('sessoes').includes('funcionario_id'));
+  } finally {
+    banco.fechar();
+  }
+
+  // Uma segunda abertura não deve tentar recriar colunas já migradas.
+  const novamente = abrirBanco(caminho);
+  novamente.fechar();
 });
