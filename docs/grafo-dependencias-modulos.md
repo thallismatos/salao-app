@@ -2,8 +2,8 @@
 
 - Algoritmo de SCC: Tarjan.
 - Escopo: public/src, public/shared, server.
-- Módulos analisados: **69**.
-- Arestas locais: **198**.
+- Módulos analisados: **70**.
+- Arestas locais: **199**.
 - Componentes fortemente conexos com ciclo: **0**.
 - Imports dinâmicos literais locais: **1**.
 - Expressões dinâmicas expandidas manualmente: **1**.
