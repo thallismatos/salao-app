@@ -1,5 +1,5 @@
 import { h, marca } from '../ui.js';
-import * as sync from '../sync.js';
+import * as sync from '../servicos/sincronizacao.js';
 
 /** Tela de entrada: login ou criação de conta. */
 export function vAuth(aoEntrar) {
