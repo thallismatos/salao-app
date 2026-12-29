@@ -274,3 +274,76 @@ test('estorno válido de pacote gera trilha de auditoria com motivo e vínculo',
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('migrações incrementais completam colunas ausentes em banco legado e são idempotentes', (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), 'salao-migracao-'));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, 'legado.db');
+  const legado = new DatabaseSync(caminho);
+  legado.exec(`
+    CREATE TABLE usuarios (
+      id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, senha TEXT NOT NULL,
+      slug TEXT UNIQUE NOT NULL, salao TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0,
+      criado_em TEXT NOT NULL, codigo TEXT
+    );
+    CREATE TABLE sessoes (
+      hash TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL, expira INTEGER NOT NULL
+    );
+    CREATE TABLE registros (
+      usuario_id INTEGER NOT NULL, tipo TEXT NOT NULL, id TEXT NOT NULL,
+      dados TEXT NOT NULL, atualizado INTEGER NOT NULL, rev INTEGER NOT NULL,
+      apagado INTEGER NOT NULL DEFAULT 0
+    );
+  `);
+  legado.close();
+
+  const banco = abrirBanco(caminho);
+  try {
+    const colunas = (tabela) => banco.db.prepare(`PRAGMA table_info(${tabela})`).all().map((c) => c.name);
+    assert.deepEqual(
+      ['codigo', 'aceite_em', 'aceite_versao', 'totp_segredo', 'totp_ativo', 'totp_reserva', 'totp_ultimo']
+        .filter((nome) => colunas('usuarios').includes(nome)),
+      ['codigo', 'aceite_em', 'aceite_versao', 'totp_segredo', 'totp_ativo', 'totp_reserva', 'totp_ultimo'],
+    );
+    assert.ok(colunas('registros').includes('token'));
+    assert.ok(colunas('sessoes').includes('funcionario_id'));
+  } finally {
+    banco.fechar();
+  }
+
+  // Uma segunda abertura não deve tentar recriar colunas já migradas.
+  const novamente = abrirBanco(caminho);
+  novamente.fechar();
+});
+
+
+test('falha inesperada de ALTER TABLE interrompe a inicialização', (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), 'salao-migracao-falha-'));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, 'invalido.db');
+  const legado = new DatabaseSync(caminho);
+  legado.exec(`
+    CREATE TABLE usuarios (
+      id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, senha TEXT NOT NULL,
+      slug TEXT UNIQUE NOT NULL, salao TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0,
+      criado_em TEXT NOT NULL
+    );
+    CREATE TABLE registros (
+      usuario_id INTEGER NOT NULL, tipo TEXT NOT NULL, id TEXT NOT NULL,
+      dados TEXT NOT NULL, atualizado INTEGER NOT NULL, rev INTEGER NOT NULL,
+      apagado INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE sessoes_base (hash TEXT, usuario_id INTEGER, expira INTEGER);
+    CREATE VIEW sessoes AS SELECT hash, usuario_id, expira FROM sessoes_base;
+    PRAGMA user_version = 2;
+  `);
+  legado.close();
+
+  const codigo = `import { abrirBanco } from './server/store.js'; abrirBanco(${JSON.stringify(caminho)});`;
+  const resultado = spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', codigo], {
+    cwd: process.cwd(), encoding: 'utf8',
+  });
+  assert.notEqual(resultado.status, 0, 'a inicialização não pode continuar após falha de schema');
+  assert.match(resultado.stderr, /view/i, 'o erro original do SQLite deve permanecer visível');
+});
