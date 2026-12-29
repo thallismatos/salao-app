@@ -3,7 +3,6 @@ import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
 import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, servicosDoSalao, precoPadraoServico, tokenSeguro, resumoRecibo, escolherPacoteElegivel } from '../domain.js';
-import { abrirCliente } from './clientes.js';
 import { sugerirRetorno } from './agenda.js';
 import { resumoPreferencias } from './ficha.js';
 
@@ -119,7 +118,7 @@ async function lerQR(seletor) {
   ciclo();
 }
 
-export function vAtender() {
+export function vAtender(abrirCliente = () => {}) {
   const pre = app.preencher || {};
   app.preencher = null;
   if (!st.clientes.length) {
