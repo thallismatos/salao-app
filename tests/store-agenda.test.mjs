@@ -450,6 +450,9 @@ test('validade ISO de pacote segue a data civil no fuso do salão', () => {
   assert.equal(pacoteExpirado('2026-12-29T23:59:59.000Z', 'America/Sao_Paulo', antesDoFim), false);
   assert.equal(pacoteExpirado('2026-12-29T23:59:59.000Z', 'America/Sao_Paulo', depoisDoFim), true);
   assert.equal(pacoteExpirado('2026-12-30', 'America/Sao_Paulo', antesDoFim), false);
+  // O dia UTC pode divergir do dia civil do salão: 02:00Z ainda é o dia anterior em São Paulo.
+  assert.equal(pacoteExpirado('2026-12-29T02:00:00.000Z', 'America/Sao_Paulo', new Date('2026-12-29T03:00:00.000Z')), true);
+  assert.equal(pacoteExpirado('2026-12-30T02:59:59.000Z', 'America/Sao_Paulo', antesDoFim), false);
 });
 
 test('registros append-only reconhecem repetição idêntica e rejeitam colisão de ID', () => {
