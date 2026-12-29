@@ -20,7 +20,7 @@ export function pacoteExpirado(validade, fusoHorario = 'America/Sao_Paulo', agor
   // permanece utilizável durante todo esse dia no fuso do salão, mesmo que
   // o legado tenha serializado a data como timestamp ISO.
   const dataValidade = String(validade).slice(0, 10);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dataValidade)) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataValidade)) return true;
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(agora).map((x) => [x.type, x.value]));
   return dataValidade < `${p.year}-${p.month}-${p.day}`;
 }
