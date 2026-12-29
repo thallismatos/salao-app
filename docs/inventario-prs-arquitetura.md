@@ -163,3 +163,19 @@ PR de acompanhamento: #37 — https://github.com/thallismatos/salao-app/pull/37
 - Os checks verdes das PRs de origem (#24, #26 e #28) pertencem aos respectivos commits e não comprovam a integração combinada.
 - Nenhuma alteração foi feita em `main`; a branch de trabalho está 14 commits à frente e 0 atrás da base consultada.
 - Não declarar a etapa aprovada até executar `npm ci`, `npm run check`, `npm run coverage` e `npm run e2e` em Node 22 e 26, e revisar eventuais falhas.
+
+
+### Resultado da validação consolidada — commit b8b2768
+
+Execução GitHub Actions `ci`, run #600, evento `push`, no commit `b8b27687f65efb433dd06cd482b9bb79e7f46737`: **concluída com sucesso**.
+
+- Dependências e integridade: Node 22 e Node 26 aprovados.
+- Quatro grupos de testes (domínio/financeiro, HTTP/publicação, sincronização/persistência e robustez/API): aprovados nas duas versões.
+- Suíte completa com cobertura: 204 testes aprovados, 0 falhas, em Node 22 e Node 26.
+- Playwright E2E: aprovado em Node 22 e Node 26.
+- Cobertura Node 22: linhas 99,16%; branches 89,15%; funções 94,27%.
+- Cobertura Node 26: linhas 98,38%; branches 86,95%; funções 93,37%.
+
+A primeira execução da combinação encontrou dois testes de migração sem os imports de `DatabaseSync` e `spawnSync`; os imports foram adicionados no commit `b8b2768`. A execução #600, feita após a correção, concluiu todos os 14 jobs com sucesso. O workflow de diagnóstico individual #118 também terminou com sucesso.
+
+**Ressalva:** a execução #600 valida o commit acima. Esta atualização documental cria um novo commit e, portanto, exige nova execução dos checks no novo head antes de qualquer merge. A PR #37 permanece em rascunho e `main` permanece sem alterações.
