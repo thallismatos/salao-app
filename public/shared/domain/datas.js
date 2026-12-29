@@ -4,7 +4,7 @@ const dois = (n) => String(n).padStart(2, '0');
 /** Normaliza uma data civil ISO (YYYY-MM-DD ou timestamp ISO) sem deslocamento de fuso. */
 export function dataCivilISO(valor) {
   if (typeof valor !== 'string') return null;
-  const m = valor.match(/^(\\d{4})-(\\d{2})-(\\d{2})(?:$|T)/);
+  const m = valor.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
   if (!m) return null;
   const ano = Number(m[1]), mes = Number(m[2]), dia = Number(m[3]);
   const data = new Date(0);
