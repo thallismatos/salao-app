@@ -213,7 +213,7 @@ test('estorno de pacote deriva vínculos e autoria no servidor e impede duplicid
     const repeticao = banco.sincronizar(usuarioId, primeiroEstorno.rev, [
       m('estornosPacote', 'est1', { consumoId: 'cons1', motivo: 'Reenvio idempotente' }, 5),
     ]);
-    assert.equal(repeticao.aceitos, 1, 'reenvio legítimo deve ser reconhecido como aceito');
+    assert.equal(repeticao.aceitos, 0, 'reenvio idempotente devolve o canônico sem contabilizar nova gravação');
     const canonico = repeticao.mudancas.find((x) => x.tipo === 'estornosPacote' && x.id === 'est1');
     assert.ok(canonico, 'servidor deve devolver o registro canônico mesmo sem nova gravação');
     assert.deepEqual(canonico.dados, estorno, 'cliente deve receber autoria, data e motivo efetivamente persistidos');
