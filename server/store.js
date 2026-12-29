@@ -4,31 +4,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { criarCifra } from './cripto.js';
 
-export const TIPOS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'];
+import { TIPOS, TIPOS_ACRESCIMO, ocultarParaEquipe, protegerCamposDaDona } from './store/politicas.js';
+export { TIPOS };
 const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
 const LIMITE_DADOS = 20_000; // bytes por registro
 const LIMITE_FOTO = 160_000; // fotos (JPEG em base64) são maiores
 const LIMITE_PAGINA_BYTES = 3_000_000; // tamanho aproximado de cada resposta de sincronização
 export const MAX_MUDANCAS = 500;
 const PAGINA = 2000;
-const TIPOS_ACRESCIMO = new Set(['recebimentos', 'estornos', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao']);
 const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', 'Transferência', 'Outro']);
-
-/** A funcionária recebe as regras sem a meta de faturamento e sem o percentual de comissão. */
-export function ocultarParaEquipe(regras) {
-  const { meta, fixas, ...resto } = regras;
-  if (Array.isArray(resto.profissionais)) resto.profissionais = resto.profissionais.map(({ comissao, ...p }) => p);
-  return resto;
-}
-
-/** Campos que só a dona altera: em registro existente vale o do servidor; em registro novo são descartados. */
-const SO_DONA = { clientes: ['bloqueioOnline', 'importada', 'pacotes'], agendamentos: ['sinal', 'sinalRecebidoEm', 'sinalEstado', 'sinalDecisao', 'cancelamentoFinanceiro', 'politicaSinal'] };
-function protegerCamposDaDona(m, existente) {
-  for (const campo of SO_DONA[m.tipo] || []) {
-    if (existente && existente[campo] !== undefined) m.dados[campo] = existente[campo];
-    else delete m.dados[campo];
-  }
-}
 
 export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_Paulo' } = {}) {
   const cifra = criarCifra(chave);

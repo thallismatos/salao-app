@@ -73,6 +73,7 @@ jobs:
             arquivos: >-
               tests/sincronizacao.test.mjs
               tests/store-agenda.test.mjs
+              tests/store-politicas.test.mjs
               tests/multiprocesso.test.mjs
               tests/sync-retry.test.mjs
               tests/estabilizacao.test.mjs
