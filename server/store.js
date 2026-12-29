@@ -13,6 +13,17 @@ const PAGINA = 2000;
 const TIPOS_ACRESCIMO = new Set(['recebimentos', 'estornos', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao']);
 const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', 'Transferência', 'Outro']);
 
+/** Data civil atual no fuso do salão; validade YYYY-MM-DD expira somente após esse dia. */
+export function pacoteExpirado(validade, fusoHorario = 'America/Sao_Paulo', agora = new Date()) {
+  if (!validade) return false;
+  if (validade.length !== 10) {
+    const instante = Date.parse(validade);
+    return !Number.isFinite(instante) || instante < agora.getTime();
+  }
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(agora).map((x) => [x.type, x.value]));
+  return validade < `${p.year}-${p.month}-${p.day}`;
+}
+
 /** A funcionária recebe as regras sem a meta de faturamento e sem o percentual de comissão. */
 export function ocultarParaEquipe(regras) {
   const { meta, fixas, ...resto } = regras;
@@ -407,6 +418,60 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     if (!Number.isFinite(m.atualizado) || m.atualizado <= 0) return 'data de atualização inválida';
     if (!m.dados || typeof m.dados !== 'object' || Array.isArray(m.dados)) return 'dados inválidos';
     if (JSON.stringify(m.dados).length > (m.tipo === 'fotos' ? LIMITE_FOTO : LIMITE_DADOS)) return 'registro grande demais';
+    if (m.tipo === 'atendimentos') {
+      const linhaAtual = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'atendimentos' AND id = ? AND apagado = 0").get(usuarioId, m.id);
+      const atual = linhaAtual ? ler(linhaAtual) : null;
+      const recebimentosServidor = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
+        .map((r) => ({ id: r.id, ...ler(r) }));
+      const recebimentosAtendimento = recebimentosServidor.filter((r) => r.atendimentoId === m.id);
+      const recebimentosLote = mudancasDoLote.filter((x) => x.tipo === 'recebimentos' && !x.apagado && x.dados?.atendimentoId === m.id).map((x) => ({ id: x.id, ...x.dados }));
+      const todosRecebimentos = new Map([...recebimentosAtendimento, ...recebimentosLote].map((r) => [r.id, r]));
+      const agendamentoId = atual?.agendamentoId || m.dados?.agendamentoId;
+      const sinalVinculado = agendamentoId
+        ? recebimentosServidor.some((r) => r.agendamentoId === agendamentoId)
+          || mudancasDoLote.some((x) => x.tipo === 'recebimentos' && !x.apagado && x.dados?.agendamentoId === agendamentoId)
+        : false;
+
+      if (m.apagado) {
+        if (todosRecebimentos.size || sinalVinculado) return 'atendimento com recebimentos ou sinal vinculado não pode ser excluído; preserve o histórico financeiro';
+        const consumosExistentes = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id);
+        const consumoNoLote = mudancasDoLote.some((x) => x.tipo === 'consumosPacote' && !x.apagado && x.dados?.atendimentoId === m.id);
+        if (consumosExistentes || consumoNoLote) return 'atendimento com consumo de pacote não pode ser excluído; preserve o histórico do pacote';
+        const agendaVinculada = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id)
+          || mudancasDoLote.some((x) => x.tipo === 'agendamentos' && !x.apagado && x.dados?.atendimentoId === m.id);
+        if (agendaVinculada) return 'atendimento vinculado à agenda não pode ser excluído; preserve o histórico';
+      } else {
+        const temConsumoPacote = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id)
+          || mudancasDoLote.some((x) => x.tipo === 'consumosPacote' && !x.apagado && x.dados?.atendimentoId === m.id);
+        const temAgendaVinculada = !!atual?.agendamentoId
+          || q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId).some((r) => ler(r).atendimentoId === m.id)
+          || mudancasDoLote.some((x) => x.tipo === 'agendamentos' && !x.apagado && x.dados?.atendimentoId === m.id);
+        if (atual && (recebimentosAtendimento.length || sinalVinculado || temConsumoPacote || temAgendaVinculada)) {
+          const imutaveis = ['clienteId', 'data', 'servico', 'itens', 'valor', 'pagamento', 'premio', 'creditoUsado', 'giftId', 'giftValor', 'pagamentoRestante', 'sinalAbatido', 'pacoteId', 'agendamentoId', 'profissionalId', 'consumo'];
+          for (const campo of imutaveis) {
+            if (JSON.stringify(atual[campo] ?? null) !== JSON.stringify(m.dados[campo] ?? null)) {
+              return 'atendimento com vínculo financeiro ou de agenda não permite alterar os dados do serviço';
+            }
+          }
+        }
+        // Recebimentos novos do lote são validados individualmente. Eles não podem fazer o
+        // atendimento pai ser recusado; apenas recebimentos já persistidos limitam uma edição.
+        const idsRecebimentos = new Set(recebimentosAtendimento.map((r) => r.id));
+        const estornosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
+          .map((r) => ({ id: r.id, ...ler(r) }));
+        const estornosLote = mudancasDoLote.filter((x) => x.tipo === 'estornos' && !x.apagado).map((x) => ({ id: x.id, ...x.dados }));
+        const estornado = [...estornosExistentes, ...estornosLote]
+          .filter((e) => idsRecebimentos.has(e.recebimentoId))
+          .reduce((s, e) => s + (Number(e.valor) || 0), 0);
+        const recebido = recebimentosAtendimento.reduce((s, r) => s + (Number(r.valor) || 0), 0);
+        const d = m.dados;
+        const devido = Math.max(0, Math.round(((Number(d.valor) || 0) - (Number(d.creditoUsado) || 0) - (Number(d.giftValor) || (d.pagamento === 'Gift card' ? Number(d.valor) || 0 : 0)) - (Number(d.sinalAbatido) || 0)) * 100) / 100);
+        if (Math.round((recebido - estornado) * 100) > Math.round(devido * 100)) return 'valor do atendimento inferior ao total já recebido';
+      }
+    }
     if (m.tipo === 'recebimentos' || m.tipo === 'estornos') {
       if (m.apagado) return 'registro financeiro só de acréscimo não pode ser apagado';
       const d = m.dados;
@@ -527,7 +592,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         if (ag.pacoteFaltaPacoteId !== d.pacoteId) return 'pacote do consumo não corresponde à falta';
       }
       const validade = p.validadeEm || p.validade;
-      if (validade && !p.validadeAnterior && (validade.length === 10 ? `${validade}T23:59:59.999Z` : validade) < new Date().toISOString() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
+      if (validade && !p.validadeAnterior && pacoteExpirado(validade, fusoHorario) && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
       const gravados = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
         .map((r) => ({ ...ler(r), id: r.id })).filter((r) => r.pacoteId === d.pacoteId && r.tipo !== 'estorno');
       const estornos = new Set(q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId)

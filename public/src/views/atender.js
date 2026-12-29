@@ -35,29 +35,33 @@ function botaoRecibo(a) {
 }
 
 export function abrirEdicaoAtendimento(a) {
+  const temRecebimentos = st.recebimentos.some((r) => r.atendimentoId === a.id || (a.agendamentoId && r.agendamentoId === a.agendamentoId));
+  const temConsumoPacote = st.consumosPacote.some((r) => r.atendimentoId === a.id);
+  const temAgendamentoVinculado = !!a.agendamentoId || st.agendamentos.some((ag) => ag.atendimentoId === a.id);
+  const temVinculos = temRecebimentos || temConsumoPacote || temAgendamentoVinculado;
   formulario({
     titulo: 'Atendimento',
     campos: [
-      { nome: 'data', rotulo: 'Data', tipo: 'data', valor: a.data, obrigatorio: true },
-      ...(a.itens?.length > 1 ? [] : [
+      ...(!temVinculos ? [{ nome: 'data', rotulo: 'Data', tipo: 'data', valor: a.data, obrigatorio: true }] : []),
+      ...(a.itens?.length > 1 || temVinculos ? [] : [
         { nome: 'servico', rotulo: 'Serviço', tipo: 'select', opcoes: servicosDoSalao(st.regras, a.servico), valor: a.servico },
         { nome: 'valor', rotulo: 'Valor do serviço (R$)', tipo: 'valor', valor: String(a.valor).replace('.', ',') },
       ]),
-      { nome: 'pagamento', rotulo: 'Pagamento', tipo: 'select', opcoes: a.pacoteId ? PAGAMENTOS : PAGAMENTOS.filter((x) => x !== 'Pacote'), valor: a.pagamento },
+      ...(!temVinculos ? [{ nome: 'pagamento', rotulo: 'Pagamento', tipo: 'select', opcoes: a.pacoteId ? PAGAMENTOS : PAGAMENTOS.filter((x) => x !== 'Pacote'), valor: a.pagamento }] : []),
       { nome: 'nota', rotulo: 'Nota da cliente (1 a 5)', tipo: 'select', opcoes: NOTAS.map(([valor, rotulo]) => ({ valor, rotulo })), valor: String(a.nota || '') },
       { nome: 'comentario', rotulo: 'O que ela disse (opcional)', tipo: 'area', valor: a.comentario || '' },
     ],
-    rodape: h('div', { class: 'coluna' }, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para mudar isso, exclua e registre de novo.`) : null, botaoRecibo(a)),
+    rodape: h('div', { class: 'coluna' }, temVinculos ? h('p', { class: 'muted pequeno' }, 'Data, serviço, valor e forma de pagamento estão protegidos porque este atendimento possui recebimento, consumo de pacote ou vínculo com a agenda. Qualquer correção precisa preservar o histórico financeiro e do serviço.') : null, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}.`) : null, botaoRecibo(a)),
     aoSalvar: async (v) => {
       const multi = a.itens?.length > 1;
-      const valor = multi ? a.valor : parseValor(v.valor);
+      const valor = multi || temVinculos ? a.valor : parseValor(v.valor);
       if (Number.isNaN(valor)) throw new Error('Valor inválido');
       if (valor < (a.creditoUsado || 0) + (a.giftValor || 0)) throw new Error('O valor não pode ser menor que o crédito e o gift card usados.');
       const { nota, comentario, ...resto } = v;
       const novo = { ...a, ...resto, valor };
       if (nota) novo.nota = Number(nota); else delete novo.nota;
       if (comentario.trim()) novo.comentario = comentario.trim().slice(0, 500); else delete novo.comentario;
-      if (!multi && v.servico !== a.servico) {
+      if (!multi && !temVinculos && v.servico !== a.servico) {
         const c = consumoDoServico(st.regras, v.servico);
         if (c.length) novo.consumo = c; else delete novo.consumo;
       }
@@ -75,7 +79,7 @@ export function abrirEdicaoAtendimento(a) {
           h('button', { class: 'sec', onclick: () => d2.close() }, 'Agora não')));
       }
     },
-    aoExcluir: ehDona() ? async () => {
+    aoExcluir: ehDona() && !temVinculos ? async () => {
       await db.apagar('atendimentos', a.id);
       const dono = clientePorId(a.clienteId);
       if (a.pacoteId && dono?.pacotes) await db.salvar('clientes', { ...dono, pacotes: dono.pacotes.map((p) => (p.id === a.pacoteId ? { ...p, usadas: Math.max(0, (p.usadas || 0) - 1) } : p)) });
@@ -262,50 +266,44 @@ export function vAtender() {
         ...(selProf.value ? { profissionalId: selProf.value } : {}),
         ...((itens ? itens.flatMap((i) => i.consumo || []) : consumoDoServico(st.regras, selServico.value)).length ? { consumo: itens ? itens.flatMap((i) => i.consumo || []) : consumoDoServico(st.regras, selServico.value) } : {}),
       };
-      await db.salvar('atendimentos', reg);
+      const operacoes = [{ loja: 'atendimentos', obj: reg }];
+      let recebimento = null;
       if (resto > 0 && selPag.value !== 'Fiado' && selPag.value !== 'Pacote') {
         const metodo = restoComGift ? selResto.value : selPag.value;
         if (['PIX', 'Dinheiro', 'Débito', 'Crédito'].includes(metodo)) {
-          await db.salvar('recebimentos', {
-            id: `rec-atendimento-${reg.id}-pagamento`,
-            atendimentoId: reg.id,
-            valor: resto,
-            metodo,
-            data: reg.data,
-            recebidoEm: Date.now(),
-            origem: 'atendimento',
-          });
-          st.recebimentos.push({
-            id: `rec-atendimento-${reg.id}-pagamento`,
-            atendimentoId: reg.id,
-            valor: resto,
-            metodo,
-            data: reg.data,
-            recebidoEm: Date.now(),
-            origem: 'atendimento',
-          });
+          recebimento = {
+            id: `rec-atendimento-${reg.id}-pagamento`, atendimentoId: reg.id, valor: resto,
+            metodo, data: reg.data, recebidoEm: Date.now(), origem: 'atendimento',
+          };
+          operacoes.push({ loja: 'recebimentos', obj: recebimento });
         }
       }
       if (pk) {
         if (pk.legado) {
           const legado = pk.pacote;
-          await db.salvar('clientes', { ...c, pacotes: c.pacotes.map((p) => (p.id === legado.id ? { ...p, usadas: (p.usadas || 0) + 1 } : p)) });
-          await db.salvar('contratosPacote', {
+          operacoes.push({ loja: 'clientes', obj: { ...c, pacotes: c.pacotes.map((p) => (p.id === legado.id ? { ...p, usadas: (p.usadas || 0) + 1 } : p)) } });
+          operacoes.push({ loja: 'contratosPacote', obj: {
             id: `contrato-legado-${legado.id}`, clienteId: c.id, nome: legado.nome,
             total: legado.total, usadasMigradas: legado.usadas || 0, preco: legado.preco || 0,
             contratadoEm: legado.comprado || data.value, validade: legado.validade,
             validadeEm: legado.validade, migradoDe: legado.id,
-          });
-          const consumoId = `consumo-${reg.id}`;
-          await db.salvar('consumosPacote', { id: consumoId, clienteId: c.id, pacoteId: `contrato-legado-${legado.id}`, atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString() });
+          } });
+          operacoes.push({ loja: 'consumosPacote', obj: {
+            id: `consumo-${reg.id}`, clienteId: c.id, pacoteId: `contrato-legado-${legado.id}`,
+            atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString(),
+          } });
         } else {
           const pacote = pk.pacote;
-          const consumoId = `consumo-${reg.id}`;
-          await db.salvar('consumosPacote', { id: consumoId, clienteId: c.id, pacoteId: pacote.id, atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString() });
+          operacoes.push({ loja: 'consumosPacote', obj: {
+            id: `consumo-${reg.id}`, clienteId: c.id, pacoteId: pacote.id,
+            atendimentoId: reg.id, data: reg.data, tipo: 'conclusao', registradoEm: new Date().toISOString(),
+          } });
         }
       }
       const ag = st.agendamentos.find((x) => x.id === pre.agendamentoId);
-      if (ag) await db.salvar('agendamentos', { ...ag, status: 'Concluído', atendimentoId: reg.id });
+      if (ag) operacoes.push({ loja: 'agendamentos', obj: { ...ag, status: 'Concluído', atendimentoId: reg.id } });
+      const gravados = await db.salvarLote(operacoes);
+      if (recebimento) st.recebimentos.push(gravados.find((r) => r.id === recebimento.id));
       await new Promise((ok) => setTimeout(ok, 0));
       aviso(`${c.nome} atendida. Registrado!`);
       app.ir(ag ? '#/agenda' : '#/atender');

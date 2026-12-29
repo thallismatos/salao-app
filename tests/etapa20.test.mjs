@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { criarServidor } from '../server/server.js';
+import { pacoteExpirado } from '../server/store.js';
 import { lerConfiguracao } from '../server/config.js';
 import { montarPacoteDadosCliente } from '../public/src/exportacao-cliente.js';
 import { aceitaMensagens, motivoSemMensagem, caixaDoDia, aReceber, valorLiquido } from '../public/src/domain.js';
@@ -42,6 +43,13 @@ test('mensagens: só com autorização registrada e não revogada (cadastro manu
 
 /* ---------- caixa com gift card ---------- */
 const D = '2026-12-18';
+test('pacote: validade em data civil respeita o fuso do salão até o fim do dia', () => {
+  assert.equal(pacoteExpirado('2026-12-28', 'America/Sao_Paulo', new Date('2026-12-29T02:00:00.000Z')), false);
+  assert.equal(pacoteExpirado('2026-12-28', 'America/Sao_Paulo', new Date('2026-12-29T03:00:00.000Z')), true);
+  assert.equal(pacoteExpirado('2026-12-28', 'Pacific/Honolulu', new Date('2026-12-29T05:00:00.000Z')), false);
+  assert.equal(pacoteExpirado('2026-12-28T23:59:59-03:00', 'America/Sao_Paulo', new Date('2026-12-29T02:59:59.000Z')), false);
+  assert.equal(pacoteExpirado('2026-12-28T23:59:59-03:00', 'America/Sao_Paulo', new Date('2026-12-29T03:00:00.000Z')), true);
+});
 test('caixa: gift card cobre só parte, o restante entra pela forma escolhida', () => {
   const a = { data: D, valor: 100, pagamento: 'Gift card', giftValor: 40, pagamentoRestante: 'PIX' };
   const cx = caixaDoDia(D, [a]);
@@ -75,6 +83,13 @@ test('caixa: restante no fiado vira conta a receber e entra no dia em que for re
   assert.deepEqual(caixaDoDia('2026-12-20', [pago]).entradas, { Dinheiro: 60 });
   assert.equal(caixaDoDia(D, [pago]).fiadoDoDia, 0);
 });
+test('caixa: sinal com recebimento no ledger não é contado duas vezes', () => {
+  const ag = { id: 'ag-sinal', sinal: 50, sinalRecebidoEm: new Date(`${D}T12:00:00`).getTime() };
+  const recebimento = { id: 'rec-sinal', agendamentoId: ag.id, valor: 50, metodo: 'PIX', data: D };
+  assert.deepEqual(caixaDoDia(D, [], [], [ag], [], [], [recebimento]).entradas, { PIX: 50 });
+  const estorno = { id: 'est-sinal', recebimentoId: recebimento.id, agendamentoId: ag.id, valor: 50, metodo: 'PIX', data: D };
+  assert.deepEqual(caixaDoDia(D, [], [], [ag], [], [], [recebimento], [estorno]).entradas, { PIX: 0 });
+});
 test('caixa: crédito + gift card + sinal abatem do que falta cobrar', () => {
   const a = { data: D, valor: 100, pagamento: 'Gift card', giftValor: 30, creditoUsado: 20, sinalAbatido: 10, pagamentoRestante: 'Débito' };
   assert.deepEqual(caixaDoDia(D, [a]).entradas, { Débito: 40 });
@@ -83,6 +98,24 @@ test('caixa: venda de gift card entra pela forma de pagamento; vendas antigas se
   const cx = caixaDoDia(D, [], [], [], [], [{ id: 'g1', valor: 150, criadoEm: D, pagamento: 'PIX' }, { id: 'g2', valor: 99, criadoEm: D }, { id: 'g3', valor: 70, criadoEm: '2026-12-01', pagamento: 'PIX' }]);
   assert.deepEqual(cx.entradas, { PIX: 150 });
   assert.equal(cx.total, 150);
+});
+
+/* ---------- integridade financeira do atendimento ---------- */
+test('servidor: não permite alterar ou excluir atendimento com recebimentos já registrados', async () => {
+  const c = await subir();
+  const tk = await conta(c);
+  const agora = Date.now();
+  const atendimento = { tipo: 'atendimentos', id: 'at-fin-1', atualizado: agora, apagado: false, dados: { id: 'at-fin-1', data: D, servico: 'Manicure', valor: 100, pagamento: 'PIX' } };
+  const recebimento = { tipo: 'recebimentos', id: 'rec-fin-1', atualizado: agora + 1, apagado: false, dados: { id: 'rec-fin-1', atendimentoId: 'at-fin-1', valor: 100, metodo: 'PIX', data: D } };
+  const criado = await sync(c, tk, [atendimento, recebimento]);
+  assert.equal(criado.status, 200, JSON.stringify(criado.dados));
+  const reduzido = await sync(c, tk, [{ ...atendimento, atualizado: agora + 2, dados: { ...atendimento.dados, valor: 50 } }]);
+  assert.notEqual(reduzido.status, 200);
+  assert.match(reduzido.dados?.erro || '', /não permite alterar os dados do serviço/);
+  const excluido = await sync(c, tk, [{ ...atendimento, atualizado: agora + 3, apagado: true, dados: { id: 'at-fin-1' } }]);
+  assert.notEqual(excluido.status, 200);
+  assert.match(excluido.dados?.erro || '', /não pode ser excluído/);
+  await c.fechar();
 });
 
 /* ---------- servidor: revogação com data no futuro ---------- */
