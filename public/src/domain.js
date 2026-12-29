@@ -1,1 +1,1 @@
-export * from '../../shared/domain.js';
+export * from '../shared/domain.js';
