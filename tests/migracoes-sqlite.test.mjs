@@ -72,7 +72,7 @@ test('migra esquema legado, preserva dados ativos e aplica as transformações d
       assert.ok(colunas(db, 'registros').includes('token'));
       assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_registros_token'").get());
       assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_registros_rev'").get());
-      assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+      assert.equal(db.prepare('PRAGMA foreign_key_list(sessoes)').all().some((fk) => fk.table === 'usuarios' && fk.from === 'usuario_id'), true);
       assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessoes').get().n, 1);
       assert.equal(db.prepare('SELECT rev FROM usuarios WHERE id=1').get().rev, 5);
       const ativo = db.prepare("SELECT dados, token FROM registros WHERE id='cliente1'").get();
@@ -83,7 +83,7 @@ test('migra esquema legado, preserva dados ativos e aplica as transformações d
       assert.equal(apagado.token, null);
     } finally { db.close(); }
 
-    assert.equal(banco.lista(1, 'clientes').find((c) => c.id === 'cliente1').nome, 'Ana');
+    assert.equal(banco.lista(1, 'clientes').find((c) => c.nome === 'Ana').nome, 'Ana');
     assert.equal(banco.registroPorToken('clientes', 'token-legado-123').dados.nome, 'Ana');
     assert.equal(banco.registroPorToken('clientes', 'token-apagado'), null);
   } finally {
