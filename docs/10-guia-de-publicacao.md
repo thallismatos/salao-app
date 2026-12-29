@@ -39,7 +39,7 @@ O servidor guarda cópias diárias em `/backups` (volume do Docker). Copie para 
 Envie os arquivos novos, rode `docker compose up -d --build`. Os dados ficam nos volumes e não se perdem. Faça um backup antes (`docker compose run --rm app node scripts/admin.mjs backup`).
 
 ## Em plataformas de aplicativos (Fly.io, Railway, Render etc.)
-Funciona se houver **disco persistente** montado em `DATA_DIR`, HTTPS do próprio provedor (`TRUST_PROXY=1`, `FORCE_HTTPS=true`) e Node 22.12 ou mais novo. Sem disco persistente, os dados se perdem a cada reinício: não use.
+Funciona se houver **disco persistente** montado em `DATA_DIR`, HTTPS do próprio provedor (`TRUST_PROXY=1`, `FORCE_HTTPS=true`) e Node 22.13 ou mais novo. Sem disco persistente, os dados se perdem a cada reinício: não use.
 
 ## Conferências prontas (rode no servidor)
 - `docker compose run --rm app node scripts/admin.mjs verificar-config`: lista o que falta na configuração (chave, HTTPS, dados da empresa, cadastro fechado).
