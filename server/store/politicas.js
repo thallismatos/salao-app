@@ -1,8 +1,8 @@
-export const TIPOS = Object.freeze([
+export const TIPOS = [
   'clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config',
   'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote',
   'consumosPacote', 'estornosPacote', 'intencoesRenovacao',
-]);
+];
 
 export const TIPOS_ACRESCIMO = new Set([
   'recebimentos', 'estornos', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao',
