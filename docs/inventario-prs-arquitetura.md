@@ -1,0 +1,133 @@
+# Inventário de trabalho existente — auditoria arquitetural
+
+Data da coleta: 2026-12-29
+Repositório: thallismatos/salao-app
+Base de comparação: main em 6cde991a99ab79003859e5f161d2643f99ee8cb8
+Branch deste inventário: refactor/arquitetura-incremental
+
+## Objetivo e limites
+
+Este documento consolida o trabalho já existente no GitHub antes de iniciar novas alterações de produção. Foram consultados os PRs abertos, seus arquivos, commits, descrições, checks publicados e as branches de refatoração relevantes. A existência de check verde confirma apenas o commit/execução indicado, não substitui revisão de código nem prova de equivalência funcional em produção.
+
+Nenhum PR foi integrado por esta atividade. Nenhuma regra de negócio ou arquivo de produção foi alterado. A branch de trabalho contém apenas este inventário.
+
+## Estado geral
+
+- main permanece na referência-base acima.
+- Há 7 PRs abertos: #24 a #30.
+- Há uma branch de desacoplamento com 81 commits à frente de main, sem PR correspondente identificado na listagem de PRs abertos.
+- PRs #26 e #28 alteram o mesmo arquivo de persistência e tratam parcialmente do mesmo problema de migração; não devem ser integrados em sequência sem consolidar o conteúdo.
+- PR #26 contém correções independentes (ciclo agenda/lista de espera) junto com uma correção de migração que foi superada em profundidade por #28.
+- PR #27 declara três problemas de integridade, mas o conteúdo atual cobre apenas o primeiro (IDs de estorno); não está concluído.
+- PR #25 contém pendências de dados do titular/contato legal e teve execução de CI com falha seguida de execução posterior verde. Manter pendências humanas explícitas.
+- A branch refactor/desacoplamento-dependencias é ampla (81 commits à frente) e não deve ser incorporada integralmente sem revisão e seleção de commits.
+
+## Inventário dos PRs abertos
+
+### #24 — test: medir cobertura nativa da suíte Node
+Branch: test/cobertura-risco
+Arquivos: .github/workflows/ci.yml, package.json, tests/admin-cli.test.mjs, tests/domain.test.mjs, tests/seguranca-operacional.test.mjs, tests/store-agenda.test.mjs, tests/totais-financeiros.test.mjs.
+Escopo: instrumentação de cobertura nativa, matriz Node 22/26 e testes de risco financeiro, segurança operacional, administração, backup/restauração e catálogo.
+Validação declarada no PR: 201 testes aprovados em Node 22 e 26 e E2E Playwright aprovado. Checks consultados no head 456d69a7: todos os 17 check runs listados concluídos com sucesso.
+Decisão: manter como candidato de integração após conferir se #30 não duplica/substitui alterações de CI e package.json. Os testes de produção são aditivos e não alteram código de produção.
+
+### #25 — docs: corrigir achados da auditoria documental
+Branch: docs/auditoria-documentacao-meu-salao
+Arquivos: .env.example, README.md, docs/07-seguranca-controles-e-ameacas.md, docs/08-politicas-comerciais.md, docs/09-checklist-de-conformidade.md, docs/10-guia-de-publicacao.md, docs/12-auditoria-arquitetura-e-plano-de-refatoracao.md, docs/licencas.md.
+Escopo: alinhamento documental, exemplo de ambiente e inventário de licenças.
+Pendências declaradas: e-mail real para SECURITY.md e titular dos direitos autorais em LICENSE; revisão jurídica permanece pendente.
+Checks consultados: houve uma execução com falha nos grupos http-e-publicacao e npm test, seguida por execução posterior com esses grupos e a suíte completa em sucesso. Não tratar os placeholders legais como resolvidos.
+Decisão: integrar somente após fornecer e validar os dados do titular e contato, revisar os diffs e manter a revisão jurídica identificada como pendente.
+
+### #26 — refactor: corrigir pontos da auditoria arquitetural
+Branch: refactor/auditoria-arquitetural-fixes
+Arquivos: docs/10-guia-de-publicacao.md, package.json, public/src/views/agenda.js, public/src/views/espera.js, server/store.js, tests/arquitetura-basica.test.mjs.
+Escopo: quebra do ciclo ESM agenda/lista de espera por injeção de callback; tratamento de erro de migração que ignora apenas coluna duplicada; guarda arquitetural; ajuste da versão mínima do Node.
+Commits: 6. Checks consultados no head c901ca52: os checks listados estão concluídos com sucesso.
+Sobreposição: server/store.js e a lógica de migração sobrepõem diretamente #28. A solução de #28 é mais explícita (PRAGMA table_info) e tem regressões adicionais. A quebra do ciclo e seu teste são independentes e devem ser preservados.
+Decisão: não integrar #26 inteiro. Separar/transportar a correção de ciclo e seu teste para a linha de trabalho final; não reintroduzir a implementação de migração mais simples de #26 se #28 for adotado.
+
+### #27 — fix: integridade dos dados financeiros e pacotes
+Branch: fix/integridade-dados
+Arquivos: public/src/domain.js, public/src/domain/identificadores.js, public/src/views/caixa.js, tests/recibo-total.test.mjs.
+Escopo efetivamente presente: geração de identificadores compactos para estornos, respeitando o limite de 40 caracteres do servidor, com teste de regressão.
+O próprio corpo do PR diz que há três problemas e que os demais só serão adicionados depois da validação da primeira etapa. O head atual não comprova a conclusão dos três problemas.
+Decisão: manter aberto e incompleto até inventariar os outros dois achados e suas correções/testes. Não classificar como resolvido.
+
+### #28 — fix(db): tornar migrações de schema seguras
+Branch: fix/p1-migracoes-seguras
+Arquivos: server/store.js, tests/store-agenda.test.mjs.
+Escopo: verificar colunas por PRAGMA table_info; preservar idempotência; testar migração de banco legado, reabertura e falha explícita de DDL inválido.
+Validação declarada: npm ci, verificação de dependências, npm run check, 27 testes no grupo de sincronização/persistência, 187 testes na suíte e E2E Playwright. Checks consultados no head 8f5f5e7b: todos os 15 check runs listados concluídos com sucesso.
+Decisão: candidato preferencial para a correção de migração, após revisão do diff e confirmação da compatibilidade com a base atual. Não mesclar junto com #26 sem resolver a sobreposição.
+
+### #29 — fix(deploy): alinhar healthcheck e versão mínima do Node
+Branch: fix/deploy-healthcheck-node-docs
+Arquivos: docker-compose.yml, docs/10-guia-de-publicacao.md, tests/publicacao.test.mjs.
+Escopo: Caddy aguardar app healthy, documentação Node 22.13+, cópia externa via rclone e testes de publicação.
+Validação declarada: npm ci, verificação de dependências, check, npm test (187), E2E. A configuração efetiva do destino remoto continua dependente de credenciais, servidor e volume reais.
+Decisão: candidato de integração após revisar conflito documental com #25 e verificar o ambiente real de deploy. Não declarar backup externo operacional apenas por documentação/testes.
+
+### #30 — ci: validar compatibilidade Node 22 e 26
+Branch: ci/node-22-26-matrix
+Arquivos: .github/workflows/ci.yml.
+Escopo: executar validação de dependências, verificações, grupos de testes, suíte e E2E em Node 22 e 26.
+Validação declarada: sucesso nas duas versões. Checks consultados no head 32dcb613: todos os 28 check runs listados concluídos com sucesso.
+Decisão: candidato de integração, mas comparar com #24, que também altera CI e package.json para cobertura/matriz. Consolidar em uma única mudança de workflow, sem descartar cobertura de risco.
+
+## Branch extensa de desacoplamento
+
+Branch: refactor/desacoplamento-dependencias
+Comparação consultada: 81 commits à frente de main, 0 atrás. A lista de commits inclui múltiplas tentativas/correções para extrair domínio compartilhado, compatibilidade de imports, ciclo agenda/lista de espera, scanner de ciclos, caminhos servidos pelo PWA, serviços de persistência/sincronização e encaminhamento de dependências de telas por serviços de aplicação.
+
+Arquivos relevantes observados:
+- public/shared/domain.js e public/shared/domain/*.js: extração do domínio para uma pasta servida ao navegador.
+- public/src/domain.js e public/src/domain/*.js: fachadas de compatibilidade.
+- server/server.js e server/paginas-publicas.js: backend importa regras de ../public/shared/domain.js.
+- public/src/servicos/persistencia.js reexporta ../db.js; public/src/servicos/sincronizacao.js reexporta ../sync.js. São fronteiras de importação, não extrações da implementação de persistência/sincronização.
+- public/sw.js inclui os módulos compartilhados no precache.
+- scripts/verificar-ciclos.mjs implementa detecção de ciclos e expande conservadoramente as rotas dinâmicas do app.
+
+Riscos/observações:
+1. 81 commits tornam a revisão e atribuição de regressões difícil; não fazer merge integral.
+2. A camada compartilhada está em public/shared, que é servida ao navegador; o servidor importa diretamente dessa árvore pública. Isso elimina a duplicação de lógica, mas mantém o domínio acoplado ao diretório de assets públicos. Avaliar mover para shared/ na raiz exige revisão de resolução de caminhos, servidor estático, build/deploy e precache.
+3. Os serviços de persistência/sincronização observados são reexports finos; não se pode afirmar que a implementação IndexedDB ou sincronização foi modularizada.
+4. A mudança do service worker/precache é sensível a implantação/offline: precisa teste de atualização, cache completo e execução offline.
+5. A branch contém o trabalho de quebra do ciclo, mas não foi demonstrado aqui que todos os fluxos de agenda/lista de espera e criação de cliente foram exercitados em navegador.
+6. Não foi executada suíte local nesta coleta. Os checks consultados pertencem a PRs específicos, não a esta branch extensa.
+
+Decisão: usar como fonte de alterações selecionadas e evidências, não como branch de integração. Extrair commits pequenos e necessários após comparar cada diff contra main e rodar testes no conjunto consolidado.
+
+## Matriz de cobertura dos achados arquiteturais F-01 a F-10
+
+| Achado | Trabalho existente | Estado após inventário |
+|---|---|---|
+| F-01 persistência/store concentrado e extração de validadores | Nenhum PR aberto separa de fato a implementação de server/store.js; #28 melhora migração. | Pendente; #28 resolve apenas migrações, não decomposição do store. |
+| F-02 custo/escala da sincronização | Branch extensa cria fronteiras de reexportação, sem benchmark comprovado. | Pendente; medir baseline antes de otimizar. |
+| F-03 domínio acoplado ao frontend | Branch extensa extrai public/shared/domain e servidor importa daí. | Parcial; funcionalmente compartilhado, fisicamente dentro de public/. Revisar e testar deploy. |
+| F-04 estado global mutável | Nenhum PR aberto inventaria/controla todas as mutações de estado. | Pendente. |
+| F-05 ciclo agenda/lista de espera | #26 e branch extensa quebram ciclo por injeção de callback. | Correção implementada em branches, ainda não integrada; validar E2E e escolher um único conjunto de commits. |
+| F-06 server.js com muitas responsabilidades | Nenhum PR aberto divide responsabilidades principais do servidor. | Pendente. |
+| F-07 domínio comum servidor/navegador | Branch extensa cria public/shared/domain e altera imports do servidor. | Parcial; precisa avaliar localização, fronteiras e compatibilidade. |
+| F-08 roteamento dividido entre server.js e rotas.js | Nenhum PR aberto consolida o roteamento. | Pendente. |
+| F-09 migrações SQLite sem versionamento robusto/erros ocultos | #28 melhora detecção de coluna existente e adiciona regressões; #26 contém solução sobreposta mais simples. | Parcialmente coberto por #28; revisar histórico/versionamento e idempotência total antes de declarar concluído. |
+| F-10 documentação/publicação/legal | #25 e #29; #30 matriz de Node. | Parcial; pendências de titular/contato e deploy externo real permanecem. |
+
+## Dependências e ordem de integração recomendadas
+
+1. Consolidar #24 + #30 em um workflow único, preservando cobertura e matriz Node 22/26; comparar alterações de package.json e CI.
+2. Revisar #28 como fonte da migração segura. Incorporar somente a quebra do ciclo e seu teste de #26, sem duplicar a alteração de store.js.
+3. Completar #27 antes de integrar correções financeiras/pacotes; identificar os outros dois problemas, testes e contratos.
+4. Revisar #25 e #29 em conjunto por conflito em docs/10-guia-de-publicacao.md; obter titular/contato antes de fechar placeholders.
+5. Avaliar a branch extensa por commits lógicos: domínio compartilhado; ciclo de dependências; precache/servidor estático; serviços. Não copiar seus 81 commits como bloco.
+6. Só depois iniciar ARC-00/benchmark/extração de persistência e demais mudanças do plano F-01 a F-10, com baseline reproduzível e regressões definidas.
+
+## Próximos passos bloqueados/pendentes
+
+- Revisar diffs completos e não apenas descrições dos PRs antes de qualquer integração.
+- Obter os dados reais para LICENSE e SECURITY.md.
+- Confirmar o estado dos três achados de integridade do PR #27.
+- Rodar a suíte consolidada localmente ou em CI sobre a branch de integração, incluindo Playwright e Node 22/26.
+- Medir baseline de sincronização; nenhum número de benchmark foi produzido nesta coleta.
+- Fazer auditoria de módulos/imports novamente após a seleção de commits; o scanner de ciclos não substitui análise de importação dinâmica não literal.
+- Não mesclar PRs automaticamente e não alterar main nesta etapa.
