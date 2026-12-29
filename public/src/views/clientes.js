@@ -1,6 +1,6 @@
 import { h, formulario, icone, copiar, aviso } from '../ui.js';
-import * as db from '../db.js';
-import * as sync from '../sync.js';
+import * as db from '../servicos/persistencia.js';
+import * as sync from '../servicos/sincronizacao.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, norm, linkCartao, linkEntrada, ehDona, carregar } from '../estado.js';
 import {
   ORIGENS, fmtData, fmtBRL, kpisCliente, novoId, tokenSeguro, codigoQR, linkWhatsApp, mensagemRetorno, quando, proximoAgendamento, lerAniversario, fmtAniversario , linhaDoTempo , situacaoMimo } from '../domain.js';
