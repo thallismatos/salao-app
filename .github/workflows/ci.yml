@@ -14,27 +14,32 @@ concurrency:
 
 jobs:
   validacao:
-    name: Dependências e integridade
+    name: Dependências e integridade — Node ${{ matrix.node }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 26]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: node scripts/verificar-dependencias.mjs
       - run: npm run check
 
   testes:
-    name: Testes — ${{ matrix.grupo }}
+    name: Testes — ${{ matrix.grupo }} / Node ${{ matrix.node }}
     needs: validacao
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        node: [22, 26]
         include:
           - grupo: dominio-e-financeiro
             arquivos: >-
@@ -64,7 +69,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - name: Executar grupo
@@ -73,30 +78,38 @@ jobs:
   # O teste de navegador (npm run e2e) precisa do Playwright; rode localmente antes de publicar.
 
   suite-completa:
-    name: Suíte completa — npm test
+    name: Suíte completa — npm test / Node ${{ matrix.node }}
     needs: validacao
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 26]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - name: Executar todos os testes automatizados
         run: npm test
 
   navegador-e2e:
-    name: Testes reais de navegador — Playwright
+    name: Testes reais de navegador — Playwright / Node ${{ matrix.node }}
     needs: validacao
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 26]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - name: Instalar Chromium e dependências do sistema
