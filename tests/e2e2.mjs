@@ -132,9 +132,9 @@ const pendenciasVenda = await p.evaluate(async () => {
   const [clientes, contratos] = await Promise.all([db.listar('clientes'), db.listar('contratosPacote')]);
   const legado = clientes.find((c) => c.id === 'cli1').pacotes.find((x) => x.nome === 'Pacote regressão');
   const contrato = contratos.find((x) => x.migradoDe === legado.id);
-  return { pacoteSujo: legado.sujo, contratoSujo: contrato.sujo };
+  return { clienteSujo: clientes.find((c) => c.id === 'cli1').sujo, contratoSujo: contrato.sujo };
 });
-assert.equal(pendenciasVenda.pacoteSujo, 0, 'pacote legado deve ser confirmado pelo servidor antes do reload');
+assert.equal(pendenciasVenda.clienteSujo, 0, 'registro do cliente que contém o pacote legado deve ser confirmado pelo servidor antes do reload');
 assert.equal(pendenciasVenda.contratoSujo, 0, 'contrato vinculado deve ser confirmado pelo servidor antes do reload');
 await p.reload();
 await p.waitForSelector('#cli');
