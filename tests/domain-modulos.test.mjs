@@ -57,7 +57,7 @@ test('módulo de agenda calcula bloqueios, feriados e horário seguinte', () => 
   assert.equal(minutosAte(ag, '2026-12-19', '13:00'), 60);
 });
 
-import { statsCliente, saldoCredito, lerAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, pacoteAtivo, pacotesARealizar, saldoPacote, pacotesAtencao } from '../public/src/domain/clientes.js';
+import { statsCliente, saldoCredito, lerAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, pacoteAtivo, pacotesARealizar, saldoPacote, pacotesAtencao, escolherPacoteElegivel } from '../public/src/domain/clientes.js';
 
 test('módulo de clientes calcula fidelidade, cashback e consentimento', () => {
   const cliente = { id: 'c1' };
@@ -167,4 +167,15 @@ test('saldo e indicadores de pacotes consideram migração, estorno confirmado e
   assert.equal(pacotesARealizar(clientes, '2026-12-28', [pacote], consumos, estornos), 150);
   const atencao = pacotesAtencao(clientes, '2026-12-28', [pacote], consumos, estornos);
   assert.equal(atencao.vencendo.length, 1, 'contratos modernos entram nos indicadores');
+});
+
+
+test('estorno de pacote vencido devolve saldo histórico sem reativar a sessão', () => {
+  const pacote = { id: 'p-vencido', clienteId: 'c1', total: 4, usadasMigradas: 1, preco: 200, validadeEm: '2026-12-27' };
+  const consumos = [{ id: 'cons-vencido', pacoteId: 'p-vencido' }];
+  const estornos = [{ id: 'est-vencido', pacoteId: 'p-vencido', consumoId: 'cons-vencido', sujo: 0 }];
+  assert.equal(saldoPacote(pacote, consumos, estornos), 3, 'saldo histórico devolve a sessão estornada');
+  assert.equal(escolherPacoteElegivel({ id: 'c1', pacotes: [] }, '2026-12-28', [pacote], consumos, estornos), null,
+    'pacote vencido não volta a ser elegível apenas pelo estorno');
+  assert.equal(pacote.validadeEm, '2026-12-27', 'validade permanece inalterada');
 });
