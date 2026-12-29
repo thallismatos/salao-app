@@ -119,7 +119,9 @@ export function pacoteElegivel(pacote, hoje, consumoInstantaneo = false) {
 
 export function escolherPacoteElegivel(cliente, hoje, contratos = [], consumos = [], estornos = []) {
   const elegiveis = [];
+  const migrados = new Set(contratos.filter((p) => p.clienteId === cliente?.id && p.migradoDe).map((p) => p.migradoDe));
   for (const legado of cliente?.pacotes || []) {
+    if (migrados.has(legado.id)) continue;
     elegiveis.push({ id: legado.id, pacote: legado, restante: pacoteRestante(legado), validade: legado.validade });
   }
   for (const contrato of contratos.filter((p) => p.clienteId === cliente?.id)) {
