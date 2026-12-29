@@ -131,3 +131,35 @@ Decisão: usar como fonte de alterações selecionadas e evidências, não como 
 - Medir baseline de sincronização; nenhum número de benchmark foi produzido nesta coleta.
 - Fazer auditoria de módulos/imports novamente após a seleção de commits; o scanner de ciclos não substitui análise de importação dinâmica não literal.
 - Não mesclar PRs automaticamente e não alterar main nesta etapa.
+
+
+## Execução após o fechamento do inventário — 2026-12-29
+
+Branch de trabalho: `refactor/arquitetura-incremental`
+PR de acompanhamento: #37 — https://github.com/thallismatos/salao-app/pull/37
+
+### Alterações realizadas na branch (não integradas à main)
+
+1. Consolidação da CI a partir dos diffs de #24 e #30:
+   - validação, grupos de testes, suíte completa com cobertura e E2E em Node 22 e 26;
+   - testes de CLI administrativo adicionados ao grupo de robustez;
+   - suíte completa passa a executar `npm run coverage`.
+2. Incorporados testes adicionais de #24: administração/backup/restauração, catálogo e cancelamento, expiração de bloqueio, preservação de pedidos de cliente, estorno de pacote e KPIs/despesas fixas.
+3. Migração de SQLite de #28 selecionada como implementação preferencial:
+   - consulta `PRAGMA table_info` antes de cada `ALTER TABLE`;
+   - ignora apenas colunas já existentes por verificação positiva;
+   - erros inesperados de schema passam a interromper a inicialização.
+4. Quebra independente do ciclo ESM de #26:
+   - `espera.js` deixa de importar `agenda.js`;
+   - `abrirEspera` recebe `abrirAgendamento` por injeção;
+   - teste arquitetural verifica a ausência do import circular.
+5. `package.json` inclui os testes administrativos e arquiteturais nas duas entradas de suíte (`test` e `coverage`).
+
+### Limites da validação desta etapa
+
+- A PR #37 permanece em rascunho e não foi integrada.
+- A consulta de execuções de GitHub Actions para o commit de CI e para o head atual retornou lista vazia; o status combinado também não retornou checks. Portanto, não há evidência de execução dos testes nesta branch.
+- A tentativa de clonar o repositório no ambiente de execução local falhou porque o ambiente não consegue resolver `github.com`. Nenhum teste local foi executado.
+- Os checks verdes das PRs de origem (#24, #26 e #28) pertencem aos respectivos commits e não comprovam a integração combinada.
+- Nenhuma alteração foi feita em `main`; a branch de trabalho está 14 commits à frente e 0 atrás da base consultada.
+- Não declarar a etapa aprovada até executar `npm ci`, `npm run check`, `npm run coverage` e `npm run e2e` em Node 22 e 26, e revisar eventuais falhas.
