@@ -113,3 +113,25 @@ test('KPIs do negócio conciliam receita por hora, ocupação, retorno e custo f
   assert.equal(k.custoFixoPct, 20 / 140);
   assert.equal(k.porDiaSemana.reduce((s, x) => s + x.valor, 0), 140);
 });
+
+
+test('despesas fixas respeitam vencimento, limite do mês e prevenção de duplicidade', () => {
+  const fixas = [
+    { id: 'aluguel', descricao: 'Aluguel', categoria: 'Aluguel', valor: 900, dia: 5, ultimoMes: '2026-11' },
+    { id: 'internet', descricao: 'Internet', valor: 100, dia: 31, ultimoMes: '2026-11' },
+    { id: 'ja-lancada', valor: 80, dia: 1, ultimoMes: '2026-12' },
+    { id: 'inativa', valor: 50, dia: 1, ativo: false },
+  ];
+
+  assert.deepEqual(d.fixasParaLancar(fixas, '2026-12-04'), []);
+  const noVencimento = d.fixasParaLancar(fixas, '2026-12-05');
+  assert.equal(noVencimento.length, 1);
+  assert.deepEqual(
+    [noVencimento[0].fixaId, noVencimento[0].gasto.id, noVencimento[0].gasto.data, noVencimento[0].gasto.valor, noVencimento[0].gasto.tipo],
+    ['aluguel', 'fx-aluguel-2026-12', '2026-12-05', 900, 'Fixo'],
+  );
+
+  assert.deepEqual(d.fixasParaLancar(fixas, '2026-12-27').map((x) => x.fixaId), ['aluguel']);
+  assert.deepEqual(d.fixasParaLancar(fixas, '2026-12-28').map((x) => x.fixaId), ['aluguel', 'internet']);
+  assert.equal(d.totalFixas(fixas), 1050);
+});
