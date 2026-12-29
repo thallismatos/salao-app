@@ -1,6 +1,6 @@
 // Assistente da primeira vez: horário, almoço, dias, serviços com preço e agendamento online, tudo numa tela.
 import { h, icone, aviso } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app } from '../estado.js';
 import { ONLINE_PADRAO, opcoesOnline, parseValor, minutos } from '../domain.js';
 
