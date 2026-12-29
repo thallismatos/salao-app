@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resumoRecibo } from '../public/src/domain.js';
+import { resumoRecibo, idEstorno } from '../public/src/domain.js';
 
 test('recibo abate crédito, gift card e sinal', () => {
   const base = { valor: 180, pagamento: 'Fiado' };
@@ -12,4 +12,12 @@ test('recibo abate crédito, gift card e sinal', () => {
   const gift = resumoRecibo({ valor: 100, pagamento: 'Gift card', giftValor: 60, pagamentoRestante: 'Fiado' });
   assert.deepEqual([gift.total, gift.fiado], [40, true]);
   assert.equal(resumoRecibo({ valor: 100, pagamento: 'Gift card' }).total, 0);
+});
+
+test('ID de estorno respeita o formato e o limite aceitos pelo servidor', () => {
+  for (let i = 0; i < 500; i++) {
+    const id = idEstorno();
+    assert.match(id, /^[A-Za-z0-9_-]{1,40}$/);
+    assert.ok(id.length <= 40);
+  }
 });
