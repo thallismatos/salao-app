@@ -70,6 +70,7 @@ digraph salao_modulos {
   "server/server.js";
   "server/sincronizacao.js";
   "server/store.js";
+  "server/store/politicas.js";
   "server/totp.js";
   "public/shared/domain.js" -> "public/shared/domain/agenda.js";
   "public/shared/domain.js" -> "public/shared/domain/clientes.js";
@@ -269,4 +270,5 @@ digraph salao_modulos {
   "server/server.js" -> "server/totp.js";
   "server/store.js" -> "public/shared/domain/datas.js";
   "server/store.js" -> "server/cripto.js";
+  "server/store.js" -> "server/store/politicas.js";
 }
