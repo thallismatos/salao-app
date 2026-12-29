@@ -110,6 +110,12 @@ const pacoteVendido = await p.evaluate(async () => {
 });
 assert.ok(pacoteVendido.legado && pacoteVendido.contrato, 'venda deve preservar os dois formatos durante a compatibilidade');
 assert.equal(pacoteVendido.contrato.migradoDe, pacoteVendido.legado.id, 'contrato moderno deve identificar o pacote legado correspondente');
+assert.equal(await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const [clientes, contratos] = await Promise.all([db.listar('clientes'), db.listar('contratosPacote')]);
+  const legado = clientes.find((c) => c.id === 'cli1').pacotes.find((x) => x.nome === 'Pacote regressão');
+  return contratos.filter((x) => x.migradoDe === legado.id).length;
+}), 1, 'carregamento não deve criar um segundo contrato para a mesma venda');
 await p.evaluate(() => (location.hash = '#/atender'));
 await p.waitForSelector('#cli');
 await p.selectOption('#cli', 'cli1');
