@@ -84,8 +84,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Executar todos os testes automatizados
-        run: npm test
+      - name: Executar suíte completa com medição de cobertura
+        run: npm run coverage
 
   navegador-e2e:
     name: Testes reais de navegador — Playwright
