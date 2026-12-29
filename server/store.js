@@ -2,6 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { criarCifra } from './cripto.js';
+import { dataCivilISO } from '../public/src/domain/datas.js';
 
 export const TIPOS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'];
 const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
@@ -19,8 +20,8 @@ export function pacoteExpirado(validade, fusoHorario = 'America/Sao_Paulo', agor
   // A validade comercial é uma data civil: um pacote válido até YYYY-MM-DD
   // permanece utilizável durante todo esse dia no fuso do salão, mesmo que
   // o legado tenha serializado a data como timestamp ISO.
-  const dataValidade = String(validade).slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataValidade)) return true;
+  const dataValidade = dataCivilISO(validade, fusoHorario);
+  if (!dataValidade) return true;
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(agora).map((x) => [x.type, x.value]));
   return dataValidade < `${p.year}-${p.month}-${p.day}`;
 }
@@ -605,7 +606,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         if (ag.clienteId !== d.clienteId) return 'cliente do consumo não corresponde à falta';
         if (ag.pacoteFaltaPacoteId !== d.pacoteId) return 'pacote do consumo não corresponde à falta';
       }
-      const validade = p.validadeEm || p.validade;
+      const validade = p.validade || p.validadeEm;
       if (validade && !p.validadeAnterior && pacoteExpirado(validade, fusoHorario) && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
       const gravados = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
         .map((r) => ({ ...ler(r), id: r.id })).filter((r) => r.pacoteId === d.pacoteId && r.tipo !== 'estorno');
