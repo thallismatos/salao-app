@@ -2,6 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { criarCifra } from './cripto.js';
+import { dataCivilISO, validadeCivilISO } from '../public/src/domain/datas.js';
 
 export const TIPOS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'];
 const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
@@ -163,6 +164,13 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const tem = new Set(pedidos.map((p) => p.id));
       m.dados.pedidos = [...pedidos, ...existente.pedidos.filter((p) => !tem.has(p.id))].slice(-20);
     }
+  }
+
+  function hojeNoFuso() {
+    const partes = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date()).filter((p) => p.type !== 'literal').map((p) => [p.type, p.value]));
+    return `${partes.year}-${partes.month}-${partes.day}`;
   }
 
   function instanteLocal(data, hora) {
@@ -421,8 +429,8 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const novoContrato = mudancasDoLote.find((x) => x.tipo === 'contratosPacote' && x.id === d.pacoteId);
       if (!contrato && !novoContrato) return 'pacote do consumo não encontrado';
       const p = contrato ? ler(contrato) : novoContrato.dados;
-      const validade = p.validadeEm || p.validade;
-      if (validade && !p.validadeAnterior && (validade.length === 10 ? `${validade}T23:59:59.999Z` : validade) < new Date().toISOString() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
+      const validade = validadeCivilISO(p);
+      if (validade && !p.validadeAnterior && validade < hojeNoFuso() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
       const gravados = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
         .map((r) => ({ ...ler(r), id: r.id })).filter((r) => r.pacoteId === d.pacoteId && r.tipo !== 'estorno');
       const estornos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId).map((r) => ler(r)).filter((r) => r.pacoteId === d.pacoteId);
