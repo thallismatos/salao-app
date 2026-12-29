@@ -252,8 +252,8 @@ await teste('colisão de ID não é marcada como sincronizada e preserva o estor
   const r = await p.evaluate(async () => {
     const db = await import('/src/db.js');
     const sync = await import('/src/sync.js');
-    await sync.encerrarSessao(true);
-    await sync.cadastrar('colisao-id-estorno@teste.com', 'senha12345', 'Salão Colisão');
+    // Reutiliza a sessão criada pelo teste anterior para não consumir
+    // mais uma tentativa de cadastro no limite compartilhado da suíte E2E.
     await db.salvar('clientes', { id: 'cli-col', nome: 'Cliente Colisão' });
     await db.salvar('agendamentos', {
       id: 'ag-col-1', clienteId: 'cli-col', data: '2026-12-28', hora: '10:00', duracao: 60,
