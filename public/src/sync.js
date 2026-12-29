@@ -195,7 +195,7 @@ async function executarSincronizacao() {
         // O recusado continua pendente neste aparelho e volta a ser tentado na próxima sincronização.
         await db.marcarEnviados(aceitos, contaOperacao);
         validarSessaoDaOperacao(versaoOperacao, tokenOperacao);
-        if (await db.aplicarRemotos(resp.mudancas, contaOperacao)) recebeu = true;
+        if (await db.aplicarRemotos(resp.mudancas, contaOperacao, aceitos)) recebeu = true;
         validarSessaoDaOperacao(versaoOperacao, tokenOperacao);
         await db.gravarMeta('rev', resp.rev, contaOperacao);
         continuar = resp.mais || (haMaisPendentes && aceitos.length > 0);
