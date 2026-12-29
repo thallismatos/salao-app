@@ -548,7 +548,7 @@ export function vAgenda() {
     h('select', { id: 'filtro-prof', onchange: (e) => { profSel = e.target.value; app.render(); } },
       h('option', { value: '' }, 'Todas'), profissionais().map((p) => h('option', { value: p.id, selected: p.id === profSel }, p.nome))));
   const nEspera = st.clientes.filter((c) => c.espera).length;
-  const btEspera = moduloAtivo(st.regras, 'espera') && h('button', { id: 'btn-espera', class: 'sec pequeno', onclick: abrirEspera }, `Lista de espera${nEspera ? ` (${nEspera})` : ''}`);
+  const btEspera = moduloAtivo(st.regras, 'espera') && h('button', { id: 'btn-espera', class: 'sec pequeno', onclick: () => abrirEspera(abrirAgendamento) }, `Lista de espera${nEspera ? ` (${nEspera})` : ''}`);
   const btBloq = ehDona() && h('button', { id: 'btn-bloqueios', class: 'sec pequeno', onclick: gerenciarBloqueios }, 'Bloqueios');
   const topo = [alternador, filtroProf, btEspera, btBloq,
     nAmanha > 0 && h('button', { id: 'btn-confirmar-amanha', class: 'sec', onclick: confirmarAmanha }, icone('chat', 18), `Confirmar amanhã (${nAmanha})`)];
