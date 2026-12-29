@@ -7,7 +7,7 @@ import { moduloAtivo } from './domain.js';
 import { vInicio } from './views/inicio.js';
 import { vAgenda } from './views/agenda.js';
 import { vAtender } from './views/atender.js';
-import { vClientes, vCliente } from './views/clientes.js';
+import { vClientes, vCliente, abrirCliente } from './views/clientes.js';
 import { vEstoque } from './views/estoque.js';
 import { vComecar } from './views/comecar.js';
 import { vAlertas } from './views/alertas.js';
@@ -151,7 +151,7 @@ async function desenhar() {
     try { vista = await definicao.carregarTela(); } catch { aviso('Sem internet para abrir esta tela pela primeira vez. Tente de novo quando voltar.'); return; }
     if (id !== desenhoAtual || !logado) return;
   }
-  raiz.replaceChildren(vista(arg));
+  raiz.replaceChildren(nome === 'atender' ? vista(() => abrirCliente()) : vista(arg));
   document.getElementById('titulo').textContent = nome === 'inicio' || !ROTAS[nome] ? st.regras.salao : titulo;
   document.title = `${titulo} · ${st.regras.salao}`;
   document.querySelectorAll('#abas a').forEach((a) => (a.dataset.aba === aba ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
