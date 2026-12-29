@@ -76,7 +76,7 @@ export const pacotesARealizar = (clientes, hoje) => arredonda(clientes.flatMap((
 export function pacotesAtencao(clientes, hoje) {
   const lista = clientes.flatMap((c) => (c.pacotes || []).map((p) => ({ c, p })));
   return {
-    vencendo: lista.filter(({ p }) => pacoteRestante(p) > 0 && p.validade && p.validade >= hoje && p.validade <= somarDias(hoje, 14)),
+    vencendo: lista.filter(({ p }) => { const validade = validadeCivilISO(p); return pacoteRestante(p) > 0 && validade && validade >= hoje && validade <= somarDias(hoje, 14); }),
     acabando: lista.filter(({ p }) => pacoteRestante(p) === 1 && pacoteAtivo(p, hoje)),
   };
 }
