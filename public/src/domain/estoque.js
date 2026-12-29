@@ -1,1 +1,1 @@
-export * from '../../../shared/domain/estoque.js';
+export * from '../../shared/domain/estoque.js';
