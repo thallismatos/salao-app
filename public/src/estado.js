@@ -21,7 +21,7 @@ export async function carregar() {
   for (const cliente of st.clientes) {
     for (const legado of cliente.pacotes || []) {
       const id = `contrato-legado-${legado.id}`;
-      if (!st.contratosPacote.some((p) => p.id === id)) {
+      if (!st.contratosPacote.some((p) => p.id === id || (p.clienteId === cliente.id && p.migradoDe === legado.id))) {
         const contrato = migrarPacoteLegado(legado, cliente.id);
         await db.criarAutomatico('contratosPacote', contrato);
         st.contratosPacote.push(contrato);
