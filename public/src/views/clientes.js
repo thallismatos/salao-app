@@ -209,8 +209,18 @@ function venderPacote(c) {
         regraValidadeDias: 30, estadoRenovacao: 'ainda_nao_consultada', migradoDe: p.id,
         procedimentos: ['livre'], criadoPor: st.conta?.nome || st.conta?.email || 'Dona',
       };
-      await db.salvar('clientes', { ...c, pacotes: [...(c.pacotes || []), p] });
-      await db.salvar('contratosPacote', contrato);
+      // A venda cria duas representações compatíveis do mesmo pacote.
+      // Grave ambas atomicamente para nunca deixar pacote legado sem contrato (ou vice-versa).
+      const [clienteSalvo, contratoSalvo] = await db.salvarLote([
+        { loja: 'clientes', obj: { ...c, pacotes: [...(c.pacotes || []), p] } },
+        { loja: 'contratosPacote', obj: contrato },
+      ]);
+      // Atualize também o estado em memória: a tela de Atendimento pode ser aberta
+      // sem recarregar o app e precisa enxergar o vínculo migradoDe imediatamente.
+      const indiceCliente = st.clientes.findIndex((x) => x.id === clienteSalvo.id);
+      if (indiceCliente >= 0) st.clientes[indiceCliente] = clienteSalvo;
+      else st.clientes.push(clienteSalvo);
+      st.contratosPacote = [...st.contratosPacote.filter((x) => x.id !== contratoSalvo.id), contratoSalvo];
       app.render();
     },
   });
