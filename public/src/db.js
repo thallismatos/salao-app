@@ -210,8 +210,9 @@ export async function marcarEnviados(enviados, conta = nomeBanco) {
 }
 
 /** Aplica uma página remota em uma transação por loja, sem pisar em edição local mais nova. */
-export async function aplicarRemotos(mudancas, conta = nomeBanco, confirmados = []) {
+export async function aplicarRemotos(mudancas, conta = nomeBanco, confirmados = [], canonicos = []) {
   const idsConfirmados = new Set(confirmados.map((m) => `${m.tipo}/${m.id}`));
+  const idsCanonicos = new Set(canonicos.map((m) => `${m.tipo}/${m.id}`));
   const banco = await abrir(conta);
   let quantidade = 0;
   for (const tipo of LOJAS) {
@@ -224,8 +225,9 @@ export async function aplicarRemotos(mudancas, conta = nomeBanco, confirmados = 
         req.onsuccess = () => {
           const local = req.result;
           if (local && local.sujo && local.atualizado >= m.atualizado) return;
-          if (local && local.atualizado > m.atualizado) return;
-          if (local && local.atualizado === m.atualizado && !local.sujo && !idsConfirmados.has(`${m.tipo}/${m.id}`)) return;
+          const chave = `${m.tipo}/${m.id}`;
+          if (local && local.atualizado > m.atualizado && !idsCanonicos.has(chave)) return;
+          if (local && local.atualizado === m.atualizado && !local.sujo && !idsConfirmados.has(chave) && !idsCanonicos.has(chave)) return;
           // Mudanças aceitas podem voltar normalizadas pelo servidor (ex.: autoria e data do estorno).
           loja.put({ ...m.dados, id: m.id, atualizado: m.atualizado, apagado: !!m.apagado, sujo: 0 });
           quantidade++;
