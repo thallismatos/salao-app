@@ -204,7 +204,7 @@ function venderPacote(c) {
       const validadeEm = new Date(agora.getTime() + 30 * 86400_000).toISOString();
       const p = { id: novoId(), nome: v.nome.trim().slice(0, 60), total, usadas: 0, preco, comprado: hoje(), validade: somarDias(hoje(), dias), contratadoEm, validadeEm };
       const contrato = {
-        id: novoId(), clienteId: c.id, nome: p.nome, total, usadas: 0, preco,
+        id: `contrato-legado-${p.id}`, clienteId: c.id, nome: p.nome, total, usadas: 0, preco,
         contratadoEm, validade: validadeEm.slice(0, 10), validadeEm,
         regraValidadeDias: 30, estadoRenovacao: 'ainda_nao_consultada', migradoDe: p.id,
         procedimentos: ['livre'], criadoPor: st.conta?.nome || st.conta?.email || 'Dona',
