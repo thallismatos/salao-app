@@ -30,6 +30,14 @@ jobs:
       - run: npm ci
       - run: node scripts/verificar-dependencias.mjs
       - run: npm run check
+      - name: Gerar grafo de dependências
+        run: npm run grafo:modulos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grafo-dependencias-node-${{ matrix.node }}
+          path: docs/grafo-dependencias-modulos.*
+          if-no-files-found: error
+          retention-days: 7
 
   testes:
     name: Testes — ${{ matrix.grupo }} / Node ${{ matrix.node }}
