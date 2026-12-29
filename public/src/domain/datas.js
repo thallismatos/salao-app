@@ -31,3 +31,20 @@ export function mesesAtras(ym, n) {
   const d = new Date(y, m - 1 - n, 1);
   return `${d.getFullYear()}-${dois(d.getMonth() + 1)}`;
 }
+
+/** Normaliza uma validade para a data civil do salão, preservando datas sem horário. */
+export function dataCivilISO(valor, fusoHorario = 'America/Sao_Paulo') {
+  const texto = String(valor ?? '').trim();
+  const m = /^(\\d{4}-\\d{2}-\\d{2})(?:$|T)/.exec(texto);
+  if (!m) return '';
+  const data = m[1];
+  const dia = new Date(`${data}T00:00:00.000Z`);
+  if (!Number.isFinite(dia.getTime()) || dia.toISOString().slice(0, 10) !== data) return '';
+  if (texto === data) return data;
+  const instante = Date.parse(texto);
+  if (!Number.isFinite(instante)) return '';
+  const partes = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date(instante)).map((x) => [x.type, x.value]));
+  return `${partes.year}-${partes.month}-${partes.day}`;
+}
