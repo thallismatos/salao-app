@@ -39,7 +39,7 @@ const dois = (n) => String(n).padStart(2, '0');
 const arredonda = (v) => Math.round(v * 100) / 100;
 
 // Fachada de compatibilidade: mantém os imports existentes enquanto o domínio é modularizado.
-import { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras, DIAS_SEMANA } from './domain/datas.js';
+import { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras, DIAS_SEMANA, dataCivilISO, validadeCivilISO, pacoteDentroValidade } from './domain/datas.js';
 import { fmtBRL, parseValor, primeiroNome, slugify } from './domain/formatacao.js';
 import { tokenSeguro, novoId, idEstorno, codigoQR, lerCodigoQR } from './domain/identificadores.js';
 import { minutos, horaDe, agendaDoDia, conflito, bloqueiosDoDia, feriadosNacionais, choqueBloqueio, proximoAgendamento, quando, minutosAte } from './domain/agenda.js';
@@ -50,7 +50,7 @@ export { statusPresente, comissoesMes, resumoMes, serieMeses, ultimoDiaDoMes, ta
 export { consumoDoServico, estoqueAtual, estoqueBaixo, custoDoConsumo, itensDe, lucroPorServico };
 export { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, motivoSemMensagem, pedidosAbertos, pacoteAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacotesARealizar, pacotesAtencao, ESTADOS_RENOVACAO, saldoPacote, escolherPacoteElegivel, migrarPacoteLegado };
 
-export { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras };
+export { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras, dataCivilISO, validadeCivilISO, pacoteDentroValidade };
 export { fmtBRL, parseValor, primeiroNome, slugify };
 export { tokenSeguro, novoId, idEstorno, codigoQR, lerCodigoQR };
 export { minutos, horaDe, agendaDoDia, conflito, bloqueiosDoDia, feriadosNacionais, choqueBloqueio, proximoAgendamento, quando, minutosAte };
