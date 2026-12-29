@@ -221,13 +221,22 @@ await teste('sincronização substitui autoria e data locais pelos campos canôn
     });
     await sync.sincronizar();
     const estorno = (await db.listar('estornosPacote')).find((x) => x.id === 'est-aut');
+    // Simula reenvio com o mesmo ID/consumo, mas payload local mais novo e não canônico.
+    await db.salvar('estornosPacote', {
+      id: 'est-aut', consumoId: 'cons-aut', motivo: 'Tentativa repetida local',
+      responsavel: 'Autoria falsa', registradoEm: '1999-01-01T00:00:00.000Z',
+    });
+    await sync.sincronizar();
+    const reconciliado = (await db.listar('estornosPacote')).find((x) => x.id === 'est-aut');
     return {
       estado: sync.estadoSync(),
-      responsavel: estorno?.responsavel,
-      registradoEm: estorno?.registradoEm,
-      pacoteId: estorno?.pacoteId,
-      clienteId: estorno?.clienteId,
-      sujo: estorno?.sujo,
+      responsavel: reconciliado?.responsavel,
+      registradoEm: reconciliado?.registradoEm,
+      pacoteId: reconciliado?.pacoteId,
+      clienteId: reconciliado?.clienteId,
+      motivo: reconciliado?.motivo,
+      sujo: reconciliado?.sujo,
+      motivoInicial: estorno?.motivo,
     };
   });
   assert.equal(r.estado, 'ok');
