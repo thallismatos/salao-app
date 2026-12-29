@@ -480,3 +480,109 @@ test('registros append-only reconhecem repetição idêntica e rejeitam colisão
     banco.fechar(); rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('processos concorrentes não consomem a última sessão do mesmo pacote duas vezes', async () => {
+  const dir = pastaTemporaria();
+  const caminho = join(dir, 'salao.db');
+  const banco = abrirBanco(caminho);
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const agora = Date.now();
+  const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
+  try {
+    banco.sincronizar(usuarioId, 0, [
+      m('clientes', 'c1', { nome: 'Ana' }),
+      m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Sessão única', total: 1, preco: 100, contratadoEm: '2026-12-01', validade: '2027-12-31', validadeEm: '2027-12-31' }, 1),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-29', valor: 100 }, 2),
+      m('atendimentos', 'at2', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-29', valor: 100 }, 3),
+    ]);
+  } finally {
+    banco.fechar();
+  }
+  const codigo = `
+    import { abrirBanco } from './server/store.js';
+    const [arquivo, usuarioId, payloadJson] = process.argv.slice(1);
+    const m = JSON.parse(payloadJson);
+    const banco = abrirBanco(arquivo);
+    try {
+      banco.sincronizar(Number(usuarioId), 0, [m]);
+      process.stdout.write('aceito');
+    } catch (erro) {
+      process.stderr.write(String(erro.message || erro));
+      process.exitCode = 1;
+    } finally {
+      banco.fechar();
+    }
+  `;
+  const executar = (id, atendimentoId) => new Promise((resolve) => {
+    const payload = {
+      tipo: 'consumosPacote', id, atualizado: Date.now(), apagado: false,
+      dados: { id, clienteId: 'c1', pacoteId: 'p1', atendimentoId, data: '2026-12-29', tipo: 'conclusao' },
+    };
+    const filho = spawn(process.execPath, ['--input-type=module', '-e', codigo, caminho, String(usuarioId), JSON.stringify(payload)], { cwd: process.cwd() });
+    let stdout = '', stderr = '';
+    filho.stdout.on('data', (x) => { stdout += x; });
+    filho.stderr.on('data', (x) => { stderr += x; });
+    filho.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+  try {
+    const resultados = await Promise.all([executar('cons-concorrente-a', 'at1'), executar('cons-concorrente-b', 'at2')]);
+    assert.equal(resultados.filter((x) => x.code === 0).length, 1, JSON.stringify(resultados));
+    assert.equal(resultados.filter((x) => x.code !== 0 && /pacote sem sessão disponível/.test(x.stderr)).length, 1, JSON.stringify(resultados));
+    const leitura = abrirBanco(caminho);
+    try { assert.equal(leitura.lista(usuarioId, 'consumosPacote').length, 1); }
+    finally { leitura.fechar(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('processos concorrentes não recebem acima do saldo do atendimento', async () => {
+  const dir = pastaTemporaria();
+  const caminho = join(dir, 'salao.db');
+  const banco = abrirBanco(caminho);
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const agora = Date.now();
+  const atendimento = { tipo: 'atendimentos', id: 'at-fin-conc', atualizado: agora, apagado: false, dados: { id: 'at-fin-conc', clienteId: 'c1', data: '2026-12-29', servico: 'Manutenção', valor: 100, pagamento: 'Fiado' } };
+  try {
+    banco.sincronizar(usuarioId, 0, [atendimento]);
+  } finally {
+    banco.fechar();
+  }
+  const codigo = `
+    import { abrirBanco } from './server/store.js';
+    const [arquivo, usuarioId, payloadJson] = process.argv.slice(1);
+    const m = JSON.parse(payloadJson);
+    const banco = abrirBanco(arquivo);
+    try {
+      banco.sincronizar(Number(usuarioId), 0, [m]);
+      process.stdout.write('aceito');
+    } catch (erro) {
+      process.stderr.write(String(erro.message || erro));
+      process.exitCode = 1;
+    } finally {
+      banco.fechar();
+    }
+  `;
+  const executar = (id) => new Promise((resolve) => {
+    const payload = {
+      tipo: 'recebimentos', id, atualizado: Date.now(), apagado: false,
+      dados: { id, atendimentoId: 'at-fin-conc', valor: 60, metodo: 'PIX', data: '2026-12-29', origem: 'caixa' },
+    };
+    const filho = spawn(process.execPath, ['--input-type=module', '-e', codigo, caminho, String(usuarioId), JSON.stringify(payload)], { cwd: process.cwd() });
+    let stdout = '', stderr = '';
+    filho.stdout.on('data', (x) => { stdout += x; });
+    filho.stderr.on('data', (x) => { stderr += x; });
+    filho.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+  try {
+    const resultados = await Promise.all([executar('rec-concorrente-a'), executar('rec-concorrente-b')]);
+    assert.equal(resultados.filter((x) => x.code === 0).length, 1, JSON.stringify(resultados));
+    assert.equal(resultados.filter((x) => x.code !== 0 && /recebimento maior que o saldo do atendimento/.test(x.stderr)).length, 1, JSON.stringify(resultados));
+    const leitura = abrirBanco(caminho);
+    try { assert.equal(leitura.lista(usuarioId, 'recebimentos').length, 1); }
+    finally { leitura.fechar(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
