@@ -3,7 +3,7 @@ import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, norm, linkCartao, linkEntrada, ehDona, carregar } from '../estado.js';
 import {
-  ORIGENS, fmtData, fmtBRL, kpisCliente, novoId, tokenSeguro, codigoQR, linkWhatsApp, mensagemRetorno, quando, proximoAgendamento, lerAniversario, fmtAniversario , linhaDoTempo , situacaoMimo } from '../domain.js';
+  ORIGENS, fmtData, fmtBRL, kpisCliente, pacoteDentroValidade, novoId, tokenSeguro, codigoQR, linkWhatsApp, mensagemRetorno, quando, proximoAgendamento, lerAniversario, fmtAniversario , linhaDoTempo , situacaoMimo } from '../domain.js';
 import { qrSvg } from '../qr.js';
 import { blocoFicha, fotosDa } from './ficha.js';
 import { abrirAgendamento } from './agenda.js';
@@ -277,7 +277,7 @@ function blocoPacotes(c) {
       const consumidos = st.consumosPacote.filter((x) => x.pacoteId === p.id).length;
       const estornos = st.estornosPacote.filter((x) => x.pacoteId === p.id).length;
       const rest = Math.max(0, p.total - consumidos + estornos);
-      const vencido = (p.validadeEm || p.validade) < new Date().toISOString();
+      const vencido = !pacoteDentroValidade(p, hoje());
       return h('li', { class: 'item', id: `pacote-${p.id}` },
         h('div', { class: 'cresce' },
           h('strong', {}, p.nome),
