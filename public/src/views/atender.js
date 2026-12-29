@@ -1,4 +1,5 @@
 import { h, formulario, aviso, icone, janela } from '../ui.js';
+import { dataCivilISO } from '../domain/datas.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
@@ -192,10 +193,10 @@ export function vAtender() {
       const migrados = new Set(contratosDaCliente.filter((p) => p.migradoDe).map((p) => p.migradoDe));
       const atuais = pacotesAtivos(c, hoje()).filter((p) => !migrados.has(p.id));
       const contratos = contratosDaCliente.filter((p) => {
-        const validade = p.validadeEm || p.validade || '';
+        const validade = dataCivilISO(p.validade || p.validadeEm);
         return p.estadoVencimento !== 'encerrado_com_perda'
           && saldoPacote(p, st.consumosPacote, st.estornosPacote) > 0
-          && (!validade || String(validade).slice(0, 10) >= hoje());
+          && (!validade || validade >= hoje());
       });
       const sel = selPacote.value;
       const opcoes = [
