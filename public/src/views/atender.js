@@ -2,7 +2,7 @@ import { h, formulario, aviso, icone, janela } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
-import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, servicosDoSalao, precoPadraoServico, tokenSeguro, resumoRecibo, escolherPacoteElegivel } from '../domain.js';
+import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacoteDentroValidade, servicosDoSalao, precoPadraoServico, tokenSeguro, resumoRecibo, escolherPacoteElegivel } from '../domain.js';
 import { abrirCliente } from './clientes.js';
 import { sugerirRetorno } from './agenda.js';
 import { resumoPreferencias } from './ficha.js';
@@ -188,7 +188,7 @@ export function vAtender() {
       const contratos = st.contratosPacote.filter((p) => p.clienteId === c.id).filter((p) => {
         const consumed = st.consumosPacote.filter((x) => x.pacoteId === p.id).length;
         const restored = st.estornosPacote.filter((x) => x.pacoteId === p.id).length;
-        return p.total - consumed + restored > 0 && (p.validadeEm || p.validade) >= hoje();
+        return p.total - consumed + restored > 0 && pacoteDentroValidade(p, hoje());
       });
       const sel = selPacote.value;
       const opcoes = [
