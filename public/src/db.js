@@ -107,6 +107,26 @@ export async function salvar(loja, obj) {
   return r;
 }
 
+/** Grava vários registros de lojas diferentes em uma única transação IndexedDB. Ou todos entram, ou nenhum. */
+export async function salvarLote(itens) {
+  if (!Array.isArray(itens) || !itens.length) throw new Error('Informe os registros do lote');
+  for (const item of itens) {
+    if (!item || !LOJAS.includes(item.loja) || !item.obj || typeof item.obj.id !== 'string' || !item.obj.id) {
+      throw new Error('Registro inválido no lote');
+    }
+  }
+  const lojas = [...new Set(itens.map((item) => item.loja))];
+  const banco = await abrir();
+  const agora = Date.now();
+  await transacaoNoBanco(banco, lojas, 'readwrite', (t) => {
+    for (const { loja, obj } of itens) {
+      const registro = { ...obj, atualizado: Math.max(agora, (obj.atualizado || 0) + 1), apagado: false, sujo: 1 };
+      t.objectStore(loja).put(registro);
+    }
+  });
+  ouvintes.forEach((f) => f());
+}
+
 /** Lançamento automático: nasce com data mínima (o que já houver no servidor vence) e não recria o que foi apagado. */
 export async function criarAutomatico(loja, obj) {
   if ((await todos(loja)).some((r) => r.id === obj.id)) return null;
