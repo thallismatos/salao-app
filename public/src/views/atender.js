@@ -2,7 +2,7 @@ import { h, formulario, aviso, icone, janela } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
-import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, servicosDoSalao, precoPadraoServico, tokenSeguro, resumoRecibo, escolherPacoteElegivel } from '../domain.js';
+import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, saldoPacote, servicosDoSalao, precoPadraoServico, tokenSeguro, resumoRecibo } from '../domain.js';
 import { abrirCliente } from './clientes.js';
 import { sugerirRetorno } from './agenda.js';
 import { resumoPreferencias } from './ficha.js';
@@ -184,16 +184,19 @@ export function vAtender() {
     blocoPacote.hidden = !usaPacote;
     let pk = null;
     if (usaPacote) {
-      const atuais = pacotesAtivos(c, hoje());
-      const contratos = st.contratosPacote.filter((p) => p.clienteId === c.id).filter((p) => {
-        const consumed = st.consumosPacote.filter((x) => x.pacoteId === p.id).length;
-        const restored = st.estornosPacote.filter((x) => x.pacoteId === p.id).length;
-        return p.total - consumed + restored > 0 && (p.validadeEm || p.validade) >= hoje();
+      const contratosDaCliente = st.contratosPacote.filter((p) => p.clienteId === c.id);
+      const migrados = new Set(contratosDaCliente.filter((p) => p.migradoDe).map((p) => p.migradoDe));
+      const atuais = pacotesAtivos(c, hoje()).filter((p) => !migrados.has(p.id));
+      const contratos = contratosDaCliente.filter((p) => {
+        const validade = p.validadeEm || p.validade || '';
+        return p.estadoVencimento !== 'encerrado_com_perda'
+          && saldoPacote(p, st.consumosPacote, st.estornosPacote) > 0
+          && (!validade || String(validade).slice(0, 10) >= hoje());
       });
       const sel = selPacote.value;
       const opcoes = [
         ...atuais.map((p) => ({ id: p.id, nome: p.nome, restante: pacoteRestante(p), legado: true, pacote: p })),
-        ...contratos.map((p) => ({ id: p.id, nome: p.nome, restante: p.total - st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length, legado: false, pacote: p })),
+        ...contratos.map((p) => ({ id: p.id, nome: p.nome, restante: saldoPacote(p, st.consumosPacote, st.estornosPacote), legado: false, pacote: p })),
       ];
       selPacote.replaceChildren(h('option', { value: '' }, opcoes.length ? 'Escolha' : 'Esta cliente não tem pacote ativo'), ...opcoes.map((p) => h('option', { value: p.id }, `${p.nome} · restam ${p.restante}`)));
       selPacote.value = opcoes.some((p) => p.id === sel) ? sel : (opcoes.length === 1 ? opcoes[0].id : '');
