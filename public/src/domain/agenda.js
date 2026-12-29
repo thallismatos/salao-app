@@ -1,1 +1,1 @@
-export * from '../../../shared/domain/agenda.js';
+export * from '../../shared/domain/agenda.js';
