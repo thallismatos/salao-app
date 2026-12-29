@@ -9,7 +9,7 @@ function andar(dir) {
   for (const nome of readdirSync(dir)) {
     const arquivo = path.join(dir, nome);
     if (statSync(arquivo).isDirectory()) andar(arquivo);
-    else if (/\\.(?:js|mjs)$/.test(nome)) arquivos.push(arquivo);
+    else if (/\.(?:js|mjs)$/.test(nome)) arquivos.push(arquivo);
   }
 }
 for (const dir of diretorios) andar(path.join(raiz, dir));
@@ -28,9 +28,9 @@ function adicionar(origem, relativo) {
 }
 for (const arquivo of arquivos) {
   const codigo = readFileSync(arquivo, 'utf8');
-  const estaticos = /(?:^|\\n)\\s*import\\s+(?:[\\s\\S]*?\\sfrom\\s*)?['"]([.]{1,2}\\/[^'"]+)['"]/g;
-  const reexportacoes = /(?:^|\\n)\\s*export\\s+(?:\\*|\\{[\\s\\S]*?\\})\\s+from\\s+['"]([.]{1,2}\\/[^'"]+)['"]/g;
-  const dinamicos = /\\bimport\\s*\\(\\s*['"]([.]{1,2}\\/[^'"]+)['"]\\s*\\)/g;
+  const estaticos = /(?:^|\n)\s*import\s+(?:[\s\S]*?\sfrom\s*)?['"]([.]{1,2}\/[^'"]+)['"]/g;
+  const reexportacoes = /(?:^|\n)\s*export\s+(?:\*|\{[\s\S]*?\})\s+from\s+['"]([.]{1,2}\/[^'"]+)['"]/g;
+  const dinamicos = /\bimport\s*\(\s*['"]([.]{1,2}\/[^'"]+)['"]\s*\)/g;
   for (const re of [estaticos, reexportacoes, dinamicos]) for (const m of codigo.matchAll(re)) adicionar(arquivo, m[1]);
 
   // app.js usa import() parametrizado; ROTAS é a lista de destinos permitidos.
