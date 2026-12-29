@@ -76,7 +76,7 @@ function pacotesParaIndicadores(clientes, hoje, contratos = [], consumos = [], e
   const migrados = new Set(contratos.filter((p) => p.migradoDe).map((p) => `${p.clienteId}:${p.migradoDe}`));
   const lista = clientes.flatMap((c) => (c.pacotes || [])
     .filter((p) => !migrados.has(`${c.id}:${p.id}`))
-    .map((p) => ({ c, p, restante: pacoteRestante(p), validade: p.validade || '' })));
+    .map((p) => ({ c, p, restante: pacoteRestante(p), validade: dataCivilISO(p.validade || p.validadeEm) })));
   for (const p of contratos) {
     const c = clientes.find((x) => x.id === p.clienteId);
     if (!c) continue;
