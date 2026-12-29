@@ -35,3 +35,31 @@ test('controle de tentativas expira entradas antigas e limita o crescimento do m
   controle.registrarFalha('d');
   assert.equal(controle.tamanho(), 1);
 });
+
+
+test('bloqueio expira e a contagem de falhas recomeça após o prazo', () => {
+  let agora = 1_000_000;
+  const bloqueios = [];
+  const controle = criarControleTentativas({
+    agora: () => agora,
+    aoBloquear: (chave) => bloqueios.push(chave),
+  });
+
+  for (let i = 0; i < 5; i++) controle.registrarFalha('conta');
+  assert.doesNotThrow(() => controle.conferirBloqueio('conta'));
+
+  assert.equal(controle.registrarFalha('conta'), 6);
+  assert.deepEqual(bloqueios, ['conta']);
+  assert.throws(() => controle.conferirBloqueio('conta'), { status: 429 });
+
+  // O primeiro bloqueio dura cinco minutos; um segundo antes do limite ainda é negado.
+  agora += 5 * 60_000 - 1;
+  assert.throws(() => controle.conferirBloqueio('conta'), { status: 429 });
+
+  // Depois do prazo, uma falha isolada não deve herdar as seis falhas anteriores.
+  agora += 2;
+  assert.doesNotThrow(() => controle.conferirBloqueio('conta'));
+  assert.equal(controle.registrarFalha('conta'), 1);
+  assert.deepEqual(bloqueios, ['conta']);
+  assert.doesNotThrow(() => controle.conferirBloqueio('conta'));
+});
