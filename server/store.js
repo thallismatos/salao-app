@@ -230,12 +230,20 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     // O estorno é validado novamente aqui, já dentro de BEGIN IMMEDIATE.
     // Assim, duas requisições concorrentes não conseguem devolver a mesma sessão.
     if (m.tipo === 'estornosPacote') {
-      // Reenvio do mesmo ID é idempotente; IDs diferentes para o mesmo consumo são recusados.
-      const mesmoId = q("SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND id = ? AND apagado = 0").get(usuarioId, m.id);
-      if (mesmoId) return false;
       const d = m.dados;
       if (m.apagado || typeof d.consumoId !== 'string' || typeof d.motivo !== 'string' || d.motivo.trim().length < 3) {
         throw new Error('estorno de pacote inválido');
+      }
+      // A chave idempotente é (conta, tipo, ID), mas o ID só pode representar
+      // o mesmo consumo. Retornamos o registro canônico para reconciliar o cliente.
+      const registroMesmoId = q("SELECT * FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND id = ?").get(usuarioId, m.id);
+      if (registroMesmoId) {
+        if (registroMesmoId.apagado) throw new Error('ID de estorno já utilizado por um registro encerrado');
+        const canonico = ler(registroMesmoId);
+        if (canonico.consumoId !== d.consumoId) {
+          throw new Error('conflito de idempotência: este ID já pertence a outro consumo');
+        }
+        return { idempotente: true, canonico: linha(registroMesmoId) };
       }
       const linhaConsumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.consumoId);
       if (!linhaConsumo) throw new Error('consumo original não encontrado');
@@ -649,6 +657,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       try {
         let aceitos = 0;
         const resumo = {};
+        const canonicosIdempotentes = [];
         for (let m of mudancas) {
           const original = m;
           try {
@@ -686,7 +695,14 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
             }
           }
           const r = gravar(usuarioId, m, !!permissao, responsavel);
-          if (r) { aceitos++; const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 }); k[r]++; }
+          if (r?.idempotente) {
+            aceitos++;
+            canonicosIdempotentes.push(r.canonico);
+          } else if (r) {
+            aceitos++;
+            const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 });
+            k[r]++;
+          }
           } catch (e) {
             // Falha do próprio banco não é culpa do registro: derruba o pedido inteiro.
             if (e.code !== 'ERR_SQLITE_ERROR') e.item = original;
@@ -699,9 +715,12 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         for (let i = 0; i < corte; i++) { bytes += (linhas[i].dados || '').length; if (bytes > LIMITE_PAGINA_BYTES && i > 0) { corte = i; break; } }
         const mais = linhas.length > corte;
         const lote = linhas.slice(0, corte).map(linha);
-        if (permissao) for (const m of lote) if (m.tipo === 'config' && !m.apagado) m.dados = ocultarParaEquipe(m.dados);
+        const porChave = new Map(lote.map((m) => [`${m.tipo}/${m.id}`, m]));
+        for (const canonico of canonicosIdempotentes) porChave.set(`${canonico.tipo}/${canonico.id}`, canonico);
+        const mudancasResposta = [...porChave.values()];
+        if (permissao) for (const m of mudancasResposta) if (m.tipo === 'config' && !m.apagado) m.dados = ocultarParaEquipe(m.dados);
         const rev = mais ? lote[lote.length - 1].rev : q('SELECT rev FROM usuarios WHERE id = ?').get(usuarioId).rev;
-        return { rev, mais, aceitos, recusados, resumo, mudancas: lote };
+        return { rev, mais, aceitos, recusados, resumo, mudancas: mudancasResposta };
       } catch (e) {
         db.exec('ROLLBACK');
         throw e;
