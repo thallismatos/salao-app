@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const raiz = path.join(import.meta.dirname, '..');
-const diretorios = ['public/src', 'server', 'shared'];
+const diretorios = ['public/src', 'public/shared', 'server'];
 const arquivos = [];
 function andar(dir) {
   for (const nome of readdirSync(dir)) {
