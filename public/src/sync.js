@@ -71,6 +71,7 @@ export async function api(caminho, corpo, { metodo = 'POST', semSessao = false }
 
 async function abrirConta(resp) {
   versaoSessao++;
+  rejeicoesSync = new Set();
   sessao = { token: resp.token, ...resp.usuario };
   localStorage.setItem(CHAVE, JSON.stringify(sessao));
   db.usarConta(nomeBanco(sessao));
@@ -107,6 +108,7 @@ export function restaurarConta() {
 
 export async function encerrarSessao(forcada = false) {
   versaoSessao++;
+  rejeicoesSync = new Set();
   const antiga = sessao;
   sessao = null;
   localStorage.removeItem(CHAVE);
