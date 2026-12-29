@@ -184,9 +184,9 @@ export function vAtender(abrirCliente = () => {}) {
     blocoPacote.hidden = !usaPacote;
     let pk = null;
     if (usaPacote) {
-      const contratos = st.contratosPacote.filter((p) => p.clienteId === c.id)
-        .filter((p) => p.estadoVencimento !== 'encerrado_com_perda' && saldoPacote(p, st.consumosPacote, st.estornosPacote) > 0 && pacoteDentroValidade(p, hoje()));
-      const idsMigrados = new Set(contratos.map((p) => p.migradoDe).filter(Boolean));
+      const contratosCliente = st.contratosPacote.filter((p) => p.clienteId === c.id);
+      const idsMigrados = new Set(contratosCliente.map((p) => p.migradoDe).filter(Boolean));
+      const contratos = contratosCliente.filter((p) => p.estadoVencimento !== 'encerrado_com_perda' && saldoPacote(p, st.consumosPacote, st.estornosPacote) > 0 && pacoteDentroValidade(p, hoje()));
       const atuais = pacotesAtivos(c, hoje()).filter((p) => !idsMigrados.has(p.id));
       const sel = selPacote.value;
       const opcoes = [

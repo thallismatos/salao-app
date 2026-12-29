@@ -278,7 +278,7 @@ function blocoPacotes(c) {
           h('span', { class: 'sub' }, ativo ? `Vale até ${fmtData(p.validade)}` : rest ? `Venceu em ${fmtData(p.validade)} com ${rest} ${rest === 1 ? 'sessão' : 'sessões'} sobrando` : 'Concluído')),
         ehDona() && h('button', { class: 'perigo pequeno', onclick: async () => { if (confirm(`Remover o pacote "${p.nome}"? Os atendimentos já feitos continuam.`)) { await db.salvar('clientes', { ...c, pacotes: todosLegados.filter((x) => x.id !== p.id) }); app.render(); } } }, 'Remover'));
     }), ...contratos.slice().reverse().map((p) => {
-      const consumidos = (Number(p.usadasMigradas) || 0) + st.consumosPacote.filter((x) => x.pacoteId === p.id).length;
+      const consumidos = Math.max(0, (Number(p.usadasMigradas) || 0) + st.consumosPacote.filter((x) => x.pacoteId === p.id).length - st.estornosPacote.filter((x) => x.pacoteId === p.id).length);
       const rest = saldoPacote(p, st.consumosPacote, st.estornosPacote);
       const vencido = !pacoteDentroValidade(p, hoje());
       const validade = validadeCivilISO(p);
