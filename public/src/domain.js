@@ -41,7 +41,7 @@ const arredonda = (v) => Math.round(v * 100) / 100;
 // Fachada de compatibilidade: mantém os imports existentes enquanto o domínio é modularizado.
 import { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras, DIAS_SEMANA } from './domain/datas.js';
 import { fmtBRL, parseValor, primeiroNome, slugify } from './domain/formatacao.js';
-import { tokenSeguro, novoId, codigoQR, lerCodigoQR } from './domain/identificadores.js';
+import { tokenSeguro, novoId, idEstorno, codigoQR, lerCodigoQR } from './domain/identificadores.js';
 import { minutos, horaDe, agendaDoDia, conflito, bloqueiosDoDia, feriadosNacionais, choqueBloqueio, proximoAgendamento, quando, minutosAte } from './domain/agenda.js';
 import { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAniversario, diasParaAniversario, aniversariantes, aceitaMensagens, motivoSemMensagem, pedidosAbertos, pacoteAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, pacotesARealizar, pacotesAtencao, ESTADOS_RENOVACAO, saldoPacote, escolherPacoteElegivel, migrarPacoteLegado } from './domain/clientes.js';
 import { consumoDoServico, estoqueAtual, estoqueBaixo, custoDoConsumo, itensDe, lucroPorServico } from './domain/estoque.js';
@@ -52,7 +52,7 @@ export { statsCliente, saldoCredito, aniversarioValido, lerAniversario, fmtAnive
 
 export { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras };
 export { fmtBRL, parseValor, primeiroNome, slugify };
-export { tokenSeguro, novoId, codigoQR, lerCodigoQR };
+export { tokenSeguro, novoId, idEstorno, codigoQR, lerCodigoQR };
 export { minutos, horaDe, agendaDoDia, conflito, bloqueiosDoDia, feriadosNacionais, choqueBloqueio, proximoAgendamento, quando, minutosAte };
 
 /* ---------- cliente: fidelidade, crédito, situação ---------- */
