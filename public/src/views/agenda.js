@@ -1,5 +1,5 @@
 import { h, formulario, janela, icone, aviso, avisoDesfazer } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje, clientePorId, porNome, ehDona, linkHorario } from '../estado.js';
 import { resumoPreferencias } from './ficha.js';
 import { abrirEspera, avisarVaga, sairDaEspera } from './espera.js';
