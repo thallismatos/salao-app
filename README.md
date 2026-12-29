@@ -3,7 +3,7 @@
 App completo para salão de manicure: clientes, agenda, atendimentos, gastos, resumo do mês, cartão fidelidade com QR, gift card, indicação, cashback e lembrete de retorno. Login na nuvem, funciona offline e sincroniza entre aparelhos.
 
 ## Rodar
-Precisa de Node 22.13 ou mais novo. Não tem dependências para instalar. Antes de publicar, rode `npm run conferir-publicacao`.
+Precisa de Node.js 22.13 ou mais novo. O servidor não declara dependências de produção de terceiros. Para executar as ferramentas de desenvolvimento e os testes, instale as dependências com `npm ci`. Antes de publicar, rode `npm run conferir-publicacao`.
 
     node --no-warnings server/server.js
     # abre http://localhost:8080
@@ -35,7 +35,7 @@ Agenda → Lista de espera, ou o botão na ficha da cliente: serviço, período 
 - **Portfólio:** Menu → Portfólio de fotos (até 12). As fotos aparecem na página pública de agendamento, que só existe com o agendamento online ligado. Só ficam públicas as fotos marcadas como portfólio; as fotos de referência das clientes nunca são públicas.
 
 ## Publicação e conferências (v3.6)
-Comandos `admin`: `verificar-config` (o que falta antes de publicar) e `testar-restauracao` (prova que o backup abre). Roteiro de teste no celular: `docs/11`.
+Comandos `admin`: `verificar-config` (o que falta antes de publicar) e `testar-restauracao` (prova que o backup abre). Roteiro de teste no celular: [docs/11-roteiro-de-teste-no-celular.md](docs/11-roteiro-de-teste-no-celular.md).
 
 ## Simplicidade e dias fechados (v3.7)
 - **Funções do app** (Ajustes): liga e desliga estoque, pacotes, lista de espera, aniversário, avaliação, portfólio e profissionais. Desligado some do menu e das telas, e os dados continuam guardados.
@@ -102,10 +102,18 @@ Qualquer hospedagem que rode Node com disco persistente (Fly.io, Railway, Render
 - Páginas públicas sem login: `/c/<token>` cartão da cliente, `/g/<token>` gift card, `/entrar/<salao>` cadastro pelo QR do salão (com consentimento LGPD).
 
 ## Testes
-    npm test                       # unidade, API e segurança
+
+    npm ci                              # instala ferramentas de desenvolvimento
+    npm test                            # suíte de unidade, API e segurança
+    npm run check                       # verificações estáticas e de integridade
     node scripts/verificar-dependencias.mjs
-    node --no-warnings tests/e2e.mjs   # navegador real, gera fotos das telas
-    node --no-warnings tests/e2e2.mjs  # navegador real: link do horário, Pix, caixa, importação, duplicadas, venda, cor
+    npm run e2e                         # suíte completa de navegador com Playwright
+    npm run conferir-publicacao          # checklist automatizado para publicação
+
+A suíte E2E inclui os cenários de navegador definidos no script `e2e` de
+`package.json`, incluindo sincronização, telas, consentimento, gift card e
+convergência multi-operação. Ela requer o Chromium compatível com Playwright.
+Em CI, consulte o workflow para a instalação do navegador.
 
 ## Limites conhecidos
 - Os dados guardados no aparelho não são criptografados. Sem e-mail. A recuperação de senha usa um código mostrado uma vez ao criar a conta (ou gerado em Mais > Conta e backup). Quem perder senha e código perde o acesso.
