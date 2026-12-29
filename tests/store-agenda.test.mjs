@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { abrirBanco } from '../server/store.js';
+import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 
 function pastaTemporaria() { return mkdtempSync(join(tmpdir(), 'salao-agenda-')); }
@@ -217,4 +218,35 @@ test('migrações incrementais completam colunas ausentes em banco legado e são
   // Uma segunda abertura não deve tentar recriar colunas já migradas.
   const novamente = abrirBanco(caminho);
   novamente.fechar();
+});
+
+
+test('falha inesperada de ALTER TABLE interrompe a inicialização', (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), 'salao-migracao-falha-'));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, 'invalido.db');
+  const legado = new DatabaseSync(caminho);
+  legado.exec(`
+    CREATE TABLE usuarios (
+      id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, senha TEXT NOT NULL,
+      slug TEXT UNIQUE NOT NULL, salao TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 0,
+      criado_em TEXT NOT NULL
+    );
+    CREATE TABLE registros (
+      usuario_id INTEGER NOT NULL, tipo TEXT NOT NULL, id TEXT NOT NULL,
+      dados TEXT NOT NULL, atualizado INTEGER NOT NULL, rev INTEGER NOT NULL,
+      apagado INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE sessoes_base (hash TEXT, usuario_id INTEGER, expira INTEGER);
+    CREATE VIEW sessoes AS SELECT hash, usuario_id, expira FROM sessoes_base;
+    PRAGMA user_version = 2;
+  `);
+  legado.close();
+
+  const codigo = `import { abrirBanco } from './server/store.js'; abrirBanco(${JSON.stringify(caminho)});`;
+  const resultado = spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', codigo], {
+    cwd: process.cwd(), encoding: 'utf8',
+  });
+  assert.notEqual(resultado.status, 0, 'a inicialização não pode continuar após falha de schema');
+  assert.match(resultado.stderr, /view/i, 'o erro original do SQLite deve permanecer visível');
 });
