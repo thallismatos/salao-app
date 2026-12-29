@@ -118,6 +118,14 @@ const opcoesPacote = p.locator('label:has-text("Qual pacote?") select option');
 const nomesOpcoesPacote = await opcoesPacote.allTextContents();
 assert.equal(nomesOpcoesPacote.filter((nome) => nome.includes('Pacote regressão')).length, 1, 'a compra nova deve aparecer uma única vez, sem duplicar a representação legada');
 
+// A mesma garantia deve sobreviver à reconstrução do estado após recarregar o app.
+await p.reload();
+await p.waitForSelector('#cli');
+await p.selectOption('#cli', 'cli1');
+await p.selectOption('#pag', 'Pacote');
+const opcoesAposReload = await p.locator('label:has-text("Qual pacote?") select option').allTextContents();
+assert.equal(opcoesAposReload.filter((nome) => nome.includes('Pacote regressão')).length, 1, 'a compra deve continuar aparecendo uma única vez após recarregar os dados');
+
 
 await p.evaluate(() => (location.hash = '#/caixa'));
 await p.waitForSelector('#a-receber');
