@@ -238,6 +238,63 @@ await teste('sincronização substitui autoria e data locais pelos campos canôn
   assert.equal(r.sujo, 0);
 });
 
+await teste('colisão de ID não é marcada como sincronizada e preserva o estorno canônico', async () => {
+  const r = await p.evaluate(async () => {
+    const db = await import('/src/db.js');
+    const sync = await import('/src/sync.js');
+    await sync.encerrarSessao(true);
+    await sync.cadastrar('colisao-id-estorno@teste.com', 'senha12345', 'Salão Colisão');
+    await db.salvar('clientes', { id: 'cli-col', nome: 'Cliente Colisão' });
+    await db.salvar('agendamentos', {
+      id: 'ag-col-1', clienteId: 'cli-col', data: '2026-12-28', hora: '10:00', duracao: 60,
+      status: 'Faltou', pacoteFaltaPacoteId: 'pac-col',
+    });
+    await db.salvar('agendamentos', {
+      id: 'ag-col-2', clienteId: 'cli-col', data: '2026-12-29', hora: '10:00', duracao: 60,
+      status: 'Faltou', pacoteFaltaPacoteId: 'pac-col',
+    });
+    await db.salvar('contratosPacote', {
+      id: 'pac-col', clienteId: 'cli-col', nome: 'Pacote', total: 4, preco: 200,
+      contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31',
+    });
+    await db.salvar('consumosPacote', {
+      id: 'cons-col-1', clienteId: 'cli-col', pacoteId: 'pac-col', agendamentoId: 'ag-col-1',
+      tipo: 'falta_decidida', data: '2026-12-28',
+    });
+    await db.salvar('consumosPacote', {
+      id: 'cons-col-2', clienteId: 'cli-col', pacoteId: 'pac-col', agendamentoId: 'ag-col-2',
+      tipo: 'falta_decidida', data: '2026-12-29',
+    });
+    await sync.sincronizar();
+    await db.salvar('estornosPacote', {
+      id: 'est-colisao', consumoId: 'cons-col-1', motivo: 'Estorno original',
+    });
+    await sync.sincronizar();
+    const original = (await db.listar('estornosPacote')).find((x) => x.id === 'est-colisao');
+    await db.salvar('estornosPacote', {
+      id: 'est-colisao', consumoId: 'cons-col-2', motivo: 'Colisão de ID',
+    });
+    await sync.sincronizar();
+    const local = (await db.listar('estornosPacote')).find((x) => x.id === 'est-colisao');
+    const remoto = await sync.api('/api/sync', { desde: 0, mudancas: [] });
+    const canonico = remoto.mudancas.find((x) => x.tipo === 'estornosPacote' && x.id === 'est-colisao');
+    return {
+      estado: sync.estadoSync(),
+      pendente: local?.sujo,
+      consumoLocal: local?.consumoId,
+      consumoServidor: canonico?.dados.consumoId,
+      motivoOriginal: original?.motivo,
+      rejeitado: sync.foiRejeitado('estornosPacote', 'est-colisao'),
+    };
+  });
+  assert.equal(r.estado, 'recusado');
+  assert.equal(r.pendente, 1, 'a colisão deve continuar pendente, não ser marcada como enviada');
+  assert.equal(r.consumoLocal, 'cons-col-2');
+  assert.equal(r.consumoServidor, 'cons-col-1', 'servidor preserva o registro canônico original');
+  assert.equal(r.motivoOriginal, 'Estorno original');
+  assert.equal(r.rejeitado, true);
+});
+
 await teste('contas diferentes ficam isoladas', async () => {
   const r = await p.evaluate(async () => {
     const db = await import('/src/db.js');
