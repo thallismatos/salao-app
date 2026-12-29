@@ -211,3 +211,26 @@ test('comando de criptografia não inicia sem a chave obrigatória', () => {
     env.limpar();
   }
 });
+
+
+test('teste de restauração valida a cópia sem modificar o banco de origem', () => {
+  const env = ambiente();
+  try {
+    const usuarioId = criarConta(env.banco);
+    const resultado = env.executar('testar-restauracao');
+    assert.equal(resultado.status, 0, resultado.stderr + resultado.stdout);
+    assert.match(resultado.stdout, /Integridade do backup: ok/);
+    assert.match(resultado.stdout, /Contas: 1/);
+    assert.match(resultado.stdout, /A cópia abre e tem os dados/);
+
+    const banco = abrirBanco(env.banco);
+    try {
+      assert.equal(banco.usuarioPorId(usuarioId).email, 'dona@exemplo.com');
+      assert.equal(banco.lista(usuarioId, 'clientes')[0].nome, 'Antes do backup');
+    } finally {
+      banco.fechar();
+    }
+  } finally {
+    env.limpar();
+  }
+});
