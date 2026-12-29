@@ -41,7 +41,7 @@ Reaudite a cada trimestre: leia as colunas "Como verificar".
 | 34 | Resposta a incidentes | ✅ | docs/04 e `scripts/admin.mjs revogar-sessoes` |
 | 35 | Notificação de incidentes | ✅ | docs/04 (modelos). ⛔ definir responsável e encarregado |
 | 36 | Testes de segurança | ✅ | 15 testes de segurança + e2e. ⛔ teste de invasão externo, quando houver clientes pagantes |
-| 37 | Revisão de código | 🟡 | modelo de pull request com checklist, CI. ⛔ colocar o código em um repositório e ter outra pessoa revisando |
+| 37 | Revisão de código | 🟡 | Template de pull request com checklist e CI ativos. ⛔ solicitar revisão independente de outra pessoa antes de integrar mudanças relevantes na branch principal |
 | 38 | Privilégios administrativos | ✅ | sem painel web; scripts locais; container sem root; funcionárias sem acesso a conta, equipe e exclusão |
 | 39 | Gestão de vulnerabilidades | ✅ | `SECURITY.md`, `.nvmrc`, CI com versão fixa de Node. ⛔ atualizar o Node a cada patch de segurança |
 | 40 | Auditoria de conformidade | 🟡 | este checklist. ⛔ rodar trimestralmente e registrar a data abaixo |
