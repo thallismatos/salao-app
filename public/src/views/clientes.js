@@ -206,7 +206,7 @@ function venderPacote(c) {
       const contrato = {
         id: novoId(), clienteId: c.id, nome: p.nome, total, usadas: 0, preco,
         contratadoEm, validade: validadeEm.slice(0, 10), validadeEm,
-        regraValidadeDias: 30, estadoRenovacao: 'ainda_nao_consultada',
+        regraValidadeDias: 30, estadoRenovacao: 'ainda_nao_consultada', migradoDe: p.id,
         procedimentos: ['livre'], criadoPor: st.conta?.nome || st.conta?.email || 'Dona',
       };
       await db.salvar('clientes', { ...c, pacotes: [...(c.pacotes || []), p] });

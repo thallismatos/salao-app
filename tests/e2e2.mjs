@@ -91,7 +91,34 @@ assert.equal(estornoUi.saldo, 4);
 assert.equal(estornoUi.atendimentoPreservado, true);
 assert.equal(estornoUi.recebimentos, 0, 'estorno de sessão não cria nem altera recebimentos');
 
-// 1) caixa e fiado
+// Regressão P0: a venda nova cria contrato moderno vinculado ao pacote legado,
+// evitando duas opções para a mesma compra na tela de atendimento.
+await p.evaluate(() => (location.hash = '#/cliente/cli1'));
+await p.waitForSelector('#btn-vender-pacote');
+await p.click('#btn-vender-pacote');
+await p.locator('dialog[open] input').nth(0).fill('Pacote regressão');
+await p.locator('dialog[open] select').nth(0).selectOption('4');
+await p.locator('dialog[open] input').nth(1).fill('200,00');
+await p.locator('dialog[open] input').nth(2).fill('30');
+await p.click('dialog[open] button[type=submit]');
+await p.waitForTimeout(350);
+const pacoteVendido = await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const cliente = (await db.listar('clientes')).find((x) => x.id === 'cli1');
+  const contrato = (await db.listar('contratosPacote')).find((x) => x.nome === 'Pacote regressão');
+  return { legado: cliente.pacotes.find((x) => x.nome === 'Pacote regressão'), contrato };
+});
+assert.ok(pacoteVendido.legado && pacoteVendido.contrato, 'venda deve preservar os dois formatos durante a compatibilidade');
+assert.equal(pacoteVendido.contrato.migradoDe, pacoteVendido.legado.id, 'contrato moderno deve identificar o pacote legado correspondente');
+await p.evaluate(() => (location.hash = '#/atender'));
+await p.waitForSelector('#cli');
+await p.selectOption('#cli', 'cli1');
+await p.selectOption('#pag', 'Pacote');
+const opcoesPacote = p.locator('label:has-text("Qual pacote?") select option');
+assert.equal(await opcoesPacote.count(), 2, 'uma opção placeholder + exatamente um pacote vendido');
+assert.match(await opcoesPacote.nth(1).textContent(), /Pacote regressão/);
+
+
 await p.evaluate(() => (location.hash = '#/caixa'));
 await p.waitForSelector('#a-receber');
 assert.match(await p.textContent('#a-receber'), /R\$\s?70,00/);
@@ -100,6 +127,25 @@ await semRolagem(p, 'caixa');
 await p.click('.btn-receber'); await p.selectOption('#rec-forma', 'PIX'); await p.click('#rec-ok');
 await p.waitForTimeout(400);
 assert.match(await p.textContent('#a-receber'), /Ninguém devendo/);
+
+// Regressão P0: estorno de recebimento usa ID dentro do contrato do servidor (máx. 40).
+await p.waitForSelector('#recebimentos-recentes');
+await p.click('#recebimentos-recentes >> text=Estornar');
+await p.waitForSelector('dialog[open] input');
+await p.locator('dialog[open] input').nth(0).fill('70,00');
+await p.locator('dialog[open] input').nth(1).fill('Teste de regressão do estorno de caixa.');
+await p.click('dialog[open] button[type=submit]');
+await p.waitForTimeout(350);
+await p.evaluate(async () => { const sync = await import('/src/sync.js'); await sync.sincronizar(); });
+const estornoCaixa = await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const estornos = await db.listar('estornos');
+  return estornos.find((x) => x.motivo === 'Teste de regressão do estorno de caixa.');
+});
+assert.ok(estornoCaixa, 'estorno de caixa deve ser persistido');
+assert.ok(estornoCaixa.id.length <= 40, 'ID do estorno deve respeitar ID_OK do servidor');
+assert.match(estornoCaixa.id, /^est-rec-[a-z2-9]{10}$/);
+
 await p.fill('#cx-contado', '80,00');
 assert.match(await p.textContent('#cx-diff'), /Faltando R\$\s?10,00/);
 await p.screenshot({ path: join(fotos, 'caixa.png') });

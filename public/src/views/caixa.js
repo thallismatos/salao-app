@@ -54,7 +54,7 @@ function estornar(r) {
       const motivo = String(v.motivo || '').trim();
       if (motivo.length < 3) throw new Error('Informe o motivo do estorno.');
       const registro = {
-        id: `est-rec-${r.id}-${novoId()}-${Math.round(valor * 100)}`,
+        id: `est-rec-${novoId()}`,
         recebimentoId: r.id,
         atendimentoId: r.atendimentoId,
         agendamentoId: r.agendamentoId,
