@@ -737,6 +737,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         let aceitos = 0;
         const resumo = {};
         const canonicosIdempotentes = [];
+        const appendIdsAceitosNoLote = new Set();
         for (let indice = 0; indice < mudancas.length; indice++) {
           let m = mudancas[indice];
           const original = m;
@@ -786,13 +787,20 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
             }
           }
           const r = gravar(usuarioId, m, !!permissao, responsavel);
+          const chaveAppend = TIPOS_ACRESCIMO.has(m.tipo) ? `${m.tipo}/${m.id}` : null;
           if (r?.idempotente) {
-            aceitos++;
-            canonicosIdempotentes.push(r.canonico);
+            // Repetição dentro do mesmo lote não deve inflar o contador de aceitos.
+            // Reenvio idempotente em um lote posterior continua contado como aceito.
+            if (!chaveAppend || !appendIdsAceitosNoLote.has(chaveAppend)) {
+              aceitos++;
+              canonicosIdempotentes.push(r.canonico);
+            }
+            if (chaveAppend) appendIdsAceitosNoLote.add(chaveAppend);
           } else if (r) {
             aceitos++;
             const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 });
             k[r]++;
+            if (chaveAppend) appendIdsAceitosNoLote.add(chaveAppend);
           }
           } catch (e) {
             // Falha do próprio banco não é culpa do registro: derruba o pedido inteiro.
