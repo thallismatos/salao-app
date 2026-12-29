@@ -88,4 +88,4 @@ process.stdout.write(JSON.stringify({
   registrosPorAmostra: REGISTROS_POR_AMOSTRA,
   lote: LOTE,
   resumo,
-}, null, 2) + '\\n');
+}, null, 2) + '\n');
