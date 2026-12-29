@@ -166,7 +166,7 @@ ${dinamicosLiterais.map((x) => `- ${x.arquivo}: \`${x.specifier}\`.`).join('\n')
 
 A leitura de imports usa expressões regulares, não um parser AST completo. O carregador parametrizado de telas em \`public/src/app.js\` é expandido explicitamente para todos os módulos em \`public/src/views\`. Qualquer outra importação dinâmica não literal é listada como não resolvida e faz o verificador falhar. Imports externos são inventariados, mas não são arestas do grafo local.
 
-Arquivo completo: [DOT](grafo-dependencias-modulos.dot). JSON: execute `node scripts/verificar-ciclos.mjs --json` ou baixe o artefato do workflow CI.
+Arquivo completo: [DOT](grafo-dependencias-modulos.dot). JSON: execute \`node scripts/verificar-ciclos.mjs --json\` ou baixe o artefato do workflow CI.
 `;
 
 if (process.argv.includes('--write')) {
