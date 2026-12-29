@@ -236,3 +236,41 @@ test('estorno de pacote exige motivo e consumo original existente', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('estorno válido de pacote gera trilha de auditoria com motivo e vínculo', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  try {
+    const base = Date.now();
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'contratosPacote', id: 'pacote-1',
+      dados: { id: 'pacote-1', clienteId: 'cliente-1', total: 4, preco: 200, contratadoEm: '2026-12-29', validade: '2027-12-29' },
+      atualizado: base, apagado: false,
+    }]);
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'consumosPacote', id: 'consumo-1',
+      dados: { id: 'consumo-1', clienteId: 'cliente-1', pacoteId: 'pacote-1', atendimentoId: 'atendimento-1', tipo: 'consumo' },
+      atualizado: base + 1, apagado: false,
+    }]);
+
+    const resultado = banco.sincronizar(usuarioId, 0, [{
+      tipo: 'estornosPacote', id: 'estorno-1',
+      dados: { id: 'estorno-1', clienteId: 'cliente-1', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'Correção solicitada pela cliente' },
+      atualizado: base + 2, apagado: false,
+    }]);
+
+    assert.equal(resultado.aceitos, 1);
+    const evento = banco.auditoriaDe(usuarioId).find((x) => x.evento === 'pacote_consumo_estornado');
+    assert.ok(evento, 'estorno deve gerar evento de auditoria');
+    const detalhe = JSON.parse(evento.detalhe);
+    assert.deepEqual(
+      [detalhe.id, detalhe.consumoId, detalhe.motivo, detalhe.responsavel],
+      ['estorno-1', 'consumo-1', 'Correção solicitada pela cliente', 'dona'],
+    );
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
