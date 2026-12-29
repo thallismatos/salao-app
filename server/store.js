@@ -95,7 +95,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT',
     'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE',
-  ]) { try { db.exec(alter); } catch { /* coluna já existe */ } }
+  ]) { try { db.exec(alter); } catch (erro) { if (!/duplicate column name/i.test(erro.message)) throw erro; } }
   db.exec("CREATE INDEX IF NOT EXISTS idx_registros_token ON registros (tipo, token) WHERE token IS NOT NULL");
 
   const q = (sql) => db.prepare(sql);
