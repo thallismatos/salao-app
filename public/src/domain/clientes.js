@@ -114,7 +114,7 @@ export function pacoteElegivel(pacote, hoje, consumoInstantaneo = false) {
   if (restante <= 0) return false;
   if (!pacote.validade && !pacote.validadeEm) return true;
   const validade = pacote.validadeEm || pacote.validade;
-  return consumoInstantaneo?.agora ? String(validade) >= String(hoje) : String(validade) >= String(hoje);
+  return String(validade).slice(0, 10) >= String(hoje).slice(0, 10);
 }
 
 export function escolherPacoteElegivel(cliente, hoje, contratos = [], consumos = [], estornos = []) {
@@ -128,7 +128,7 @@ export function escolherPacoteElegivel(cliente, hoje, contratos = [], consumos =
     if (contrato.estadoVencimento === 'encerrado_com_perda') continue;
     elegiveis.push({ id: contrato.id, pacote: contrato, restante: saldoPacote(contrato, consumos, estornos), validade: contrato.validadeEm || contrato.validade });
   }
-  return elegiveis.filter((x) => x.restante > 0 && (!x.validade || x.validade >= hoje))
+  return elegiveis.filter((x) => x.restante > 0 && (!x.validade || String(x.validade).slice(0, 10) >= String(hoje).slice(0, 10)))
     .sort((a, b) => String(a.validade || '').localeCompare(String(b.validade || '')) || String(a.id).localeCompare(String(b.id)))[0] || null;
 }
 

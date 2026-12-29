@@ -16,12 +16,13 @@ const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', '
 /** Data civil atual no fuso do salão; validade YYYY-MM-DD expira somente após esse dia. */
 export function pacoteExpirado(validade, fusoHorario = 'America/Sao_Paulo', agora = new Date()) {
   if (!validade) return false;
-  if (validade.length !== 10) {
-    const instante = Date.parse(validade);
-    return !Number.isFinite(instante) || instante < agora.getTime();
-  }
+  // A validade comercial é uma data civil: um pacote válido até YYYY-MM-DD
+  // permanece utilizável durante todo esse dia no fuso do salão, mesmo que
+  // o legado tenha serializado a data como timestamp ISO.
+  const dataValidade = String(validade).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataValidade)) return true;
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(agora).map((x) => [x.type, x.value]));
-  return validade < `${p.year}-${p.month}-${p.day}`;
+  return dataValidade < `${p.year}-${p.month}-${p.day}`;
 }
 
 /** A funcionária recebe as regras sem a meta de faturamento e sem o percentual de comissão. */
@@ -279,10 +280,23 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         responsavel: responsavel || (porEquipe ? 'funcionaria' : 'dona'),
       } };
     }
+    // Registros append-only são imutáveis. Reenvio idêntico é idempotente;
+    // reutilizar o mesmo ID com outro conteúdo é conflito explícito.
+    if (TIPOS_ACRESCIMO.has(m.tipo) && m.tipo !== 'estornosPacote') {
+      const existenteAppend = q('SELECT * FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
+      if (existenteAppend) {
+        if (existenteAppend.apagado) throw new Error('conflito de idempotência: ID append-only já encerrado');
+        const canonico = ler(existenteAppend);
+        const ordenar = (v) => Array.isArray(v) ? v.map(ordenar) : (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordenar(v[k])])) : v);
+        if (JSON.stringify(ordenar(canonico)) !== JSON.stringify(ordenar(m.dados))) {
+          throw new Error('conflito de idempotência: este ID já pertence a outro conteúdo');
+        }
+        return { idempotente: true, canonico: linha(existenteAppend) };
+      }
+    }
     // Só aceita se for mais novo que o que já existe (último a editar vence).
     const atual = q('SELECT atualizado, dados, apagado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
     if (atual && atual.atualizado >= m.atualizado) return false;
-    if (atual && TIPOS_ACRESCIMO.has(m.tipo)) return false;
     const tipoMudanca = m.apagado ? 'apagado' : (atual && !atual.apagado ? 'alterado' : 'novo');
     if (!m.apagado && m.tipo === 'agendamentos') {
       const antes = atual && !atual.apagado ? ler(atual) : null;
@@ -723,9 +737,22 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         let aceitos = 0;
         const resumo = {};
         const canonicosIdempotentes = [];
-        for (let m of mudancas) {
+        const appendIdsAceitosNoLote = new Set();
+        for (let indice = 0; indice < mudancas.length; indice++) {
+          let m = mudancas[indice];
           const original = m;
           try {
+          // A pré-validação anterior à transação melhora a resposta rápida, mas
+          // não protege contra outra conexão gravando entre validar e persistir.
+          // Revalidamos cada item sob BEGIN IMMEDIATE, incluindo o estado já
+          // atualizado pelos itens anteriores deste mesmo lote.
+          const existenteAppend = TIPOS_ACRESCIMO.has(m.tipo)
+            ? q('SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id)
+            : null;
+          if (!existenteAppend) {
+            const erroValidacao = validar(usuarioId, m, mudancas.slice(indice));
+            if (erroValidacao) throw Object.assign(new Error(erroValidacao), { item: original });
+          }
           if (m.tipo === 'agendamentos' && !m.apagado) {
             const existente = q('SELECT atualizado, apagado, dados FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
             // Mudanças antigas/duplicadas não devem gerar conflito nem bloquear o lote.
@@ -760,13 +787,21 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
             }
           }
           const r = gravar(usuarioId, m, !!permissao, responsavel);
+          const chaveAppend = TIPOS_ACRESCIMO.has(m.tipo) ? `${m.tipo}/${m.id}` : null;
           if (r?.idempotente) {
-            aceitos++;
-            canonicosIdempotentes.push(r.canonico);
+            // Repetição dentro do mesmo lote não deve inflar o contador de aceitos.
+            // Reenvio idempotente em um lote posterior continua contado como aceito.
+            // Idempotência devolve o canônico para reconciliação, mas não conta
+            // como nova gravação aceita; o contador preserva a semântica histórica.
+            if (!chaveAppend || !appendIdsAceitosNoLote.has(chaveAppend)) {
+              canonicosIdempotentes.push(r.canonico);
+            }
+            if (chaveAppend) appendIdsAceitosNoLote.add(chaveAppend);
           } else if (r) {
             aceitos++;
             const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 });
             k[r]++;
+            if (chaveAppend) appendIdsAceitosNoLote.add(chaveAppend);
           }
           } catch (e) {
             // Falha do próprio banco não é culpa do registro: derruba o pedido inteiro.

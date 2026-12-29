@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { abrirBanco } from '../server/store.js';
+import { abrirBanco, pacoteExpirado } from '../server/store.js';
 import { spawn } from 'node:child_process';
 
 function pastaTemporaria() { return mkdtempSync(join(tmpdir(), 'salao-agenda-')); }
@@ -213,7 +213,7 @@ test('estorno de pacote deriva vínculos e autoria no servidor e impede duplicid
     const repeticao = banco.sincronizar(usuarioId, primeiroEstorno.rev, [
       m('estornosPacote', 'est1', { consumoId: 'cons1', motivo: 'Reenvio idempotente' }, 5),
     ]);
-    assert.equal(repeticao.aceitos, 1, 'reenvio legítimo deve ser reconhecido como aceito');
+    assert.equal(repeticao.aceitos, 0, 'reenvio idempotente devolve o canônico sem contabilizar nova gravação');
     const canonico = repeticao.mudancas.find((x) => x.tipo === 'estornosPacote' && x.id === 'est1');
     assert.ok(canonico, 'servidor deve devolver o registro canônico mesmo sem nova gravação');
     assert.deepEqual(canonico.dados, estorno, 'cliente deve receber autoria, data e motivo efetivamente persistidos');
@@ -437,6 +437,150 @@ test('processos concorrentes não estornam duas vezes a mesma sessão', async ()
     assert.equal(resultados.filter((x) => x.code !== 0 && /já foi estornado/.test(x.stderr)).length, 1, JSON.stringify(resultados));
     const leitura = abrirBanco(caminho);
     try { assert.equal(leitura.lista(usuarioId, 'estornosPacote').length, 1); }
+    finally { leitura.fechar(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('validade ISO de pacote segue a data civil no fuso do salão', () => {
+  const antesDoFim = new Date('2026-12-30T02:59:59.000Z'); // 23:59:59 em São Paulo
+  const depoisDoFim = new Date('2026-12-30T03:00:00.000Z'); // 00:00:00 do dia seguinte
+  assert.equal(pacoteExpirado('2026-12-29T23:59:59.000Z', 'America/Sao_Paulo', antesDoFim), false);
+  assert.equal(pacoteExpirado('2026-12-29T23:59:59.000Z', 'America/Sao_Paulo', depoisDoFim), true);
+  assert.equal(pacoteExpirado('2026-12-30', 'America/Sao_Paulo', antesDoFim), false);
+});
+
+test('registros append-only reconhecem repetição idêntica e rejeitam colisão de ID', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const base = Date.now();
+  const cliente = { tipo: 'clientes', id: 'c1', atualizado: base, apagado: false, dados: { id: 'c1', nome: 'Ana' } };
+  const intencao = (estado, atualizado) => ({
+    tipo: 'intencoesRenovacao', id: 'int1', atualizado, apagado: false,
+    dados: { id: 'int1', clienteId: 'c1', pacoteId: 'p1', estado, observacao: 'Retorno' },
+  });
+  try {
+    banco.sincronizar(usuarioId, 0, [cliente]);
+    const primeira = banco.sincronizar(usuarioId, 0, [intencao('pensando', base + 1)]);
+    assert.equal(primeira.aceitos, 1);
+    const repetida = banco.sincronizar(usuarioId, primeira.rev, [intencao('pensando', base + 2)]);
+    assert.equal(repetida.aceitos, 0, 'reenvio idempotente não representa nova gravação');
+    assert.equal(repetida.canonicos.length, 1, 'o registro canônico é devolvido para reconciliação');
+    assert.equal(repetida.canonicos[0].dados.estado, 'pensando');
+    assert.equal(banco.lista(usuarioId, 'intencoesRenovacao').length, 1);
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [intencao('vai_renovar', base + 3)]),
+      /conflito de idempotência/,
+    );
+    assert.equal(banco.lista(usuarioId, 'intencoesRenovacao')[0].estado, 'pensando');
+  } finally {
+    banco.fechar(); rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('processos concorrentes não consomem a última sessão do mesmo pacote duas vezes', async () => {
+  const dir = pastaTemporaria();
+  const caminho = join(dir, 'salao.db');
+  const banco = abrirBanco(caminho);
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const agora = Date.now();
+  const m = (tipo, id, dados, n = 0) => ({ tipo, id, atualizado: agora + n, apagado: false, dados: { id, ...dados } });
+  try {
+    banco.sincronizar(usuarioId, 0, [
+      m('clientes', 'c1', { nome: 'Ana' }),
+      m('contratosPacote', 'p1', { clienteId: 'c1', nome: 'Sessão única', total: 1, preco: 100, contratadoEm: '2026-12-01', validade: '2027-12-31', validadeEm: '2027-12-31' }, 1),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-29', valor: 100 }, 2),
+      m('atendimentos', 'at2', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-29', valor: 100 }, 3),
+    ]);
+  } finally {
+    banco.fechar();
+  }
+  const codigo = `
+    import { abrirBanco } from './server/store.js';
+    const [arquivo, usuarioId, payloadJson] = process.argv.slice(1);
+    const m = JSON.parse(payloadJson);
+    const banco = abrirBanco(arquivo);
+    try {
+      banco.sincronizar(Number(usuarioId), 0, [m]);
+      process.stdout.write('aceito');
+    } catch (erro) {
+      process.stderr.write(String(erro.message || erro));
+      process.exitCode = 1;
+    } finally {
+      banco.fechar();
+    }
+  `;
+  const executar = (id, atendimentoId) => new Promise((resolve) => {
+    const payload = {
+      tipo: 'consumosPacote', id, atualizado: Date.now(), apagado: false,
+      dados: { id, clienteId: 'c1', pacoteId: 'p1', atendimentoId, data: '2026-12-29', tipo: 'conclusao' },
+    };
+    const filho = spawn(process.execPath, ['--input-type=module', '-e', codigo, caminho, String(usuarioId), JSON.stringify(payload)], { cwd: process.cwd() });
+    let stdout = '', stderr = '';
+    filho.stdout.on('data', (x) => { stdout += x; });
+    filho.stderr.on('data', (x) => { stderr += x; });
+    filho.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+  try {
+    const resultados = await Promise.all([executar('cons-concorrente-a', 'at1'), executar('cons-concorrente-b', 'at2')]);
+    assert.equal(resultados.filter((x) => x.code === 0).length, 1, JSON.stringify(resultados));
+    assert.equal(resultados.filter((x) => x.code !== 0 && /pacote sem sessão disponível/.test(x.stderr)).length, 1, JSON.stringify(resultados));
+    const leitura = abrirBanco(caminho);
+    try { assert.equal(leitura.lista(usuarioId, 'consumosPacote').length, 1); }
+    finally { leitura.fechar(); }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('processos concorrentes não recebem acima do saldo do atendimento', async () => {
+  const dir = pastaTemporaria();
+  const caminho = join(dir, 'salao.db');
+  const banco = abrirBanco(caminho);
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const agora = Date.now();
+  const atendimento = { tipo: 'atendimentos', id: 'at-fin-conc', atualizado: agora, apagado: false, dados: { id: 'at-fin-conc', clienteId: 'c1', data: '2026-12-29', servico: 'Manutenção', valor: 100, pagamento: 'Fiado' } };
+  try {
+    banco.sincronizar(usuarioId, 0, [atendimento]);
+  } finally {
+    banco.fechar();
+  }
+  const codigo = `
+    import { abrirBanco } from './server/store.js';
+    const [arquivo, usuarioId, payloadJson] = process.argv.slice(1);
+    const m = JSON.parse(payloadJson);
+    const banco = abrirBanco(arquivo);
+    try {
+      banco.sincronizar(Number(usuarioId), 0, [m]);
+      process.stdout.write('aceito');
+    } catch (erro) {
+      process.stderr.write(String(erro.message || erro));
+      process.exitCode = 1;
+    } finally {
+      banco.fechar();
+    }
+  `;
+  const executar = (id) => new Promise((resolve) => {
+    const payload = {
+      tipo: 'recebimentos', id, atualizado: Date.now(), apagado: false,
+      dados: { id, atendimentoId: 'at-fin-conc', valor: 60, metodo: 'PIX', data: '2026-12-29', origem: 'caixa' },
+    };
+    const filho = spawn(process.execPath, ['--input-type=module', '-e', codigo, caminho, String(usuarioId), JSON.stringify(payload)], { cwd: process.cwd() });
+    let stdout = '', stderr = '';
+    filho.stdout.on('data', (x) => { stdout += x; });
+    filho.stderr.on('data', (x) => { stderr += x; });
+    filho.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+  try {
+    const resultados = await Promise.all([executar('rec-concorrente-a'), executar('rec-concorrente-b')]);
+    assert.equal(resultados.filter((x) => x.code === 0).length, 1, JSON.stringify(resultados));
+    assert.equal(resultados.filter((x) => x.code !== 0 && /recebimento maior que o saldo do atendimento/.test(x.stderr)).length, 1, JSON.stringify(resultados));
+    const leitura = abrirBanco(caminho);
+    try { assert.equal(leitura.lista(usuarioId, 'recebimentos').length, 1); }
     finally { leitura.fechar(); }
   } finally {
     rmSync(dir, { recursive: true, force: true });
