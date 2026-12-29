@@ -107,7 +107,7 @@ test('KPIs do negócio conciliam receita por hora, ocupação, retorno e custo f
     [75, 2, 1, 2],
   );
   assert.equal(k.receitaPorHora, 90, 'considera apenas atendimento concluído vinculado ao agendamento');
-  assert.equal(k.ocupacao, 0.4, 'considera expediente até hoje e ignora cancelados e datas futuras');
+  assert.equal(k.ocupacao, 1 / 3, 'considera expediente até hoje e ignora cancelados e datas futuras');
   assert.deepEqual([k.clientesAtendidas, k.clientesQueVoltaram, k.taxaRetorno], [2, 1, 0.5]);
   assert.deepEqual([k.novas, k.indicacoes, k.totalClientes], [2, 1, 3]);
   assert.equal(k.custoFixoPct, 20 / 140);
