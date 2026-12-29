@@ -530,6 +530,18 @@ test('pacotes append-only escolhem vencimento mais próximo e calculam saldo', a
   assert.equal(migrarPacoteLegado({ id: 'l1', total: 4, usadas: 1, preco: 200, validade: '2026-12-31' }, 'c1').id, 'contrato-legado-l1');
 });
 
+test('validade de pacotes usa data civil do salão, inclusive no último dia', async () => {
+  const { dataCivilISO, pacoteDentroValidade } = await import('../public/src/domain.js');
+  assert.equal(dataCivilISO('2026-12-29'), '2026-12-29');
+  assert.equal(dataCivilISO('2026-12-29T00:30:00.000Z'), '2026-12-29');
+  assert.equal(dataCivilISO('2026-02-30'), null);
+  assert.equal(dataCivilISO('2026-13-01'), null);
+  assert.equal(pacoteDentroValidade({ validade: '2026-12-29', validadeEm: '2026-12-29T00:30:00.000Z' }, '2026-12-29'), true);
+  assert.equal(pacoteDentroValidade({ validadeEm: '2026-12-29T00:30:00.000Z' }, '2026-12-29'), true);
+  assert.equal(pacoteDentroValidade({ validade: '2026-12-28' }, '2026-12-29'), false);
+  assert.equal(pacoteDentroValidade({ validade: 'data-invalida' }, '2026-12-29'), false);
+});
+
 test('cancelamentos por origem, retenção e lista de bloqueio', async () => {
   const { cancelamentosPorMes, retencaoMes, clienteBloqueada } = await import('../public/src/domain.js');
   const ags = [{ status: 'Cancelado', data: '2026-12-05', canceladoPor: 'cliente' }, { status: 'Cancelado', data: '2026-12-06', canceladoPor: 'salao' }, { status: 'Cancelado', data: '2026-12-07' }, { status: 'Cancelado', data: '2026-12-08', canceladoPor: 'expirou' }, { status: 'Agendado', data: '2026-12-09' }];
