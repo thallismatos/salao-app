@@ -1,6 +1,33 @@
 // Funções puras de calendário e datas em formato ISO local.
 const dois = (n) => String(n).padStart(2, '0');
 
+/** Normaliza data de calendário para YYYY-MM-DD sem conversão por UTC. */
+export function dataCivilISO(valor) {
+  if (typeof valor !== 'string') return null;
+  const m = valor.match(/^(\\d{4})-(\\d{2})-(\\d{2})(?:$|T)/);
+  if (!m) return null;
+  const ano = Number(m[1]), mes = Number(m[2]), dia = Number(m[3]);
+  const d = new Date(0);
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCFullYear(ano, mes - 1, dia);
+  if (d.getUTCFullYear() !== ano || d.getUTCMonth() !== mes - 1 || d.getUTCDate() !== dia) return null;
+  if (valor.length > 10 && !Number.isFinite(Date.parse(valor))) return null;
+  return `${m[1]}-${m[2]}-${m[3]}`;
+}
+
+/** A data civil é fonte da verdade; timestamp existe por compatibilidade legada. */
+export function validadeCivilISO(pacote) {
+  return dataCivilISO(pacote?.validade) || dataCivilISO(pacote?.validadeEm);
+}
+
+/** A validade inclui todo o dia civil informado no fuso do salão. */
+export function pacoteDentroValidade(pacote, hoje) {
+  const validade = validadeCivilISO(pacote);
+  const dataHoje = dataCivilISO(hoje);
+  if (!pacote?.validade && !pacote?.validadeEm) return true;
+  return !!validade && !!dataHoje && validade >= dataHoje;
+}
+
 export function hojeISO(d = new Date()) {
   return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
 }
