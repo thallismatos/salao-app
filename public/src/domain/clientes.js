@@ -1,5 +1,5 @@
 // Regras puras de cadastro, relacionamento e fidelização de clientes.
-import { diasEntre, somarDias } from './datas.js';
+import { diasEntre, somarDias, validadeCivilISO, pacoteDentroValidade } from './datas.js';
 const arredonda = (v) => Math.round(v * 100) / 100;
 
 export function statsCliente(cliente, atendimentos, regras, hoje) {
@@ -67,7 +67,7 @@ export const aceitaMensagens = (c) => !!c?.consentimento && !c.consentimento.rev
 export const motivoSemMensagem = (c) => (c?.consentimento?.revogadoEm ? 'Pediu para não receber mensagens' : (c?.consentimento ? '' : 'Sem autorização registrada para mensagens'));
 export const pedidosAbertos = (c) => (c?.pedidos || []).filter((p) => !p.atendidoEm);
 
-export const pacoteAtivo = (p, hoje) => (p.usadas || 0) < p.total && (!p.validade || p.validade >= hoje);
+export const pacoteAtivo = (p, hoje) => (p.usadas || 0) < p.total && pacoteDentroValidade(p, hoje);
 export const pacotesAtivos = (c, hoje) => (c?.pacotes || []).filter((p) => pacoteAtivo(p, hoje));
 export const valorPorSessao = (p) => arredonda((p.preco || 0) / (p.total || 1));
 export const pacoteRestante = (p) => Math.max(0, (p.total || 0) - (p.usadas || 0));
@@ -93,18 +93,17 @@ export function pacoteElegivel(pacote, hoje, consumoInstantaneo = false) {
   const restante = consumoInstantaneo?.restante ?? Number(pacote.total) - (pacote.usadas || 0);
   if (restante <= 0) return false;
   if (!pacote.validade && !pacote.validadeEm) return true;
-  const validade = pacote.validadeEm || pacote.validade;
-  return consumoInstantaneo?.agora ? String(validade) >= String(hoje) : String(validade) >= String(hoje);
+  return pacoteDentroValidade(pacote, hoje);
 }
 
 export function escolherPacoteElegivel(cliente, hoje, contratos = [], consumos = [], estornos = []) {
   const elegiveis = [];
   for (const legado of cliente?.pacotes || []) {
-    elegiveis.push({ id: legado.id, pacote: legado, restante: pacoteRestante(legado), validade: legado.validade });
+    elegiveis.push({ id: legado.id, pacote: legado, restante: pacoteRestante(legado), validade: validadeCivilISO(legado) });
   }
   for (const contrato of contratos.filter((p) => p.clienteId === cliente?.id)) {
     if (contrato.estadoVencimento === 'encerrado_com_perda') continue;
-    elegiveis.push({ id: contrato.id, pacote: contrato, restante: saldoPacote(contrato, consumos, estornos), validade: contrato.validadeEm || contrato.validade });
+    elegiveis.push({ id: contrato.id, pacote: contrato, restante: saldoPacote(contrato, consumos, estornos), validade: validadeCivilISO(contrato) });
   }
   return elegiveis.filter((x) => x.restante > 0 && (!x.validade || x.validade >= hoje))
     .sort((a, b) => String(a.validade || '').localeCompare(String(b.validade || '')) || String(a.id).localeCompare(String(b.id)))[0] || null;
