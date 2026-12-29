@@ -1,6 +1,6 @@
 import { h, icone, copiar, aviso, formulario, mostrarCodigo } from '../ui.js';
-import * as db from '../db.js';
-import * as sync from '../sync.js';
+import * as db from '../servicos/persistencia.js';
+import * as sync from '../servicos/sincronizacao.js';
 import { st, app, hoje, linkEntrada, pendentesRetorno, pedidosPendentes, ehDona } from '../estado.js';
 import { REGRAS_PADRAO, MODULOS, moduloAtivo, linkGoogleValido } from '../domain.js';
 import { janela } from '../ui.js';
