@@ -260,7 +260,7 @@ export async function aplicarRemotos(mudancas, conta = nomeBanco, confirmados = 
           const novo = { ...m.dados, id: m.id, atualizado: m.atualizado, apagado: !!m.apagado, sujo: 0 };
           const canon = (o) => JSON.stringify(o, (_, v) => (v && typeof v === 'object' && !Array.isArray(v)
             ? Object.fromEntries(Object.entries(v).sort()) : v));
-          if (local && canon(local) === canon(novo)) continue;
+          if (local && canon(local) === canon(novo)) return;
           loja.put(novo);
           quantidade++;
         };
