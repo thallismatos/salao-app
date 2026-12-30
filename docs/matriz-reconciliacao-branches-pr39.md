@@ -36,12 +36,12 @@ Uma branch é considerada reconciliada quando seus deltas relevantes foram: (a) 
 ## Alterações funcionais e de segurança portadas
 
 - `server/store.js`: `busy_timeout` é configurado antes de solicitar WAL; idempotência canônica agora cobre `estornosPacote`, devolvendo o registro canônico em reenvio idêntico e recusando colisões de conteúdo.
-- `public/src/db.js`: aplicação de registros canônicos e confirmação explícita de eventos aceitos; descarte restrito a registros locais ainda sujos.
+- `public/src/db.js`: aplicação de registros canônicos e confirmação explícita de eventos aceitos; registros canônicos são aplicados mesmo quando vêm fora da página `mudancas`; descarte restrito a registros locais ainda sujos.
 - `public/src/sync.js`: estado de rejeições por sessão e integração da resposta canônica do servidor.
 - `public/shared/domain/clientes.js`: estorno pendente não altera o saldo confirmado do pacote.
 - `public/src/views/clientes.js`: histórico de consumo, correção com motivo, descarte de correção rejeitada e proteção de histórico de cliente/pacote.
 - `public/src/views/atender.js`: campos financeiros e de serviço protegidos quando há recebimento, consumo de pacote ou vínculo de agenda.
-- Testes adicionais: `tests/admin.test.mjs`, `tests/migracoes-sqlite.test.mjs`, `tests/e2e2.mjs`, `tests/domain.test.mjs`, `tests/recibo-total.test.mjs` e `tests/publicacao.test.mjs`.
+- Testes adicionais: `tests/admin.test.mjs`, `tests/migracoes-sqlite.test.mjs`, `tests/e2e2.mjs` (inclui replay idempotente com revisão já atualizada), `tests/domain.test.mjs`, `tests/recibo-total.test.mjs` e `tests/publicacao.test.mjs`.
 
 ## Segurança de dependências
 
