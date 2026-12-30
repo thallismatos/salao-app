@@ -716,3 +716,28 @@ test('servidor limita a soma de recebimentos de sinal à origem sinal-agendament
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('recebimento de sinal aceita agendamento criado no mesmo lote de sincronização', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'sinal-lote@exemplo.com', senha: 'hash', slug: 'sinal-lote', salao: 'Sinal lote' });
+  const base = Date.now();
+  try {
+    const resultado = banco.sincronizar(usuarioId, 0, [
+      {
+        tipo: 'agendamentos', id: 'ag-sinal-lote', atualizado: base, apagado: false,
+        dados: { id: 'ag-sinal-lote', clienteId: 'c1', data: '2026-12-30', hora: '12:00', duracao: 60, status: 'Agendado', sinal: 50 },
+      },
+      {
+        tipo: 'recebimentos', id: 'rec-sinal-lote', atualizado: base + 1, apagado: false,
+        dados: { id: 'rec-sinal-lote', agendamentoId: 'ag-sinal-lote', valor: 50, metodo: 'PIX', data: '2026-12-30', origem: 'sinal-agendamento' },
+      },
+    ]);
+    assert.equal(resultado.aceitos, 2);
+    assert.equal(banco.lista(usuarioId, 'recebimentos').length, 1);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
