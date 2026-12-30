@@ -473,7 +473,8 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         const estornosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
           .map((r) => ({ id: r.id, ...ler(r) }));
         const estornosLote = mudancasDoLote.filter((x) => x.tipo === 'estornos' && !x.apagado).map((x) => ({ id: x.id, ...x.dados }));
-        const estornado = [...estornosExistentes, ...estornosLote]
+        const todosEstornos = new Map([...estornosExistentes, ...estornosLote].map((e) => [e.id, e]));
+        const estornado = [...todosEstornos.values()]
           .filter((e) => idsRecebimentos.has(e.recebimentoId))
           .reduce((s, e) => s + (Number(e.valor) || 0), 0);
         const recebido = recebimentosAtendimento.reduce((s, r) => s + (Number(r.valor) || 0), 0);
