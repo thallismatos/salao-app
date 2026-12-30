@@ -211,7 +211,6 @@ export function cartaoPublico(cliente, clientes, atendimentos, agendamentos, reg
     faltam: s.faltam,
     premioLiberado: s.premioLiberado,
     visitas: s.visitas,
-    credito: saldoCredito(cliente, clientes, atendimentos, regras).saldo,
     cashbackPct: regras.cashbackPct,
     bonusIndicacao: regras.bonusIndicacao,
     historico: s.historico.slice(0, 5).map((a) => ({ data: a.data, servico: a.servico, premio: !!a.premio })),
