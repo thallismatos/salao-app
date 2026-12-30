@@ -100,6 +100,6 @@ A revisão desta branch confirma que os dois primeiros achados P1 foram tratados
 
 **Testes incluídos na consolidação:** `tests/migracao-recuperacao.test.mjs`, `tests/migracoes-sqlite.test.mjs`, `tests/admin-cli.test.mjs`, `tests/admin.test.mjs`, `tests/store-agenda.test.mjs` e `tests/multiprocesso.test.mjs`.
 
-**Validação pendente no HEAD atual:** a CI da PR #39 precisa concluir Node 22/26, suíte completa, Playwright, auditoria npm/Gitleaks e benchmark. O ajuste de `busy_timeout` ainda precisa passar especificamente no teste multiprocesso que falhou anteriormente em Node 26.
+**Validação final concluída no HEAD `90be097cb2c76a9206892be9ddb10e9dd7f1730e` (30/12/2026):** CI de push e de PR passou em Node 22 e 26; `npm ci`, `npm run check`, suíte completa com cobertura, grupos isolados e Playwright E2E passaram. O teste multiprocesso SQLite passou em Node 22 e 26 após configurar `busy_timeout` antes de `journal_mode=WAL`. Benchmark de 50 mil registros e Gitleaks também passaram. A auditoria npm reporta uma vulnerabilidade moderada somente no conjunto de desenvolvimento (`minimatch@11.0.23`); `npm audit --omit=dev` reporta zero vulnerabilidades.
 
 **Limite operacional:** este documento não afirma que um banco de produção foi aberto, migrado, restaurado ou testado. A validação de recuperação deve continuar sendo feita em cópias descartáveis antes de qualquer operação no banco real.
