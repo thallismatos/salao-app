@@ -744,13 +744,16 @@ test('corpo grande demais devolve 413 e não derruba o servidor', async () => {
 
 test('funcionária recebe HTTP 403 ao tentar estornar consumo de pacote', async () => {
   const { c, func } = await comEquipe();
-  const r = await sync(c, func, [{
-    tipo: 'estornosPacote', id: 'estorno-equipe-1', atualizado: Date.now(), apagado: false,
-    dados: { id: 'estorno-equipe-1', clienteId: 'c1', pacoteId: 'p1', consumoId: 'consumo-1', motivo: 'Tentativa não autorizada' },
-  }]);
-  assert.equal(r.status, 403);
-  assert.match(r.dados.erro, /somente a dona/i);
-  await c.fechar();
+  try {
+    const r = await sync(c, func, [{
+      tipo: 'estornosPacote', id: 'estorno-equipe-1', atualizado: Date.now(), apagado: false,
+      dados: { id: 'estorno-equipe-1', clienteId: 'c1', pacoteId: 'p1', consumoId: 'consumo-1', motivo: 'Tentativa não autorizada' },
+    }]);
+    assert.equal(r.status, 403);
+    assert.match(r.dados.erro, /somente a dona/i);
+  } finally {
+    await c.fechar();
+  }
 });
 
 
