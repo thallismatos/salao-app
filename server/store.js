@@ -234,7 +234,43 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         }
       }
     }
-    // IDs append-only são idempotentes apenas quando o conteúdo reenviado é igual.
+        // O servidor deriva os vínculos e a autoria do estorno dentro da mesma transação.
+    // O aparelho só informa o consumo e o motivo; os demais campos nunca são confiáveis.
+    if (m.tipo === 'estornosPacote') {
+      const d = m.dados;
+      if (m.apagado || typeof d.consumoId !== 'string' || typeof d.motivo !== 'string' || d.motivo.trim().length < 3) {
+        throw new Error('estorno de pacote inválido');
+      }
+      const mesmoId = q("SELECT * FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND id = ?").get(usuarioId, m.id);
+      if (mesmoId) {
+        if (mesmoId.apagado) throw new Error('ID de estorno já utilizado por um registro encerrado');
+        const canonico = ler(mesmoId);
+        if (canonico.consumoId !== d.consumoId) throw new Error('conflito de idempotência: este ID já pertence a outro consumo');
+        return false;
+      }
+      const linhaConsumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.consumoId);
+      if (!linhaConsumo) throw new Error('consumo original não encontrado');
+      const consumo = ler(linhaConsumo);
+      if (!['conclusao', 'falta_decidida'].includes(consumo.tipo || 'conclusao')) throw new Error('tipo de consumo não pode ser estornado');
+      if (typeof consumo.pacoteId !== 'string' || typeof consumo.clienteId !== 'string') throw new Error('consumo sem vínculo íntegro');
+      if (d.pacoteId && d.pacoteId !== consumo.pacoteId) throw new Error('estorno não pertence ao pacote do consumo');
+      if (d.clienteId && d.clienteId !== consumo.clienteId) throw new Error('estorno não pertence à cliente do consumo');
+      const linhaPacote = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND id = ? AND apagado = 0").get(usuarioId, consumo.pacoteId);
+      if (!linhaPacote) throw new Error('contrato do consumo não encontrado');
+      const pacote = ler(linhaPacote);
+      if (pacote.clienteId !== consumo.clienteId) throw new Error('cliente do consumo não corresponde ao contrato');
+      const jaEstornado = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId)
+        .some((r) => ler(r).consumoId === d.consumoId);
+      if (jaEstornado) throw new Error('este consumo já foi estornado');
+      m = { ...m, dados: {
+        ...d,
+        pacoteId: consumo.pacoteId,
+        clienteId: consumo.clienteId,
+        registradoEm: new Date().toISOString(),
+        responsavel: porEquipe ? 'funcionaria' : 'dona',
+      } };
+    }
+// IDs append-only são idempotentes apenas quando o conteúdo reenviado é igual.
     // Reutilização com payload diferente é conflito explícito, nunca um descarte silencioso.
     if (TIPOS_ACRESCIMO.has(m.tipo)) {
       const existenteAppend = q('SELECT * FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
@@ -387,6 +423,60 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     if (!Number.isFinite(m.atualizado) || m.atualizado <= 0) return 'data de atualização inválida';
     if (!m.dados || typeof m.dados !== 'object' || Array.isArray(m.dados)) return 'dados inválidos';
     if (JSON.stringify(m.dados).length > (m.tipo === 'fotos' ? LIMITE_FOTO : LIMITE_DADOS)) return 'registro grande demais';
+    if (m.tipo === 'atendimentos') {
+      const linhaAtual = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'atendimentos' AND id = ? AND apagado = 0").get(usuarioId, m.id);
+      const atual = linhaAtual ? ler(linhaAtual) : null;
+      const recebimentosServidor = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
+        .map((r) => ({ id: r.id, ...ler(r) }));
+      const recebimentosAtendimento = recebimentosServidor.filter((r) => r.atendimentoId === m.id);
+      const recebimentosLote = mudancasDoLote.filter((x) => x.tipo === 'recebimentos' && !x.apagado && x.dados?.atendimentoId === m.id).map((x) => ({ id: x.id, ...x.dados }));
+      const todosRecebimentos = new Map([...recebimentosAtendimento, ...recebimentosLote].map((r) => [r.id, r]));
+      const agendamentoId = atual?.agendamentoId || m.dados?.agendamentoId;
+      const sinalVinculado = agendamentoId
+        ? recebimentosServidor.some((r) => r.agendamentoId === agendamentoId)
+          || mudancasDoLote.some((x) => x.tipo === 'recebimentos' && !x.apagado && x.dados?.agendamentoId === agendamentoId)
+        : false;
+
+      if (m.apagado) {
+        if (todosRecebimentos.size || sinalVinculado) return 'atendimento com recebimentos ou sinal vinculado não pode ser excluído; preserve o histórico financeiro';
+        const consumosExistentes = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id);
+        const consumoNoLote = mudancasDoLote.some((x) => x.tipo === 'consumosPacote' && !x.apagado && x.dados?.atendimentoId === m.id);
+        if (consumosExistentes || consumoNoLote) return 'atendimento com consumo de pacote não pode ser excluído; preserve o histórico do pacote';
+        const agendaVinculada = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id)
+          || mudancasDoLote.some((x) => x.tipo === 'agendamentos' && !x.apagado && x.dados?.atendimentoId === m.id);
+        if (agendaVinculada) return 'atendimento vinculado à agenda não pode ser excluído; preserve o histórico';
+      } else {
+        const temConsumoPacote = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id)
+          || mudancasDoLote.some((x) => x.tipo === 'consumosPacote' && !x.apagado && x.dados?.atendimentoId === m.id);
+        const temAgendaVinculada = !!atual?.agendamentoId
+          || q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId).some((r) => ler(r).atendimentoId === m.id)
+          || mudancasDoLote.some((x) => x.tipo === 'agendamentos' && !x.apagado && x.dados?.atendimentoId === m.id);
+        if (atual && (recebimentosAtendimento.length || sinalVinculado || temConsumoPacote || temAgendaVinculada)) {
+          const imutaveis = ['clienteId', 'data', 'servico', 'itens', 'valor', 'pagamento', 'premio', 'creditoUsado', 'giftId', 'giftValor', 'pagamentoRestante', 'sinalAbatido', 'pacoteId', 'agendamentoId', 'profissionalId', 'consumo'];
+          for (const campo of imutaveis) {
+            if (JSON.stringify(atual[campo] ?? null) !== JSON.stringify(m.dados[campo] ?? null)) {
+              return 'atendimento com vínculo financeiro ou de agenda não permite alterar os dados do serviço';
+            }
+          }
+        }
+        // Recebimentos novos do lote são validados individualmente. Eles não podem fazer o
+        // atendimento pai ser recusado; apenas recebimentos já persistidos limitam uma edição.
+        const idsRecebimentos = new Set(recebimentosAtendimento.map((r) => r.id));
+        const estornosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
+          .map((r) => ({ id: r.id, ...ler(r) }));
+        const estornosLote = mudancasDoLote.filter((x) => x.tipo === 'estornos' && !x.apagado).map((x) => ({ id: x.id, ...x.dados }));
+        const estornado = [...estornosExistentes, ...estornosLote]
+          .filter((e) => idsRecebimentos.has(e.recebimentoId))
+          .reduce((s, e) => s + (Number(e.valor) || 0), 0);
+        const recebido = recebimentosAtendimento.reduce((s, r) => s + (Number(r.valor) || 0), 0);
+        const d = m.dados;
+        const devido = Math.max(0, Math.round(((Number(d.valor) || 0) - (Number(d.creditoUsado) || 0) - (Number(d.giftValor) || (d.pagamento === 'Gift card' ? Number(d.valor) || 0 : 0)) - (Number(d.sinalAbatido) || 0)) * 100) / 100);
+        if (Math.round((recebido - estornado) * 100) > Math.round(devido * 100)) return 'valor do atendimento inferior ao total já recebido';
+      }
+    }
     if (m.tipo === 'recebimentos' || m.tipo === 'estornos') {
       if (m.apagado) return 'registro financeiro só de acréscimo não pode ser apagado';
       const d = m.dados;
