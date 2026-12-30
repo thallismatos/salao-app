@@ -550,3 +550,43 @@ test('processos concorrentes não recebem acima do saldo do atendimento', async 
   }
 });
 
+
+
+test('estorno de pacote é idempotente por conteúdo e rejeita colisão do mesmo ID', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const base = Date.now();
+  const contrato = {
+    tipo: 'contratosPacote', id: 'pacote-estorno-idem', atualizado: base, apagado: false,
+    dados: { id: 'pacote-estorno-idem', clienteId: 'cliente-estorno-idem', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-12-01' },
+  };
+  const consumo = {
+    tipo: 'consumosPacote', id: 'consumo-estorno-idem', atualizado: base + 1, apagado: false,
+    dados: { id: 'consumo-estorno-idem', clienteId: 'cliente-estorno-idem', pacoteId: 'pacote-estorno-idem', atendimentoId: 'at-estorno-idem', tipo: 'conclusao' },
+  };
+  const estorno = (motivo, atualizado) => ({
+    tipo: 'estornosPacote', id: 'estorno-idem', atualizado, apagado: false,
+    dados: { id: 'estorno-idem', clienteId: 'cliente-estorno-idem', pacoteId: 'pacote-estorno-idem', consumoId: 'consumo-estorno-idem', motivo },
+  });
+  try {
+    banco.sincronizar(usuarioId, 0, [contrato, consumo]);
+    const primeira = banco.sincronizar(usuarioId, 0, [estorno('Correção solicitada pela cliente', base + 2)]);
+    assert.equal(primeira.aceitos, 1);
+
+    const repetida = banco.sincronizar(usuarioId, primeira.rev, [estorno('Correção solicitada pela cliente', base + 3)]);
+    assert.equal(repetida.aceitos, 0, 'reenvio idêntico não cria outro evento');
+    assert.equal(repetida.canonicos.length, 1, 'servidor devolve o estorno canônico para reconciliação');
+    assert.equal(repetida.canonicos[0].dados.motivo, 'Correção solicitada pela cliente');
+    assert.equal(banco.lista(usuarioId, 'estornosPacote').length, 1);
+
+    assert.throws(
+      () => banco.sincronizar(usuarioId, 0, [estorno('Motivo diferente para o mesmo ID', base + 4)]),
+      /conflito de idempotência/,
+    );
+    assert.equal(banco.lista(usuarioId, 'estornosPacote')[0].motivo, 'Correção solicitada pela cliente');
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
