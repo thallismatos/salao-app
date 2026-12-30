@@ -37,6 +37,7 @@ await p.evaluate(async () => {
   await db.salvar('clientes', { id: 'semaut', nome: 'Sem Autorizacao', telefone: '11999990001', token: 'tokensemaut2345', origem: 'Indicação', cadastro: '2026-12-01' });
   await db.salvar('clientes', { id: 'comaut', nome: 'Com Autorizacao', telefone: '11999990002', token: 'tokencomaut2345', origem: 'Instagram', cadastro: '2026-12-01', consentimento: { em: new Date().toISOString(), canal: 'salao' } });
   const app = await import('/src/estado.js'); await app.carregar?.();
+  await (await import('/src/sync.js')).sincronizar();
 });
 await p.reload(); await p.waitForSelector('#abas a');
 await p.evaluate(() => (location.hash = '#/cliente/semaut'));
@@ -60,6 +61,7 @@ ok('ao marcar "Ela autorizou", o consentimento é registrado com data e canal');
 await p.evaluate(async () => {
   const db = await import('/src/db.js');
   await db.salvar('presentes', { id: 'gift40', codigo: 'GIFT40', token: 'tokengift40abcdef', valor: 40, para: 'Com Autorizacao', criadoEm: new Date().toLocaleDateString('sv-SE'), validade: '2030-01-01', pagamento: 'PIX' });
+  await (await import('/src/sync.js')).sincronizar();
 });
 await p.reload(); await p.waitForSelector('#abas a');
 async function abrirAtendimento() {
