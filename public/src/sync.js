@@ -6,6 +6,7 @@ const CHAVE = 'salao.sessao';
 let sessao = null;
 let estado = 'parado'; // parado | sincronizando | ok | offline | erro | conflito
 let mensagemConflito = '';
+let rejeicoesSync = new Set();
 let rodando = false;
 let outraVez = false;
 let timer = null;
@@ -25,6 +26,7 @@ export const sessaoAtual = () => sessao;
 const nomeBanco = (s) => (s.papel === 'funcionaria' ? `salao-${s.slug}-func` : `salao-${s.slug}`);
 export const estadoSync = () => estado;
 export const detalheConflitoSync = () => mensagemConflito;
+export const foiRejeitado = (tipo, id) => rejeicoesSync.has(`${tipo}/${id}`);
 export const aoMudarEstado = (fn) => { ouvintesEstado.add(fn); return () => ouvintesEstado.delete(fn); };
 export const aoReceberDados = (fn) => { aoReceber = fn; };
 export const aoPerderSessao = (fn) => { aoSairDaConta = fn; };
@@ -69,6 +71,7 @@ export async function api(caminho, corpo, { metodo = 'POST', semSessao = false }
 
 async function abrirConta(resp) {
   versaoSessao++;
+  rejeicoesSync = new Set();
   sessao = { token: resp.token, ...resp.usuario };
   localStorage.setItem(CHAVE, JSON.stringify(sessao));
   db.usarConta(nomeBanco(sessao));
@@ -105,6 +108,7 @@ export function restaurarConta() {
 
 export async function encerrarSessao(forcada = false) {
   versaoSessao++;
+  rejeicoesSync = new Set();
   const antiga = sessao;
   sessao = null;
   localStorage.removeItem(CHAVE);
@@ -195,7 +199,7 @@ async function executarSincronizacao() {
         // O recusado continua pendente neste aparelho e volta a ser tentado na próxima sincronização.
         await db.marcarEnviados(aceitos, contaOperacao);
         validarSessaoDaOperacao(versaoOperacao, tokenOperacao);
-        if (await db.aplicarRemotos(resp.mudancas, contaOperacao)) recebeu = true;
+        if (await db.aplicarRemotos(resp.mudancas, contaOperacao, aceitos, resp.canonicos || [])) recebeu = true;
         validarSessaoDaOperacao(versaoOperacao, tokenOperacao);
         await db.gravarMeta('rev', resp.rev, contaOperacao);
         continuar = resp.mais || (haMaisPendentes && aceitos.length > 0);
@@ -204,6 +208,7 @@ async function executarSincronizacao() {
     clearTimeout(timerNovaTentativa);
     timerNovaTentativa = null;
     tentativasFalhas = 0;
+    rejeicoesSync = new Set(recusados.keys());
     const conflito = [...recusados.values()].find((r) => r.codigo === 'CONFLITO_AGENDA');
     if (conflito) { mensagemConflito = textoDoConflito(conflito.extra); definirEstado('conflito'); }
     else if (recusados.size) {
