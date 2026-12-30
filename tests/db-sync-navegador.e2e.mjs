@@ -153,6 +153,22 @@ await teste('dado remoto não sobrescreve edição local pendente, mas entra qua
   assert.equal(r.pendenteDepois, 1, 'o que veio do servidor não vira pendência');
 });
 
+await teste('registros remotos idênticos não redesenham nem interrompem o restante do lote', async () => {
+  const r = await p.evaluate(async () => {
+    const db = await import('/src/db.js');
+    db.usarConta('salao-normalizacao');
+    const primeiro = { tipo: 'clientes', id: 'r-identico', dados: { id: 'r-identico', nome: 'Mesmo' }, atualizado: 1000, apagado: false };
+    const inicial = await db.aplicarRemotos([primeiro]);
+    const segundo = { tipo: 'clientes', id: 'r-alterado', dados: { id: 'r-alterado', nome: 'Novo' }, atualizado: 1001, apagado: false };
+    const repeticao = await db.aplicarRemotos([primeiro, segundo]);
+    const lista = (await db.listar('clientes')).map((c) => c.nome).sort();
+    return { inicial, repeticao, lista };
+  });
+  assert.equal(r.inicial, 1);
+  assert.equal(r.repeticao, 1, 'só o segundo registro realmente novo é contado');
+  assert.deepEqual(r.lista, ['Mesmo', 'Novo'], 'registro idêntico não interrompe o restante do lote');
+});
+
 await teste('contas diferentes ficam isoladas', async () => {
   const r = await p.evaluate(async () => {
     const db = await import('/src/db.js');
