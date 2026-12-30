@@ -23,7 +23,6 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec(`
     PRAGMA foreign_keys = ON;
-    PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS usuarios (
       id INTEGER PRIMARY KEY,
       email TEXT UNIQUE NOT NULL,
