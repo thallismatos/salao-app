@@ -256,7 +256,12 @@ export async function aplicarRemotos(mudancas, conta = nomeBanco, confirmados = 
           if (local && local.atualizado > m.atualizado && !idsCanonicos.has(chave)) return;
           if (local && local.atualizado === m.atualizado && !local.sujo && !idsConfirmados.has(chave) && !idsCanonicos.has(chave)) return;
           // Alterações aceitas podem voltar normalizadas pelo servidor (autoria, vínculos e timestamps).
-          loja.put({ ...m.dados, id: m.id, atualizado: m.atualizado, apagado: !!m.apagado, sujo: 0 });
+          // Só regrava e sinaliza recebimento quando o registro efetivamente mudou.
+          const novo = { ...m.dados, id: m.id, atualizado: m.atualizado, apagado: !!m.apagado, sujo: 0 };
+          const canon = (o) => JSON.stringify(o, (_, v) => (v && typeof v === 'object' && !Array.isArray(v)
+            ? Object.fromEntries(Object.entries(v).sort()) : v));
+          if (local && canon(local) === canon(novo)) return;
+          loja.put(novo);
           quantidade++;
         };
       }
