@@ -35,33 +35,37 @@ function botaoRecibo(a) {
 }
 
 export function abrirEdicaoAtendimento(a) {
+  const temRecebimentos = st.recebimentos.some((r) => r.atendimentoId === a.id || (a.agendamentoId && r.agendamentoId === a.agendamentoId));
+  const temConsumoPacote = st.consumosPacote.some((r) => r.atendimentoId === a.id);
+  const temAgendamentoVinculado = !!a.agendamentoId || st.agendamentos.some((ag) => ag.atendimentoId === a.id);
+  const temVinculos = temRecebimentos || temConsumoPacote || temAgendamentoVinculado;
   formulario({
     titulo: 'Atendimento',
     campos: [
-      { nome: 'data', rotulo: 'Data', tipo: 'data', valor: a.data, obrigatorio: true },
-      ...(a.itens?.length > 1 ? [] : [
+      ...(!temVinculos ? [{ nome: 'data', rotulo: 'Data', tipo: 'data', valor: a.data, obrigatorio: true }] : []),
+      ...(a.itens?.length > 1 || temVinculos ? [] : [
         { nome: 'servico', rotulo: 'Serviço', tipo: 'select', opcoes: servicosDoSalao(st.regras, a.servico), valor: a.servico },
         { nome: 'valor', rotulo: 'Valor do serviço (R$)', tipo: 'valor', valor: String(a.valor).replace('.', ',') },
       ]),
-      { nome: 'pagamento', rotulo: 'Pagamento', tipo: 'select', opcoes: a.pacoteId ? PAGAMENTOS : PAGAMENTOS.filter((x) => x !== 'Pacote'), valor: a.pagamento },
+      ...(!temVinculos ? [{ nome: 'pagamento', rotulo: 'Pagamento', tipo: 'select', opcoes: a.pacoteId ? PAGAMENTOS : PAGAMENTOS.filter((x) => x !== 'Pacote'), valor: a.pagamento }] : []),
       { nome: 'nota', rotulo: 'Nota da cliente (1 a 5)', tipo: 'select', opcoes: NOTAS.map(([valor, rotulo]) => ({ valor, rotulo })), valor: String(a.nota || '') },
       { nome: 'comentario', rotulo: 'O que ela disse (opcional)', tipo: 'area', valor: a.comentario || '' },
     ],
-    rodape: h('div', { class: 'coluna' }, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para mudar isso, exclua e registre de novo.`) : null, botaoRecibo(a)),
+    rodape: h('div', { class: 'coluna' }, temVinculos ? h('p', { class: 'muted pequeno' }, 'Data, serviço, valor e forma de pagamento estão protegidos porque este atendimento possui recebimento, consumo de pacote ou vínculo com a agenda. Qualquer correção precisa preservar o histórico financeiro e do serviço.') : null, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para mudar isso, exclua e registre de novo.`) : null, botaoRecibo(a)),
     aoSalvar: async (v) => {
       const multi = a.itens?.length > 1;
-      const valor = multi ? a.valor : parseValor(v.valor);
+      const valor = multi || temVinculos ? a.valor : parseValor(v.valor);
       if (Number.isNaN(valor)) throw new Error('Valor inválido');
       if (valor < (a.creditoUsado || 0) + (a.giftValor || 0)) throw new Error('O valor não pode ser menor que o crédito e o gift card usados.');
       const { nota, comentario, ...resto } = v;
       const novo = { ...a, ...resto, valor };
       if (nota) novo.nota = Number(nota); else delete novo.nota;
       if (comentario.trim()) novo.comentario = comentario.trim().slice(0, 500); else delete novo.comentario;
-      if (!multi && v.servico !== a.servico) {
+      if (!multi && !temVinculos && v.servico !== a.servico) {
         const c = consumoDoServico(st.regras, v.servico);
         if (c.length) novo.consumo = c; else delete novo.consumo;
       }
-      if (!multi) delete novo.itens;
+      if (!multi && !temVinculos) delete novo.itens;
       await db.salvar('atendimentos', novo);
       app.render();
       // nota 4 ou 5 recém-registrada: oferece pedir a avaliação pública no Google
@@ -75,7 +79,7 @@ export function abrirEdicaoAtendimento(a) {
           h('button', { class: 'sec', onclick: () => d2.close() }, 'Agora não')));
       }
     },
-    aoExcluir: ehDona() ? async () => {
+    aoExcluir: ehDona() && !temVinculos ? async () => {
       const dono = clientePorId(a.clienteId);
       const consumo = st.consumosPacote.find((x) => x.atendimentoId === a.id);
       const itens = [{ loja: 'atendimentos', obj: { ...a, apagado: true } }];
