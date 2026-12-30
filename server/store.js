@@ -517,19 +517,19 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         }
         if (Math.round((recebido - estornado + noLote) * 100) > Math.round(devido * 100)) return 'recebimento maior que o saldo do atendimento';
       }
-      if (d.agendamentoId) {
+      if (d.agendamentoId && d.origem === 'sinal-agendamento') {
         const linha = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND id = ? AND apagado = 0").get(usuarioId, d.agendamentoId);
         if (!linha) return 'agendamento do recebimento não encontrado';
         const ag = ler(linha);
         const devido = Math.max(0, Number(ag.sinal) || 0);
         const recebido = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
           .map((r) => ler(r))
-          .filter((r) => r.agendamentoId === d.agendamentoId)
+          .filter((r) => r.agendamentoId === d.agendamentoId && r.origem === 'sinal-agendamento')
           .reduce((s, r) => s + r.valor, 0);
         const idsNoLote = new Set();
         let noLote = 0;
         for (const x of mudancasDoLote) {
-          if (x.tipo === 'recebimentos' && !x.apagado && x.dados?.agendamentoId === d.agendamentoId && !idsNoLote.has(x.id)) {
+          if (x.tipo === 'recebimentos' && !x.apagado && x.dados?.agendamentoId === d.agendamentoId && x.dados?.origem === 'sinal-agendamento' && !idsNoLote.has(x.id)) {
             idsNoLote.add(x.id);
             noLote += Number(x.dados?.valor) || 0;
           }
