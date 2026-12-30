@@ -189,7 +189,12 @@ export function caixaDoDia(data, atendimentos, gastos = [], agendamentos = [], v
   // O recebimento entra pelo valor cheio; o estorno sai uma única vez, na data e na forma em que foi feito.
   for (const r of recebimentos) if (r.data === data) { soma(r.metodo || r.forma || 'PIX', Number(r.valor) || 0); qtd++; }
   for (const e of estornos) if (e.data === data) soma(e.metodo || 'PIX', -Math.abs(Number(e.valor) || 0));
-  for (const ag of agendamentos) if (ag.sinal > 0 && ag.sinalRecebidoEm && new Date(ag.sinalRecebidoEm).toLocaleDateString('sv-SE') === data) soma('PIX', ag.sinal);
+  for (const ag of agendamentos) {
+    const temRecebimentoDoSinal = recebimentos.some((r) => r.agendamentoId === ag.id && r.origem === 'sinal-agendamento');
+    const valorSinal = Number(ag.sinalDecisao?.valorDepois ?? ag.sinal) || 0;
+    if (valorSinal > 0 && ag.sinalRecebidoEm && ag.sinalEstado !== 'devolvido' && !temRecebimentoDoSinal
+      && new Date(ag.sinalRecebidoEm).toLocaleDateString('sv-SE') === data) soma('PIX', valorSinal);
+  }
   const saidas = {};
   for (const g of gastos) if (g.data === data && g.situacao !== 'A pagar') saidas[g.pagamento || 'PIX'] = arredonda((saidas[g.pagamento || 'PIX'] || 0) + (g.valor || 0));
   const total = arredonda(Object.values(entradas).reduce((s, v) => s + v, 0));
