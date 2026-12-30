@@ -598,7 +598,8 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const consumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.consumoId);
       if (!consumo) return 'consumo original não encontrado';
       const original = ler(consumo);
-      if (typeof d.pacoteId !== 'string' || d.pacoteId !== original.pacoteId || (d.clienteId && d.clienteId !== original.clienteId)) return 'estorno não pertence ao pacote original';
+      if (typeof d.pacoteId !== 'string' || d.pacoteId !== original.pacoteId) return 'estorno não pertence ao pacote original';
+      if (d.clienteId && d.clienteId !== original.clienteId) return 'estorno não pertence à cliente do consumo';
       const existentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId)
         .map((r) => ({ id: r.id, ...ler(r) }));
       const duplicadoNoLote = mudancasDoLote.some((x) => x.tipo === 'estornosPacote' && x.dados?.consumoId === d.consumoId && x.id !== m.id);
