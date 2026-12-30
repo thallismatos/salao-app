@@ -191,6 +191,61 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
   }
 
   function gravar(usuarioId, m, porEquipe = false) {
+    // Protege o histórico de pacotes dentro da mesma transação de escrita.
+    // A interface também bloqueia essas operações, mas a regra real é do servidor.
+    if (m.tipo === 'clientes') {
+      const existente = q("SELECT dados, apagado FROM registros WHERE usuario_id = ? AND tipo = 'clientes' AND id = ?").get(usuarioId, m.id);
+      if (existente && !existente.apagado) {
+        const anterior = ler(existente);
+        const contratos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND apagado = 0").all(usuarioId).map(ler);
+        const consumos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId).map(ler);
+        const estornos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId).map(ler);
+        const temHistorico = contratos.some((p) => p.clienteId === m.id)
+          || consumos.some((x) => x.clienteId === m.id)
+          || estornos.some((x) => x.clienteId === m.id);
+        if (m.apagado && ((anterior.pacotes || []).length || temHistorico)) {
+          throw new Error('cliente possui histórico de pacotes; exclusão bloqueada para preservar contratos, consumos e estornos');
+        }
+        if (!m.apagado) {
+          const idsNovos = new Set((m.dados.pacotes || []).map((p) => p.id));
+          for (const legado of anterior.pacotes || []) {
+            if (idsNovos.has(legado.id)) continue;
+            const migrado = contratos.some((p) => p.clienteId === m.id && p.migradoDe === legado.id);
+            const consumido = (Number(legado.usadas) || 0) > 0
+              || consumos.some((x) => x.pacoteId === legado.id && x.clienteId === m.id);
+            if (migrado || consumido) {
+              throw new Error('pacote legado possui histórico ou contrato migrado; remoção bloqueada');
+            }
+          }
+        }
+      }
+    }
+    if (m.tipo === 'contratosPacote') {
+      if (m.apagado) throw new Error('contrato de pacote não pode ser excluído; encerre-o preservando o histórico');
+      const atualContrato = q("SELECT dados, apagado FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND id = ?").get(usuarioId, m.id);
+      if (atualContrato && !atualContrato.apagado) {
+        const anterior = ler(atualContrato);
+        const possuiConsumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).pacoteId === m.id);
+        if (possuiConsumo && ['clienteId', 'total', 'usadasMigradas', 'preco', 'contratadoEm', 'migradoDe'].some((campo) => anterior[campo] !== m.dados[campo])) {
+          throw new Error('dados de identidade e quantidade do contrato não podem mudar após consumo de sessões');
+        }
+      }
+    }
+    // IDs append-only são idempotentes apenas quando o conteúdo reenviado é igual.
+    // Reutilização com payload diferente é conflito explícito, nunca um descarte silencioso.
+    if (TIPOS_ACRESCIMO.has(m.tipo) && m.tipo !== 'estornosPacote') {
+      const existenteAppend = q('SELECT * FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
+      if (existenteAppend) {
+        if (existenteAppend.apagado) throw new Error('conflito de idempotência: ID append-only já encerrado');
+        const canonico = ler(existenteAppend);
+        const ordenar = (v) => Array.isArray(v) ? v.map(ordenar) : (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordenar(v[k])])) : v);
+        if (JSON.stringify(ordenar(canonico)) !== JSON.stringify(ordenar(m.dados))) {
+          throw new Error('conflito de idempotência: este ID já pertence a outro conteúdo');
+        }
+        return false;
+      }
+    }
     // Só aceita se for mais novo que o que já existe (último a editar vence).
     const atual = q('SELECT atualizado, dados, apagado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
     if (atual && atual.atualizado >= m.atualizado) return false;
@@ -555,6 +610,13 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const tiposLeitura = permissao ? permissao.leitura : TIPOS;
       db.exec('BEGIN IMMEDIATE');
       try {
+        // Revalida o lote já sob o lock de escrita: evita que outro processo altere
+        // saldos, sessões, vínculos ou regras entre a validação preliminar e o commit.
+        for (const m of mudancas) {
+          if (TIPOS_ACRESCIMO.has(m.tipo) && q('SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id)) continue;
+          const erroValidacao = validar(usuarioId, m, mudancas);
+          if (erroValidacao) throw Object.assign(new Error(erroValidacao), { item: m });
+        }
         let aceitos = 0;
         const resumo = {};
         for (let m of mudancas) {
