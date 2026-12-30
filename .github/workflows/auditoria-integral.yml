@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - security/auditoria-integral-2026-12
+      - fix/pos-merge-pr39
   pull_request:
     branches:
       - main
