@@ -245,7 +245,12 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       if (mesmoId) {
         if (mesmoId.apagado) throw new Error('ID de estorno já utilizado por um registro encerrado');
         const canonico = ler(mesmoId);
-        if (canonico.consumoId !== d.consumoId) throw new Error('conflito de idempotência: este ID já pertence a outro consumo');
+        if (canonico.consumoId !== d.consumoId || canonico.motivo !== d.motivo) {
+          throw new Error('conflito de idempotência: este ID já pertence a outro conteúdo');
+        }
+        if ((d.pacoteId && d.pacoteId !== canonico.pacoteId) || (d.clienteId && d.clienteId !== canonico.clienteId)) {
+          throw new Error('estorno não corresponde aos vínculos originais');
+        }
         return false;
       }
       const linhaConsumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.consumoId);
