@@ -541,6 +541,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
           if (Math.round((recebido + noLote) * 100) > Math.round(devido * 100)) return 'recebimento maior que o sinal do agendamento';
         }
       }
+    }
     if (m.tipo === 'estornos') {
       const d = m.dados;
       if (typeof d.recebimentoId !== 'string') return 'estorno sem recebimento original';
