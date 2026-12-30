@@ -619,6 +619,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         }
         let aceitos = 0;
         const resumo = {};
+        const canonicos = [];
         for (let m of mudancas) {
           const original = m;
           try {
@@ -656,7 +657,15 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
             }
           }
           const r = gravar(usuarioId, m, !!permissao);
-          if (r) { aceitos++; const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 }); k[r]++; }
+          if (r) {
+            aceitos++;
+            const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 });
+            k[r]++;
+          } else if (TIPOS_ACRESCIMO.has(m.tipo) && m.tipo !== 'estornosPacote') {
+            // Reenvio idempotente: retorna a versão persistida, sem contabilizar nova gravação.
+            const existenteAppend = q('SELECT * FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
+            if (existenteAppend && !existenteAppend.apagado) canonicos.push(linha(existenteAppend));
+          }
           } catch (e) {
             // Falha do próprio banco não é culpa do registro: derruba o pedido inteiro.
             if (e.code !== 'ERR_SQLITE_ERROR') e.item = original;
@@ -671,7 +680,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         const lote = linhas.slice(0, corte).map(linha);
         if (permissao) for (const m of lote) if (m.tipo === 'config' && !m.apagado) m.dados = ocultarParaEquipe(m.dados);
         const rev = mais ? lote[lote.length - 1].rev : q('SELECT rev FROM usuarios WHERE id = ?').get(usuarioId).rev;
-        return { rev, mais, aceitos, recusados, resumo, mudancas: lote };
+        return { rev, mais, aceitos, recusados, resumo, canonicos, mudancas: lote };
       } catch (e) {
         db.exec('ROLLBACK');
         throw e;
