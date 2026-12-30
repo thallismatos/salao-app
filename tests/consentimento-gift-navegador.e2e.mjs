@@ -169,6 +169,7 @@ ok('preço padrão é preenchido ao escolher o serviço');
 await p.evaluate(async () => { const db = await import('/src/db.js'); const d = new Date(); await db.salvar('agendamentos', { id: 'hojeag', clienteId: 'comaut', data: d.toLocaleDateString('sv-SE'), hora: '23:00', duracao: 60, servico: 'Corte', valor: 45, status: 'Agendado' }); });
 await p.evaluate(() => (location.hash = '#/inicio')); await p.reload(); await p.click('#btn-atender-agora');
 await p.waitForSelector('#valor-atendimento');
+await p.waitForFunction(() => document.querySelector('#cli')?.value === 'comaut');
 assert.equal(await p.inputValue('#cli'), 'comaut');
 ok('Atender agora abre o atendimento já preenchido');
 await p.evaluate(() => (location.hash = '#/inicio')); await p.click('#mais-kpis summary');
