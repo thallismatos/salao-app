@@ -52,8 +52,11 @@ A execução de auditoria encontrou uma vulnerabilidade moderada em `minimatch@1
 - Benchmark SQLite: sucesso, 50 mil registros; artefato publicado pelo workflow.
 - Gitleaks: sucesso, nenhum segredo detectado no intervalo examinado.
 - Auditoria npm: 1 moderada no conjunto completo (dev); 0 em produção.
-- Sincronização/persistência Node 22 e Node 26: sucesso no workflow de validação observado.
-- A suíte de domínio e a de publicação encontraram falhas nos testes recém-portados; as expectativas foram corrigidas. **É obrigatório aguardar uma nova execução integral no HEAD final**, incluindo Playwright, Node 22/26, cobertura e migração.
+- Gitleaks: nenhum segredo encontrado em 30 commits / aproximadamente 189 KB examinados.
+- Node 22 e Node 26: `npm ci`, verificação arquitetural, testes completos com cobertura e grupos isolados aprovados.
+- Playwright: todos os fluxos E2E aprovados em Node 22 e Node 26, incluindo estorno de pacote, replay canônico e atendimento imediato.
+- Benchmark SQLite: sucesso com 50 mil registros e artefato publicado.
+- CI de push e CI de PR concluídas com sucesso no HEAD `90be097cb2c76a9206892be9ddb10e9dd7f1730e` (30/12/2026).
 - Não declarar a PR pronta nem fazer merge enquanto os checks do HEAD final não estiverem verdes.
 
 ## Decisões que permanecem fora da integração automática
@@ -65,4 +68,4 @@ A execução de auditoria encontrou uma vulnerabilidade moderada em `minimatch@1
 
 ## Critério de conclusão
 
-A reconciliação funcional está portada para uma única branch candidata. A unificação só pode ser declarada concluída quando o HEAD atual passar `npm ci`, `npm run check`, `npm test`, cobertura, Playwright, testes de migração/recuperação e matriz Node 22/26, sem falha nem regressão financeira ou de dados.
+A reconciliação funcional está portada para uma única branch candidata. A unificação funcional está consolidada e validada no HEAD `90be097cb2c76a9206892be9ddb10e9dd7f1730e`: CI Node 22/26, cobertura, Playwright, migração/recuperação e benchmark passaram. A PR permanece Draft até revisão final e decisão sobre a vulnerabilidade moderada de desenvolvimento e o titular de `LICENSE`.
