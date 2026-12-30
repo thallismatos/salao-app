@@ -17,9 +17,12 @@ const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', '
 export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_Paulo' } = {}) {
   const cifra = criarCifra(chave);
   const db = new DatabaseSync(caminho);
+  // Instale o busy handler antes de solicitar WAL: processos que abrem o mesmo
+  // arquivo simultaneamente precisam aguardar o lock transitório de inicialização.
+  db.exec('PRAGMA busy_timeout = 5000;');
+  db.exec('PRAGMA journal_mode = WAL;');
   db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
+    PRAGMA foreign_keys = ON;
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS usuarios (
       id INTEGER PRIMARY KEY,
@@ -234,7 +237,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     }
     // IDs append-only são idempotentes apenas quando o conteúdo reenviado é igual.
     // Reutilização com payload diferente é conflito explícito, nunca um descarte silencioso.
-    if (TIPOS_ACRESCIMO.has(m.tipo) && m.tipo !== 'estornosPacote') {
+    if (TIPOS_ACRESCIMO.has(m.tipo)) {
       const existenteAppend = q('SELECT * FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
       if (existenteAppend) {
         if (existenteAppend.apagado) throw new Error('conflito de idempotência: ID append-only já encerrado');
@@ -661,7 +664,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
             aceitos++;
             const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 });
             k[r]++;
-          } else if (TIPOS_ACRESCIMO.has(m.tipo) && m.tipo !== 'estornosPacote') {
+          } else if (TIPOS_ACRESCIMO.has(m.tipo)) {
             // Reenvio idempotente: retorna a versão persistida, sem contabilizar nova gravação.
             const existenteAppend = q('SELECT * FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
             if (existenteAppend && !existenteAppend.apagado) canonicos.push(linha(existenteAppend));
