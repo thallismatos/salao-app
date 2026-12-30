@@ -752,3 +752,24 @@ test('funcionária recebe HTTP 403 ao tentar estornar consumo de pacote', async 
   assert.match(r.dados.erro, /somente a dona/i);
   await c.fechar();
 });
+
+
+test('funcionária não consegue marcar recebimento do sinal nem por chamada direta à API', async () => {
+  const { c, dona, func } = await comEquipe();
+  const agora = Date.now();
+  const r = await sync(c, func, [{
+    tipo: 'agendamentos', id: 'ag-sinal-func', atualizado: agora, apagado: false,
+    dados: {
+      id: 'ag-sinal-func', clienteId: 'c1', data: '2026-12-30', hora: '14:00',
+      duracao: 60, status: 'Agendado', sinal: 50, sinalRecebidoEm: agora,
+      sinalEstado: 'retido',
+    },
+  }]);
+  assert.equal(r.status, 200);
+  const salvo = (await sync(c, dona.token, [])).dados.mudancas.find((m) => m.id === 'ag-sinal-func');
+  assert.ok(salvo);
+  assert.equal(salvo.dados.sinal, undefined);
+  assert.equal(salvo.dados.sinalRecebidoEm, undefined);
+  assert.equal(salvo.dados.sinalEstado, undefined);
+  await c.fechar();
+});
