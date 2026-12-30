@@ -628,7 +628,8 @@ test('servidor impede excluir atendimento com recebimento e reduzir valor abaixo
     assert.throws(() => banco.sincronizar(usuarioId, 0, [{
       ...atendimento, atualizado: base + 3,
       dados: { ...atendimento.dados, valor: 10 },
-    }]), /valor do atendimento inferior ao total já recebido/);
+    }]), /atendimento com vínculo financeiro ou de agenda não permite alterar os dados do serviço/);
+    assert.equal(banco.lista(usuarioId, 'atendimentos')[0].valor, 100, 'valor original permanece preservado');
 
     const nota = banco.sincronizar(usuarioId, 0, [{
       ...atendimento, atualizado: base + 4,
