@@ -66,6 +66,6 @@ test('Compose aguarda o healthcheck do app antes de iniciar o Caddy', () => {
 });
 
 test('guia de publicação informa o mínimo Node 22.13 exigido pelo projeto', () => {
-  assert.match(ler('docs/10-guia-de-publicacao.md'), /Node 22\.13 ou mais novo/);
+  assert.match(ler('docs/10-guia-de-publicacao.md'), /Node(?:\.js)? 22\.13 ou mais novo/);
   assert.doesNotMatch(ler('docs/10-guia-de-publicacao.md'), /Node 22\.12 ou mais novo/);
 });
