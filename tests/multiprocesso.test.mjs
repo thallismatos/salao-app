@@ -120,9 +120,10 @@ test('reenvio após reinício do servidor não duplica uma mudança já persisti
     servidor = await iniciarServidor(dadosDir, porta2);
     const dbDiagnostico = new DatabaseSync(join(dadosDir, 'salao.db'));
     try {
-      const sessao = dbDiagnostico.prepare('SELECT hash, expira FROM sessoes').get();
-      assert.ok(sessao, 'sessão precisa permanecer persistida após reinício');
-      assert.equal(sessao.hash, createHash('sha256').update(token).digest('hex'), 'hash da sessão persistida deve corresponder ao token original');
+      const hashSessao = createHash('sha256').update(token).digest('hex');
+      const sessao = dbDiagnostico.prepare('SELECT s.hash, s.expira, u.id AS usuarioId FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.hash = ?').get(hashSessao);
+      assert.ok(sessao, 'sessão e usuário precisam permanecer persistidos após reinício');
+      assert.equal(sessao.hash, hashSessao, 'hash da sessão persistida deve corresponder ao token original');
       assert.ok(sessao.expira > Date.now(), 'sessão persistida não pode estar expirada');
     } finally {
       dbDiagnostico.close();
