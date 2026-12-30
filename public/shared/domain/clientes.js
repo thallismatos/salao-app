@@ -116,7 +116,8 @@ export const ESTADOS_RENOVACAO = ['ainda_nao_consultada', 'vai_renovar', 'nao_va
 export function saldoPacote(pacote, consumos = [], estornos = []) {
   const base = Math.max(0, Number(pacote.usadasMigradas ?? pacote.usadas) || 0);
   const consumidos = consumos.filter((c) => c.pacoteId === pacote.id).length;
-  const devolvidos = estornos.filter((e) => e.pacoteId === pacote.id).length;
+  // Estornos locais ainda pendentes não alteram o saldo confirmado até o servidor aceitá-los.
+  const devolvidos = estornos.filter((e) => e.pacoteId === pacote.id && e.sujo !== 1).length;
   return Math.max(0, (Number(pacote.total) || 0) - base - consumidos + devolvidos);
 }
 
