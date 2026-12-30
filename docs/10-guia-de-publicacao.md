@@ -36,7 +36,7 @@ Para automatizar a cópia diária, adicione ao `crontab -e` do servidor (ajuste 
 15 3 * * * docker run --rm -e RCLONE_CONFIG=/config/rclone/rclone.conf -v salao_backups:/backups:ro -v /root/.config/rclone:/config/rclone:ro rclone/rclone copy /backups remoto:salao-backups >> /var/log/salao-backup-offsite.log 2>&1
 ```
 
-Confira o log diariamente e teste a cópia com `rclone check`. A cada trimestre, restaure uma cópia baixada do remoto em outra pasta, conforme `docs/06`. O comando de cópia não apaga arquivos antigos no destino; aplique retenção no armazenamento remoto somente depois de confirmar que as cópias recentes e a chave `SALAO_CHAVE` estão preservadas.
+Confira o log diariamente e teste a cópia com `rclone check`. A cada trimestre, restaure uma cópia baixada do remoto em outra pasta, conforme [o guia de backup e continuidade](06-backup-e-continuidade.md). O comando de cópia não apaga arquivos antigos no destino; aplique retenção no armazenamento remoto somente depois de confirmar que as cópias recentes e a chave `SALAO_CHAVE` estão preservadas.
 
 ## Monitoramento
 - Crie um monitor gratuito (por exemplo UptimeRobot) para `https://seudominio/api/saude` com aviso por e-mail.
