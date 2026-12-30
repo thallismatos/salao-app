@@ -51,7 +51,7 @@ export function abrirEdicaoAtendimento(a) {
       { nome: 'nota', rotulo: 'Nota da cliente (1 a 5)', tipo: 'select', opcoes: NOTAS.map(([valor, rotulo]) => ({ valor, rotulo })), valor: String(a.nota || '') },
       { nome: 'comentario', rotulo: 'O que ela disse (opcional)', tipo: 'area', valor: a.comentario || '' },
     ],
-    rodape: h('div', { class: 'coluna' }, temVinculos ? h('p', { class: 'muted pequeno' }, 'Data, serviço, valor e forma de pagamento estão protegidos porque este atendimento possui recebimento, consumo de pacote ou vínculo com a agenda. Qualquer correção precisa preservar o histórico financeiro e do serviço.') : null, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para mudar isso, exclua e registre de novo.`) : null, botaoRecibo(a)),
+    rodape: h('div', { class: 'coluna' }, temVinculos ? h('p', { class: 'muted pequeno' }, 'Data, serviço, valor e forma de pagamento estão protegidos porque este atendimento possui recebimento, consumo de pacote ou vínculo com a agenda. Qualquer correção precisa preservar o histórico financeiro e do serviço.') : null, (a.creditoUsado || a.giftValor) ? h('p', { class: 'muted pequeno' }, `Neste atendimento: ${a.creditoUsado ? `crédito de ${fmtBRL(a.creditoUsado)}` : ''}${a.creditoUsado && a.giftValor ? ' e ' : ''}${a.giftValor ? `gift card de ${fmtBRL(a.giftValor)}` : ''}. Para corrigir, solicite à dona do salão uma correção que preserve o histórico financeiro.`) : null, botaoRecibo(a)),
     aoSalvar: async (v) => {
       const multi = a.itens?.length > 1;
       const valor = multi || temVinculos ? a.valor : parseValor(v.valor);
@@ -81,16 +81,8 @@ export function abrirEdicaoAtendimento(a) {
     },
     aoExcluir: ehDona() && !temVinculos ? async () => {
       const dono = clientePorId(a.clienteId);
-      const consumo = st.consumosPacote.find((x) => x.atendimentoId === a.id);
       const itens = [{ loja: 'atendimentos', obj: { ...a, apagado: true } }];
-      if (consumo) {
-        if (!st.estornosPacote.some((x) => x.consumoId === consumo.id)) {
-          itens.unshift({ loja: 'estornosPacote', obj: {
-            id: idEstorno(), clienteId: consumo.clienteId || a.clienteId, pacoteId: consumo.pacoteId,
-            consumoId: consumo.id, motivo: 'Atendimento desfeito pela dona', registradoEm: new Date().toISOString(),
-          } });
-        }
-      } else if (a.pacoteId && dono?.pacotes?.some((p) => p.id === a.pacoteId)) {
+      if (a.pacoteId && dono?.pacotes?.some((p) => p.id === a.pacoteId)) {
         itens.push({ loja: 'clientes', obj: { ...dono, pacotes: dono.pacotes.map((p) => (p.id === a.pacoteId ? { ...p, usadas: Math.max(0, (p.usadas || 0) - 1) } : p)) } });
       } else if (a.pacoteId) {
         aviso('Não foi possível desfazer: o consumo original do pacote não foi encontrado.');
