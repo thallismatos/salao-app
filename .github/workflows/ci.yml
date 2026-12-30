@@ -93,7 +93,7 @@ jobs:
       - name: Executar grupo
         run: node --no-warnings --test ${{ matrix.arquivos }}
 
-  # O teste de navegador (npm run e2e) precisa do Playwright; rode localmente antes de publicar.
+  # O job navegador-e2e instala Chromium, executa os fluxos e repete o teste intermitente.
 
   suite-completa:
     name: Suíte completa — npm test / Node ${{ matrix.node }}
