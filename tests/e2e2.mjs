@@ -195,7 +195,7 @@ const est = await p.evaluate(async () => { const m = await import('/src/domain.j
 assert.equal(est, 3);
 await p.evaluate(() => (location.hash = '#/caixa')); await p.waitForSelector('#cx-data');
 // R$ 90 do atendimento + R$ 70 recebidos do fiado + R$ 40 da venda de produtos.
-assert.match(await p.textContent('.coluna'), /Entradas: R\\$\\s?200,00/);
+assert.match(await p.textContent('.coluna'), /Entradas: R\$\s?200,00/);
 await p.click('.aba-menu'); await p.waitForSelector('#opcoes-cor');
 await p.click('#opcoes-cor >> text=Rosa'); assert.equal(await p.evaluate(() => document.documentElement.dataset.cor), 'rosa');
 
