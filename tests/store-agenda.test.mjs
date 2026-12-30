@@ -666,3 +666,26 @@ test('servidor impede excluir atendimento vinculado à agenda mesmo sem recebime
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('recebimento de saldo vinculado à agenda não é tratado como recebimento do sinal', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'saldo-agenda@exemplo.com', senha: 'hash', slug: 'saldo-agenda', salao: 'Saldo' });
+  const base = Date.now();
+  try {
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'agendamentos', id: 'ag-saldo', atualizado: base, apagado: false,
+      dados: { id: 'ag-saldo', clienteId: 'c1', data: '2026-12-30', hora: '12:00', duracao: 60, status: 'Agendado', sinal: 50 },
+    }]);
+    const resultado = banco.sincronizar(usuarioId, 0, [{
+      tipo: 'recebimentos', id: 'rec-saldo-ag', atualizado: base + 1, apagado: false,
+      dados: { id: 'rec-saldo-ag', agendamentoId: 'ag-saldo', valor: 80, metodo: 'PIX', data: '2026-12-30', origem: 'saldo-agendamento' },
+    }]);
+    assert.equal(resultado.aceitos, 1, 'saldo pode superar o valor do sinal sem ser classificado como sinal');
+    assert.equal(banco.lista(usuarioId, 'recebimentos')[0].origem, 'saldo-agendamento');
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
