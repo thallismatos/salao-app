@@ -235,10 +235,15 @@ export async function descartarPendente(loja, id) {
 export async function aplicarRemotos(mudancas, conta = nomeBanco, confirmados = [], canonicos = []) {
   const idsConfirmados = new Set(confirmados.map((m) => `${m.tipo}/${m.id}`));
   const idsCanonicos = new Set(canonicos.map((m) => `${m.tipo}/${m.id}`));
+  // Canonicais podem ser devolvidos fora da página de mudanças (por exemplo, quando
+  // um reenvio idempotente ocorre com a revisão do cliente já atualizada).
+  const porChave = new Map(mudancas.map((m) => [`${m.tipo}/${m.id}`, m]));
+  for (const m of canonicos) porChave.set(`${m.tipo}/${m.id}`, m);
+  const remotas = [...porChave.values()];
   const banco = await abrir(conta);
   let quantidade = 0;
   for (const tipo of LOJAS) {
-    const grupo = mudancas.filter((m) => m.tipo === tipo);
+    const grupo = remotas.filter((m) => m.tipo === tipo);
     if (!grupo.length) continue;
     await transacaoNoBanco(banco, tipo, 'readwrite', (t) => {
       const loja = t.objectStore(tipo);
