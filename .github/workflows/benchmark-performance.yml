@@ -1,0 +1,46 @@
+name: benchmark-performance
+
+on:
+  push:
+    branches:
+      - perf/benchmark-baseline
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'scripts/benchmark-performance.mjs'
+      - '.github/workflows/benchmark-performance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-performance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: SQLite — carga e exportação
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Executar benchmark reproduzível
+        env:
+          BENCH_REPETICOES: '10'
+          BENCH_AQUECIMENTO: '2'
+          BENCH_TAMANHOS: '1000,10000,50000'
+          BENCH_OUTPUT: benchmark-results.json
+        run: node --no-warnings scripts/benchmark-performance.mjs
+      - name: Publicar resultados
+        uses: actions/upload-artifact@v6
+        with:
+          name: benchmark-performance-${{ github.sha }}
+          path: benchmark-results.json
+          if-no-files-found: error
+          retention-days: 30
