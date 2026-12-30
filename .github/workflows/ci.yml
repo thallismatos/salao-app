@@ -135,8 +135,17 @@ jobs:
       - name: Executar fluxos ponta a ponta
         run: npm run e2e
       - name: Repetir teste intermitente de consentimento (5 execuções)
+        if: always()
         run: |
+          falhas=0
           for tentativa in 1 2 3 4 5; do
             echo "consentimento-gift-navegador — tentativa ${tentativa}/5"
-            node --no-warnings tests/consentimento-gift-navegador.e2e.mjs
+            if node --no-warnings tests/consentimento-gift-navegador.e2e.mjs; then
+              echo "RESULTADO tentativa ${tentativa}/5: APROVADO"
+            else
+              echo "RESULTADO tentativa ${tentativa}/5: REPROVADO"
+              falhas=$((falhas + 1))
+            fi
           done
+          echo "Falhas nas cinco repetições: ${falhas}/5"
+          test "${falhas}" -eq 0
