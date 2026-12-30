@@ -194,7 +194,8 @@ await p.click('dialog[open] button[type=submit]'); await p.waitForSelector('#ult
 const est = await p.evaluate(async () => { const m = await import('/src/domain.js'); const db = await import('/src/db.js'); const [pr] = await db.listar('produtos'); return m.estoqueAtual(pr, await db.listar('atendimentos'), await db.listar('vendas')); });
 assert.equal(est, 3);
 await p.evaluate(() => (location.hash = '#/caixa')); await p.waitForSelector('#cx-data');
-assert.match(await p.textContent('.coluna'), /Entradas: R\$\s?130,00/);
+// R$ 90 do atendimento + R$ 70 recebidos do fiado + R$ 40 da venda de produtos.
+assert.match(await p.textContent('.coluna'), /Entradas: R\\$\\s?200,00/);
 await p.click('.aba-menu'); await p.waitForSelector('#opcoes-cor');
 await p.click('#opcoes-cor >> text=Rosa'); assert.equal(await p.evaluate(() => document.documentElement.dataset.cor), 'rosa');
 
