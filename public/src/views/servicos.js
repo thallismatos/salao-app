@@ -1,6 +1,6 @@
 // Catálogo de serviços do salão (somente a dona): nome, duração e preço padrão. Alimenta agenda, atendimento, estoque e agendamento online.
 import { h, icone, formulario, aviso } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app } from '../estado.js';
 import { catalogoServicos, fmtBRL, parseValor, opcoesOnline } from '../domain.js';
 

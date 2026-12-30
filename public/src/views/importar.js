@@ -1,6 +1,6 @@
 // Importar contatos (seletor do celular, .vcf, .csv) e juntar clientes duplicadas. Somente a dona.
 import { h, janela, aviso, icone } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje } from '../estado.js';
 import { lerVcf, lerCsvContatos, classificarImportacao, novaClienteImportada, acharDuplicadas, mesclarClientes } from '../contatos.js';
 import { fmtData } from '../domain.js';

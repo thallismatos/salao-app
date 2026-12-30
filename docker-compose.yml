@@ -19,7 +19,9 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
-    depends_on: [app]
+    depends_on:
+      app:
+        condition: service_healthy
 volumes:
   dados:
   backups:

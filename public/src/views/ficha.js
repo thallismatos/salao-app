@@ -1,6 +1,6 @@
 // Ficha da cliente: preferências, cuidados (dado de saúde, só com autorização) e fotos de referência.
 import { h, formulario, janela, icone, aviso, avisoDesfazer } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje } from '../estado.js';
 import { novoId, fmtData } from '../domain.js';
 

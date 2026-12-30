@@ -98,7 +98,7 @@ test('revogação da cliente persiste mesmo com data futura e o link não pode r
   assert.ok(guardado.dados.consentimento.revogadoEm, 'a revogação precisa estar gravada no servidor');
   assert.equal((await c.chamar('GET', `/api/publico/cartao/${TOKEN}`)).dados.mensagensAtivas, false);
   // e o aparelho do salão, ainda com a versão antiga, não desfaz a revogação ao sincronizar
-  await sync(c, tk, [clienteComToken({ consentimento: { em: 'x', canal: 'salao' }, nome: 'Ana editada' }, futuro + 1000)]);
+  await sync(c, tk, [{ ...clienteComToken({ consentimento: { em: 'x', canal: 'salao' }, nome: 'Ana editada' }, futuro + 1000), titular: true }]);
   const depois = (await sync(c, tk, [])).dados.mudancas.find((m) => m.id === 'c1');
   assert.ok(depois.dados.consentimento.revogadoEm);
   assert.equal(depois.dados.nome, 'Ana editada');

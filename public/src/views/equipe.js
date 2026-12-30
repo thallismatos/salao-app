@@ -1,7 +1,7 @@
 import { h, icone, aviso, formulario } from '../ui.js';
-import * as sync from '../sync.js';
+import * as sync from '../servicos/sincronizacao.js';
 import { st } from '../estado.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { novoId } from '../domain.js';
 
 const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca entrou');

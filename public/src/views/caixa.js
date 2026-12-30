@@ -1,7 +1,8 @@
 // A receber (fiado) e fechamento do caixa do dia — somente a dona.
 import { h, icone, aviso, copiar, janela, formulario } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje , ehDona } from '../estado.js';
+import { idEstorno } from '../domain.js';
 import { FORMAS_RECEBER, aReceber, totalAReceber, valorLiquido, caixaDoDia, fmtBRL, fmtData, parseValor, diasEntre, linkWhatsApp, aceitaMensagens, motivoSemMensagem, fluxoDeCaixa, taxaFaltaRecente, novoId } from '../domain.js';
 
 let dia = null;
@@ -54,7 +55,7 @@ function estornar(r) {
       const motivo = String(v.motivo || '').trim();
       if (motivo.length < 3) throw new Error('Informe o motivo do estorno.');
       const registro = {
-        id: `est-rec-${r.id}-${novoId()}-${Math.round(valor * 100)}`,
+        id: idEstorno(),
         recebimentoId: r.id,
         atendimentoId: r.atendimentoId,
         agendamentoId: r.agendamentoId,

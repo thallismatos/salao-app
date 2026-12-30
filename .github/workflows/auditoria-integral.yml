@@ -1,0 +1,121 @@
+name: Auditoria integral — dependências e segredos
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - security/auditoria-integral-2026-12
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/auditoria-integral.yml"
+      - "**"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: auditoria-integral-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  npm-audit:
+    name: npm audit completo e produção
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout com histórico completo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Configurar Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Instalar exatamente o lockfile
+        run: npm ci
+      - name: Auditoria completa (inclui devDependencies)
+        id: audit-full
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > npm-audit-completo.json
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "npm audit completo terminou com código $code"
+          exit 0
+      - name: Auditoria somente produção
+        id: audit-prod
+        shell: bash
+        run: |
+          set +e
+          npm audit --omit=dev --json > npm-audit-producao.json
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "npm audit --omit=dev terminou com código $code"
+          exit 0
+      - name: Resumo legível das auditorias
+        if: always()
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          for (const [label, file] of [
+            ['Completa', 'npm-audit-completo.json'],
+            ['Produção', 'npm-audit-producao.json']
+          ]) {
+            if (!fs.existsSync(file)) {
+              console.log(`## ${label}: relatório não gerado`);
+              continue;
+            }
+            try {
+              const r = JSON.parse(fs.readFileSync(file, 'utf8'));
+              const v = r.metadata?.vulnerabilities ?? {};
+              console.log(`## ${label}`);
+              console.log(JSON.stringify({
+                total: v.total ?? null,
+                info: v.info ?? 0,
+                low: v.low ?? 0,
+                moderate: v.moderate ?? 0,
+                high: v.high ?? 0,
+                critical: v.critical ?? 0,
+                dependencies: r.metadata?.dependencies ?? null,
+                error: r.error ?? null
+              }, null, 2));
+            } catch (e) {
+              console.log(`Falha ao interpretar ${file}: ${e.message}`);
+            }
+          }
+          NODE
+      - name: Publicar relatórios npm
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-relatorios
+          path: |
+            npm-audit-completo.json
+            npm-audit-producao.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  secret-scanning:
+    name: Gitleaks — histórico Git completo
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout de todas as refs e histórico
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Examinar segredos no histórico
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "true"
+          GITLEAKS_ENABLE_SUMMARY: "true"
+          GITLEAKS_REDACT: "true"

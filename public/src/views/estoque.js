@@ -1,6 +1,6 @@
 // Estoque básico + ficha técnica dos serviços + lucro por serviço (somente a dona).
 import { h, formulario, janela, icone, aviso } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje } from '../estado.js';
 import { FORMAS_RECEBER, fmtData, SERVICOS, fmtBRL, parseValor, novoId, estoqueAtual, estoqueBaixo, lucroPorServico, rotuloMes , servicosDoSalao } from '../domain.js';
 import { mesSel, seletorMes } from './mes.js';

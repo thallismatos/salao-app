@@ -100,8 +100,8 @@ export function alertasSalao() {
   }
   const amanha = aConfirmar(st.agendamentos, somarDias(h, 1)).length;
   if (amanha) add('info', `${n(amanha, 'horário', 'horários')} de amanhã sem confirmar`, 'Peça a confirmação por WhatsApp para evitar faltas.', '#/lembretes', 'chat');
-  const pk = moduloAtivo(st.regras, 'pacotes') ? pacotesAtencao(st.clientes, h) : { vencendo: [], acabando: [] };
-  if (pk.vencendo.length) add('aviso', n(pk.vencendo.length, 'pacote vencendo', 'pacotes vencendo'), `${pk.vencendo.slice(0, 2).map(({ c, p }) => `${c.nome.split(' ')[0]} (${p.total - (p.usadas || 0)} sobrando)`).join(', ')}. Chame para usar antes de vencer.`, `#/cliente/${pk.vencendo[0].c.id}`, 'caixa');
+  const pk = moduloAtivo(st.regras, 'pacotes') ? pacotesAtencao(st.clientes, h, st.contratosPacote, st.consumosPacote, st.estornosPacote) : { vencendo: [], acabando: [] };
+  if (pk.vencendo.length) add('aviso', n(pk.vencendo.length, 'pacote vencendo', 'pacotes vencendo'), `${pk.vencendo.slice(0, 2).map(({ c, restante }) => `${c.nome.split(' ')[0]} (${restante} sobrando)`).join(', ')}. Chame para usar antes de vencer.`, `#/cliente/${pk.vencendo[0].c.id}`, 'caixa');
   if (pk.acabando.length) add('info', n(pk.acabando.length, 'pacote na última sessão', 'pacotes na última sessão'), `${pk.acabando.slice(0, 3).map(({ c }) => c.nome.split(' ')[0]).join(', ')}. Boa hora de oferecer a renovação.`, `#/cliente/${pk.acabando[0].c.id}`, 'caixa');
   const baixas = !moduloAtivo(st.regras, 'avaliacao') ? [] : st.atendimentos.filter((a) => a.nota && a.nota <= 2 && a.data >= somarDias(h, -14));
   if (baixas.length) {

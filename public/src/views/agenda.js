@@ -1,5 +1,5 @@
 import { h, formulario, janela, icone, aviso, avisoDesfazer } from '../ui.js';
-import * as db from '../db.js';
+import * as db from '../servicos/persistencia.js';
 import { st, app, hoje, clientePorId, porNome, ehDona, linkHorario } from '../estado.js';
 import { resumoPreferencias } from './ficha.js';
 import { abrirEspera, avisarVaga, sairDaEspera } from './espera.js';
@@ -8,6 +8,7 @@ import {
   mensagemConfirmacao, mensagemCancelamento, mensagemProximo, quando, fmtData, proximoAgendamento, inicioSemana, resumoAgenda, aConfirmar, aceitaMensagens, telefoneWhatsApp, tokenSeguro,
   bloqueiosDoDia, choqueBloqueio, calendarioMes, feriadosNacionais, moduloAtivo, servicosDoSalao, antecedenciaCancelamento } from '../domain.js';
 import { dadosDaRecusa } from '../domain/agenda.js';
+import { pacoteDentroValidade, saldoPacote } from '../domain.js';
 
 let diaSel = null;
 const visiveis = () => (profSel ? st.agendamentos.filter((a) => a.profissionalId === profSel) : st.agendamentos);
@@ -112,11 +113,11 @@ async function mudarStatus(ag, status) {
     }
   }
   if (status === 'Faltou') {
-    const elegivel = st.contratosPacote.find((p) => p.clienteId === ag.clienteId && (p.validadeEm || p.validade) >= hoje() && p.total > st.consumosPacote.filter((x) => x.pacoteId === p.id).length + st.estornosPacote.filter((x) => x.pacoteId === p.id).length);
+    const elegivel = st.contratosPacote.find((p) => p.clienteId === ag.clienteId && p.estadoVencimento !== 'encerrado_com_perda' && pacoteDentroValidade(p, hoje()) && saldoPacote(p, st.consumosPacote, st.estornosPacote) > 0);
     if (elegivel) novo = { ...novo, pacoteFaltaEstado: 'aguardando_decisao', pacoteFaltaPacoteId: elegivel.id };
   }
   await db.salvar('agendamentos', novo);
-  if (['Cancelado', 'Faltou'].includes(status) && ag.data >= hoje() && moduloAtivo(st.regras, 'espera')) avisarVaga(ag);
+  if (['Cancelado', 'Faltou'].includes(status) && ag.data >= hoje() && moduloAtivo(st.regras, 'espera')) avisarVaga(ag, abrirAgendamento);
 }
 
 function abrirCancelamento(ag) {
@@ -548,7 +549,7 @@ export function vAgenda() {
     h('select', { id: 'filtro-prof', onchange: (e) => { profSel = e.target.value; app.render(); } },
       h('option', { value: '' }, 'Todas'), profissionais().map((p) => h('option', { value: p.id, selected: p.id === profSel }, p.nome))));
   const nEspera = st.clientes.filter((c) => c.espera).length;
-  const btEspera = moduloAtivo(st.regras, 'espera') && h('button', { id: 'btn-espera', class: 'sec pequeno', onclick: abrirEspera }, `Lista de espera${nEspera ? ` (${nEspera})` : ''}`);
+  const btEspera = moduloAtivo(st.regras, 'espera') && h('button', { id: 'btn-espera', class: 'sec pequeno', onclick: () => abrirEspera(abrirAgendamento) }, `Lista de espera${nEspera ? ` (${nEspera})` : ''}`);
   const btBloq = ehDona() && h('button', { id: 'btn-bloqueios', class: 'sec pequeno', onclick: gerenciarBloqueios }, 'Bloqueios');
   const topo = [alternador, filtroProf, btEspera, btBloq,
     nAmanha > 0 && h('button', { id: 'btn-confirmar-amanha', class: 'sec', onclick: confirmarAmanha }, icone('chat', 18), `Confirmar amanhã (${nAmanha})`)];

@@ -1,40 +1,27 @@
+import { dataCivilISO, validadeCivilISO } from '../public/shared/domain/datas.js';
 // Banco de dados do servidor (SQLite embutido no Node 22: node:sqlite).
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { criarCifra } from './cripto.js';
 
-export const TIPOS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'];
+import { TIPOS, TIPOS_ACRESCIMO, ocultarParaEquipe, protegerCamposDaDona } from './store/politicas.js';
+export { TIPOS };
 const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
 const LIMITE_DADOS = 20_000; // bytes por registro
 const LIMITE_FOTO = 160_000; // fotos (JPEG em base64) são maiores
 const LIMITE_PAGINA_BYTES = 3_000_000; // tamanho aproximado de cada resposta de sincronização
 export const MAX_MUDANCAS = 500;
 const PAGINA = 2000;
-const TIPOS_ACRESCIMO = new Set(['recebimentos', 'estornos', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao']);
 const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', 'Transferência', 'Outro']);
-
-/** A funcionária recebe as regras sem a meta de faturamento e sem o percentual de comissão. */
-export function ocultarParaEquipe(regras) {
-  const { meta, fixas, ...resto } = regras;
-  if (Array.isArray(resto.profissionais)) resto.profissionais = resto.profissionais.map(({ comissao, ...p }) => p);
-  return resto;
-}
-
-/** Campos que só a dona altera: em registro existente vale o do servidor; em registro novo são descartados. */
-const SO_DONA = { clientes: ['bloqueioOnline', 'importada', 'pacotes'], agendamentos: ['sinal', 'sinalRecebidoEm', 'sinalEstado', 'sinalDecisao', 'cancelamentoFinanceiro', 'politicaSinal'] };
-function protegerCamposDaDona(m, existente) {
-  for (const campo of SO_DONA[m.tipo] || []) {
-    if (existente && existente[campo] !== undefined) m.dados[campo] = existente[campo];
-    else delete m.dados[campo];
-  }
-}
 
 export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_Paulo' } = {}) {
   const cifra = criarCifra(chave);
   const db = new DatabaseSync(caminho);
+  // Instale o busy handler antes de solicitar WAL: processos que abrem o mesmo
+  // arquivo simultaneamente precisam aguardar o lock transitório de inicialização.
+  db.exec('PRAGMA busy_timeout = 5000;');
+  db.exec('PRAGMA journal_mode = WAL;');
   db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS usuarios (
       id INTEGER PRIMARY KEY,
@@ -85,17 +72,22 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     );
     CREATE INDEX IF NOT EXISTS idx_funcionarios ON funcionarios (usuario_id);
   `);
-  for (const alter of [
-    'ALTER TABLE usuarios ADD COLUMN codigo TEXT',
-    'ALTER TABLE usuarios ADD COLUMN aceite_em TEXT',
-    'ALTER TABLE usuarios ADD COLUMN aceite_versao TEXT',
-    'ALTER TABLE registros ADD COLUMN token TEXT',
-    'ALTER TABLE usuarios ADD COLUMN totp_segredo TEXT',
-    'ALTER TABLE usuarios ADD COLUMN totp_ativo INTEGER NOT NULL DEFAULT 0',
-    'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT',
-    'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0',
-    'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE',
-  ]) { try { db.exec(alter); } catch { /* coluna já existe */ } }
+  // Migrações incrementais: só pula uma coluna quando ela realmente existe.
+  // Qualquer outro erro de schema deve interromper a inicialização, não ser ocultado.
+  for (const [tabela, coluna, alter] of [
+    ['usuarios', 'codigo', 'ALTER TABLE usuarios ADD COLUMN codigo TEXT'],
+    ['usuarios', 'aceite_em', 'ALTER TABLE usuarios ADD COLUMN aceite_em TEXT'],
+    ['usuarios', 'aceite_versao', 'ALTER TABLE usuarios ADD COLUMN aceite_versao TEXT'],
+    ['registros', 'token', 'ALTER TABLE registros ADD COLUMN token TEXT'],
+    ['usuarios', 'totp_segredo', 'ALTER TABLE usuarios ADD COLUMN totp_segredo TEXT'],
+    ['usuarios', 'totp_ativo', 'ALTER TABLE usuarios ADD COLUMN totp_ativo INTEGER NOT NULL DEFAULT 0'],
+    ['usuarios', 'totp_reserva', 'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT'],
+    ['usuarios', 'totp_ultimo', 'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0'],
+    ['sessoes', 'funcionario_id', 'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE'],
+  ]) {
+    const existentes = db.prepare(`PRAGMA table_info(${tabela})`).all();
+    if (!existentes.some((item) => item.name === coluna)) db.exec(alter);
+  }
   db.exec("CREATE INDEX IF NOT EXISTS idx_registros_token ON registros (tipo, token) WHERE token IS NOT NULL");
 
   const q = (sql) => db.prepare(sql);
@@ -140,16 +132,24 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 
-  // Migrações de privacidade: apagados não guardam dados pessoais; token ganha coluna própria; criptografa o que ainda está em texto puro.
-  q("UPDATE registros SET dados = '{}', token = NULL WHERE apagado = 1 AND dados != '{}'").run();
-  for (const r of q("SELECT usuario_id, tipo, id, dados FROM registros WHERE apagado = 0 AND (token IS NULL AND tipo IN ('clientes','presentes') OR (? = 1 AND dados NOT LIKE 'v1:%'))").all(cifra.ativa ? 1 : 0)) {
-    const d = JSON.parse(cifra.decifrar(r.dados));
-    q('UPDATE registros SET dados = ?, token = ? WHERE usuario_id = ? AND tipo = ? AND id = ?')
-      .run(cifra.cifrar(JSON.stringify(d)), TOKENS.includes(r.tipo) && d.token ? hashToken(d.token) : null, r.usuario_id, r.tipo, r.id);
-  }
-  // Bancos antigos guardavam o token em texto puro: converte para hash.
-  for (const r of q("SELECT usuario_id, tipo, id, token FROM registros WHERE token IS NOT NULL AND token NOT LIKE 'h1:%'").all()) {
-    q('UPDATE registros SET token = ? WHERE usuario_id = ? AND tipo = ? AND id = ?').run(hashToken(r.token), r.usuario_id, r.tipo, r.id);
+  // Migrações de privacidade formam uma única unidade: ou todas as lápides,
+  // cifras e hashes são aplicados, ou nenhuma alteração fica persistida.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    q("UPDATE registros SET dados = '{}', token = NULL WHERE apagado = 1 AND dados != '{}'").run();
+    for (const r of q("SELECT usuario_id, tipo, id, dados FROM registros WHERE apagado = 0 AND (token IS NULL AND tipo IN ('clientes','presentes') OR (? = 1 AND dados NOT LIKE 'v1:%'))").all(cifra.ativa ? 1 : 0)) {
+      const d = JSON.parse(cifra.decifrar(r.dados));
+      q('UPDATE registros SET dados = ?, token = ? WHERE usuario_id = ? AND tipo = ? AND id = ?')
+        .run(cifra.cifrar(JSON.stringify(d)), TOKENS.includes(r.tipo) && d.token ? hashToken(d.token) : null, r.usuario_id, r.tipo, r.id);
+    }
+    // Bancos antigos guardavam o token em texto puro: converte para hash.
+    for (const r of q("SELECT usuario_id, tipo, id, token FROM registros WHERE token IS NOT NULL AND token NOT LIKE 'h1:%'").all()) {
+      q('UPDATE registros SET token = ? WHERE usuario_id = ? AND tipo = ? AND id = ?').run(hashToken(r.token), r.usuario_id, r.tipo, r.id);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
   }
 
   /** Campos que só o servidor/a titular podem definir: o app do salão não pode desfazê-los sem querer. */
@@ -163,6 +163,13 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const tem = new Set(pedidos.map((p) => p.id));
       m.dados.pedidos = [...pedidos, ...existente.pedidos.filter((p) => !tem.has(p.id))].slice(-20);
     }
+  }
+
+  function hojeNoFuso() {
+    const partes = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: fusoHorario, year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date()).filter((p) => p.type !== 'literal').map((p) => [p.type, p.value]));
+    return `${partes.year}-${partes.month}-${partes.day}`;
   }
 
   function instanteLocal(data, hora) {
@@ -186,6 +193,61 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
   }
 
   function gravar(usuarioId, m, porEquipe = false) {
+    // Protege o histórico de pacotes dentro da mesma transação de escrita.
+    // A interface também bloqueia essas operações, mas a regra real é do servidor.
+    if (m.tipo === 'clientes') {
+      const existente = q("SELECT dados, apagado FROM registros WHERE usuario_id = ? AND tipo = 'clientes' AND id = ?").get(usuarioId, m.id);
+      if (existente && !existente.apagado) {
+        const anterior = ler(existente);
+        const contratos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND apagado = 0").all(usuarioId).map(ler);
+        const consumos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId).map(ler);
+        const estornos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId).map(ler);
+        const temHistorico = contratos.some((p) => p.clienteId === m.id)
+          || consumos.some((x) => x.clienteId === m.id)
+          || estornos.some((x) => x.clienteId === m.id);
+        if (m.apagado && ((anterior.pacotes || []).length || temHistorico)) {
+          throw new Error('cliente possui histórico de pacotes; exclusão bloqueada para preservar contratos, consumos e estornos');
+        }
+        if (!m.apagado) {
+          const idsNovos = new Set((m.dados.pacotes || []).map((p) => p.id));
+          for (const legado of anterior.pacotes || []) {
+            if (idsNovos.has(legado.id)) continue;
+            const migrado = contratos.some((p) => p.clienteId === m.id && p.migradoDe === legado.id);
+            const consumido = (Number(legado.usadas) || 0) > 0
+              || consumos.some((x) => x.pacoteId === legado.id && x.clienteId === m.id);
+            if (migrado || consumido) {
+              throw new Error('pacote legado possui histórico ou contrato migrado; remoção bloqueada');
+            }
+          }
+        }
+      }
+    }
+    if (m.tipo === 'contratosPacote') {
+      if (m.apagado) throw new Error('contrato de pacote não pode ser excluído; encerre-o preservando o histórico');
+      const atualContrato = q("SELECT dados, apagado FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND id = ?").get(usuarioId, m.id);
+      if (atualContrato && !atualContrato.apagado) {
+        const anterior = ler(atualContrato);
+        const possuiConsumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).pacoteId === m.id);
+        if (possuiConsumo && ['clienteId', 'total', 'usadasMigradas', 'preco', 'contratadoEm', 'migradoDe'].some((campo) => anterior[campo] !== m.dados[campo])) {
+          throw new Error('dados de identidade e quantidade do contrato não podem mudar após consumo de sessões');
+        }
+      }
+    }
+    // IDs append-only são idempotentes apenas quando o conteúdo reenviado é igual.
+    // Reutilização com payload diferente é conflito explícito, nunca um descarte silencioso.
+    if (TIPOS_ACRESCIMO.has(m.tipo)) {
+      const existenteAppend = q('SELECT * FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
+      if (existenteAppend) {
+        if (existenteAppend.apagado) throw new Error('conflito de idempotência: ID append-only já encerrado');
+        const canonico = ler(existenteAppend);
+        const ordenar = (v) => Array.isArray(v) ? v.map(ordenar) : (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordenar(v[k])])) : v);
+        if (JSON.stringify(ordenar(canonico)) !== JSON.stringify(ordenar(m.dados))) {
+          throw new Error('conflito de idempotência: este ID já pertence a outro conteúdo');
+        }
+        return false;
+      }
+    }
     // Só aceita se for mais novo que o que já existe (último a editar vence).
     const atual = q('SELECT atualizado, dados, apagado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
     if (atual && atual.atualizado >= m.atualizado) return false;
@@ -412,7 +474,9 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const d = m.dados;
       if (!['4', '6'].includes(String(d.total)) && !(Number(d.total) >= 1 && Number(d.total) <= 60)) return 'quantidade de pacote inválida';
       if (!Number.isFinite(d.preco) || (d.preco < 0) || (!d.migradoDe && d.preco <= 0)) return 'preço do pacote inválido';
-      if (!/^\d{4}-\d{2}-\d{2}/.test(d.contratadoEm || '') || !/^\d{4}-\d{2}-\d{2}/.test(d.validade || '') && !d.validadeEm) return 'datas do pacote inválidas';
+      if (!dataCivilISO(d.contratadoEm) || !validadeCivilISO(d)) return 'datas do pacote inválidas';
+      const usadasMigradas = d.usadasMigradas == null ? 0 : Number(d.usadasMigradas);
+      if (!Number.isInteger(usadasMigradas) || usadasMigradas < 0 || usadasMigradas > Number(d.total)) return 'sessões migradas inválidas';
     }
     if (m.tipo === 'consumosPacote') {
       const d = m.dados;
@@ -421,15 +485,15 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const novoContrato = mudancasDoLote.find((x) => x.tipo === 'contratosPacote' && x.id === d.pacoteId);
       if (!contrato && !novoContrato) return 'pacote do consumo não encontrado';
       const p = contrato ? ler(contrato) : novoContrato.dados;
-      const validade = p.validadeEm || p.validade;
-      if (validade && !p.validadeAnterior && (validade.length === 10 ? `${validade}T23:59:59.999Z` : validade) < new Date().toISOString() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
+      const validade = validadeCivilISO(p);
+      if (validade && !p.validadeAnterior && validade < hojeNoFuso() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
       const gravados = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
         .map((r) => ({ ...ler(r), id: r.id })).filter((r) => r.pacoteId === d.pacoteId && r.tipo !== 'estorno');
       const estornos = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId).map((r) => ler(r)).filter((r) => r.pacoteId === d.pacoteId);
       const doLote = mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && x.dados?.pacoteId === d.pacoteId);
       // Cada consumo conta uma vez, mesmo repetido no lote ou já gravado. O total já inclui o que está sendo validado.
       const usados = new Set([...gravados.map((r) => r.id), ...doLote.map((x) => x.id)]).size;
-      if (usados - estornos.length > (Number(p.total) || 0)) return 'pacote sem sessão disponível';
+      if ((Number(p.usadasMigradas) || 0) + usados - estornos.length > (Number(p.total) || 0)) return 'pacote sem sessão disponível';
       if (new Set(doLote.filter((x) => x.dados?.atendimentoId === d.atendimentoId).map((x) => x.id)).size > 1) return 'consumo duplicado no lote';
       if (gravados.some((r) => r.atendimentoId === d.atendimentoId && r.id !== m.id)) return 'este atendimento já consumiu o pacote';
     }
@@ -438,6 +502,12 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       if (typeof d.consumoId !== 'string' || typeof d.motivo !== 'string' || d.motivo.trim().length < 3) return 'estorno de pacote inválido';
       const consumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.consumoId);
       if (!consumo) return 'consumo original não encontrado';
+      const original = ler(consumo);
+      if (typeof d.pacoteId !== 'string' || d.pacoteId !== original.pacoteId || (d.clienteId && d.clienteId !== original.clienteId)) return 'estorno não pertence ao pacote original';
+      const existentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId)
+        .map((r) => ({ id: r.id, ...ler(r) }));
+      const duplicadoNoLote = mudancasDoLote.some((x) => x.tipo === 'estornosPacote' && x.dados?.consumoId === d.consumoId && x.id !== m.id);
+      if (existentes.some((x) => x.consumoId === d.consumoId && x.id !== m.id) || duplicadoNoLote) return 'consumo já estornado';
     }
     if (m.tipo === 'intencoesRenovacao') {
       const d = m.dados;
@@ -542,8 +612,16 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const tiposLeitura = permissao ? permissao.leitura : TIPOS;
       db.exec('BEGIN IMMEDIATE');
       try {
+        // Revalida o lote já sob o lock de escrita: evita que outro processo altere
+        // saldos, sessões, vínculos ou regras entre a validação preliminar e o commit.
+        for (const m of mudancas) {
+          if (TIPOS_ACRESCIMO.has(m.tipo) && q('SELECT 1 FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id)) continue;
+          const erroValidacao = validar(usuarioId, m, mudancas);
+          if (erroValidacao) throw Object.assign(new Error(erroValidacao), { item: m });
+        }
         let aceitos = 0;
         const resumo = {};
+        const canonicos = [];
         for (let m of mudancas) {
           const original = m;
           try {
@@ -581,7 +659,15 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
             }
           }
           const r = gravar(usuarioId, m, !!permissao);
-          if (r) { aceitos++; const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 }); k[r]++; }
+          if (r) {
+            aceitos++;
+            const k = (resumo[m.tipo] ||= { novo: 0, alterado: 0, apagado: 0 });
+            k[r]++;
+          } else if (TIPOS_ACRESCIMO.has(m.tipo)) {
+            // Reenvio idempotente: retorna a versão persistida, sem contabilizar nova gravação.
+            const existenteAppend = q('SELECT * FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
+            if (existenteAppend && !existenteAppend.apagado) canonicos.push(linha(existenteAppend));
+          }
           } catch (e) {
             // Falha do próprio banco não é culpa do registro: derruba o pedido inteiro.
             if (e.code !== 'ERR_SQLITE_ERROR') e.item = original;
@@ -596,7 +682,7 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         const lote = linhas.slice(0, corte).map(linha);
         if (permissao) for (const m of lote) if (m.tipo === 'config' && !m.apagado) m.dados = ocultarParaEquipe(m.dados);
         const rev = mais ? lote[lote.length - 1].rev : q('SELECT rev FROM usuarios WHERE id = ?').get(usuarioId).rev;
-        return { rev, mais, aceitos, recusados, resumo, mudancas: lote };
+        return { rev, mais, aceitos, recusados, resumo, canonicos, mudancas: lote };
       } catch (e) {
         db.exec('ROLLBACK');
         throw e;

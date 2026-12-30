@@ -71,3 +71,67 @@ test('CSV de receitas para o contador', () => {
     '2026-12-23;Mão;30,00;0,00;30,00;Pacote',
   ]);
 });
+
+
+test('KPIs do negócio conciliam receita por hora, ocupação, retorno e custo fixo', () => {
+  const ats = [
+    { id: 'a1', data: '2026-12-02', clienteId: 'c1', valor: 100, creditoUsado: 10 },
+    { id: 'a2', data: '2026-12-03', clienteId: 'c2', valor: 50 },
+    { id: 'ant', data: '2026-11-20', clienteId: 'c1', valor: 80 },
+  ];
+  const ags = [
+    { id: 'g1', data: '2026-12-02', status: 'Concluído', atendimentoId: 'a1', duracao: 60 },
+    { id: 'g2', data: '2026-12-03', status: 'Confirmado', duracao: 60 },
+    { id: 'g3', data: '2026-12-11', status: 'Confirmado', duracao: 120 },
+    { id: 'g4', data: '2026-12-04', status: 'Cancelado', duracao: 60 },
+  ];
+  const clientes = [
+    { id: 'c1', cadastro: '2026-12-01' },
+    { id: 'c2', cadastro: '2026-12-02', indicadaPor: 'c1' },
+    { id: 'c3', cadastro: '2026-11-01' },
+  ];
+  const k = d.kpisNegocio('2026-12', {
+    atendimentos: ats,
+    gastos: [
+      { data: '2026-12-02', valor: 20, tipo: 'Fixo' },
+      { data: '2026-12-03', valor: 10, tipo: 'Variável' },
+    ],
+    agendamentos: ags,
+    clientes,
+    regras: { online: { dias: [2, 3, 4], inicio: '09:00', fim: '10:00' } },
+    hoje: '2026-12-10',
+  });
+
+  assert.deepEqual(
+    [k.ticket, k.atendimentos, k.equilibrio, k.equilibrioPct],
+    [75, 2, 1, 2],
+  );
+  assert.equal(k.receitaPorHora, 90, 'considera apenas atendimento concluído vinculado ao agendamento');
+  assert.equal(k.ocupacao, 1 / 3, 'considera expediente até hoje e ignora cancelados e datas futuras');
+  assert.deepEqual([k.clientesAtendidas, k.clientesQueVoltaram, k.taxaRetorno], [2, 1, 0.5]);
+  assert.deepEqual([k.novas, k.indicacoes, k.totalClientes], [2, 1, 3]);
+  assert.equal(k.custoFixoPct, 20 / 140);
+  assert.equal(k.porDiaSemana.reduce((s, x) => s + x.valor, 0), 140);
+});
+
+
+test('despesas fixas respeitam vencimento, limite do mês e prevenção de duplicidade', () => {
+  const fixas = [
+    { id: 'aluguel', descricao: 'Aluguel', categoria: 'Aluguel', valor: 900, dia: 5, ultimoMes: '2026-11' },
+    { id: 'internet', descricao: 'Internet', valor: 100, dia: 31, ultimoMes: '2026-11' },
+    { id: 'ja-lancada', valor: 80, dia: 1, ultimoMes: '2026-12' },
+    { id: 'inativa', valor: 50, dia: 1, ativo: false },
+  ];
+
+  assert.deepEqual(d.fixasParaLancar(fixas, '2026-12-04'), []);
+  const noVencimento = d.fixasParaLancar(fixas, '2026-12-05');
+  assert.equal(noVencimento.length, 1);
+  assert.deepEqual(
+    [noVencimento[0].fixaId, noVencimento[0].gasto.id, noVencimento[0].gasto.data, noVencimento[0].gasto.valor, noVencimento[0].gasto.tipo],
+    ['aluguel', 'fx-aluguel-2026-12', '2026-12-05', 900, 'Fixo'],
+  );
+
+  assert.deepEqual(d.fixasParaLancar(fixas, '2026-12-27').map((x) => x.fixaId), ['aluguel']);
+  assert.deepEqual(d.fixasParaLancar(fixas, '2026-12-28').map((x) => x.fixaId), ['aluguel', 'internet']);
+  assert.equal(d.totalFixas(fixas), 1080);
+});

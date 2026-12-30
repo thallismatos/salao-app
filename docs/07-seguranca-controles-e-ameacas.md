@@ -22,7 +22,7 @@
 | Monitoramento | `/api/saude`, `/api/metricas` (com token), alertas por webhook | idem |
 | Backups | Automáticos e rotacionados | docs/06 |
 | Administração | Sem painel web; scripts locais no servidor | `scripts/admin.mjs` |
-| Dependências | Nenhuma de terceiros; Node fixado em `.nvmrc`/`engines`; imagem Docker com versão | `package.json`, `Dockerfile` |
+| Dependências | Sem dependências de produção de terceiros declaradas; ferramentas de desenvolvimento listadas em `package.json`; requisito Node em `.nvmrc`/`engines` e imagem Docker baseada em Node | `package.json`, `Dockerfile`, `package-lock.json` |
 
 ## Ameaças consideradas
 | Ameaça | Mitigação | Risco restante |

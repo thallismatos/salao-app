@@ -14,6 +14,14 @@ export function criarHandlerSincronizacao(ctx) {
       throw new ErroHttp(400, 'Pedido de sincronização inválido');
     }
 
+    // `titular` é um marcador interno para operações executadas pelo servidor.
+    // Nunca aceite esse privilégio dentro de um payload HTTP autenticado.
+    const mudancasSeguras = mudancas.map((m) => {
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return m;
+      const { titular: _titularNaoConfiavel, ...segura } = m;
+      return segura;
+    });
+
     expirarPedidos(usuario.id);
 
     let resultado;
@@ -21,7 +29,7 @@ export function criarHandlerSincronizacao(ctx) {
       resultado = banco.sincronizar(
         usuario.id,
         desde,
-        mudancas,
+        mudancasSeguras,
         usuario.func ? PERMISSAO_FUNCIONARIA : null,
         // Apps antigos tratam tudo o que foi enviado como aceito: para eles o lote continua sendo tudo ou nada.
         { parcial: aceitaParcial === true },

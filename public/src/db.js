@@ -1,7 +1,7 @@
 // Armazenamento local (IndexedDB) com marcas para sincronizar com o servidor.
 // Cada registro guarda `atualizado` (quando mudou), `apagado` (exclusão) e `sujo` (ainda não enviado).
 
-import { dadosDaRecusa } from './domain/agenda.js';
+import { dadosDaRecusa } from '../shared/recusa.js';
 
 export const LOJAS = ['clientes', 'atendimentos', 'gastos', 'agendamentos', 'presentes', 'config', 'produtos', 'fotos', 'vendas', 'recebimentos', 'estornos', 'contratosPacote', 'consumosPacote', 'estornosPacote', 'intencoesRenovacao'];
 let nomeBanco = null;
@@ -107,6 +107,28 @@ export async function salvar(loja, obj) {
   return r;
 }
 
+/** Grava vários registros em lojas diferentes numa única transação atômica. */
+export async function salvarLote(itens) {
+  if (!Array.isArray(itens) || !itens.length) throw new Error('Lote de gravação vazio.');
+  const chaves = new Set();
+  for (const item of itens) {
+    if (!item || !LOJAS.includes(item.loja) || !item.obj || typeof item.obj.id !== 'string' || !item.obj.id.trim()) {
+      throw new Error('Registro inválido no lote de gravação.');
+    }
+    const chave = `${item.loja}:${item.obj.id}`;
+    if (chaves.has(chave)) throw new Error('Registro duplicado no lote de gravação.');
+    chaves.add(chave);
+  }
+  const lojas = [...new Set(itens.map((item) => item.loja))];
+  const agora = Date.now();
+  await transacao(lojas, 'readwrite', (t) => {
+    for (const { loja, obj } of itens) {
+      t.objectStore(loja).put({ ...obj, atualizado: Math.max(agora, (Number(obj.atualizado) || 0) + 1), apagado: obj.apagado === true, sujo: 1 });
+    }
+  });
+  ouvintes.forEach((f) => f());
+}
+
 /** Lançamento automático: nasce com data mínima (o que já houver no servidor vence) e não recria o que foi apagado. */
 export async function criarAutomatico(loja, obj) {
   if ((await todos(loja)).some((r) => r.id === obj.id)) return null;
@@ -186,12 +208,42 @@ export async function marcarEnviados(enviados, conta = nomeBanco) {
   }
 }
 
+/** Descarta somente uma alteração local rejeitada; nunca cria lápide nem apaga registro já confirmado. */
+export async function descartarPendente(loja, id) {
+  if (!LOJAS.includes(loja)) throw new Error('Loja inválida');
+  const banco = await abrir();
+  await new Promise((ok, erro) => {
+    const t = banco.transaction(loja, 'readwrite');
+    const store = t.objectStore(loja);
+    const req = store.get(id);
+    req.onsuccess = () => {
+      if (!req.result || req.result.sujo !== 1) {
+        t.abort();
+        erro(new Error('Só é possível descartar uma alteração local ainda pendente'));
+        return;
+      }
+      store.delete(id);
+    };
+    t.oncomplete = () => ok();
+    t.onerror = () => erro(t.error);
+    t.onabort = () => erro(t.error || new Error('Não foi possível descartar a pendência'));
+  });
+  ouvintes.forEach((f) => f());
+}
+
 /** Aplica uma página remota em uma transação por loja, sem pisar em edição local mais nova. */
-export async function aplicarRemotos(mudancas, conta = nomeBanco) {
+export async function aplicarRemotos(mudancas, conta = nomeBanco, confirmados = [], canonicos = []) {
+  const idsConfirmados = new Set(confirmados.map((m) => `${m.tipo}/${m.id}`));
+  const idsCanonicos = new Set(canonicos.map((m) => `${m.tipo}/${m.id}`));
+  // Canonicais podem ser devolvidos fora da página de mudanças (por exemplo, quando
+  // um reenvio idempotente ocorre com a revisão do cliente já atualizada).
+  const porChave = new Map(mudancas.map((m) => [`${m.tipo}/${m.id}`, m]));
+  for (const m of canonicos) porChave.set(`${m.tipo}/${m.id}`, m);
+  const remotas = [...porChave.values()];
   const banco = await abrir(conta);
   let quantidade = 0;
   for (const tipo of LOJAS) {
-    const grupo = mudancas.filter((m) => m.tipo === tipo);
+    const grupo = remotas.filter((m) => m.tipo === tipo);
     if (!grupo.length) continue;
     await transacaoNoBanco(banco, tipo, 'readwrite', (t) => {
       const loja = t.objectStore(tipo);
@@ -199,8 +251,11 @@ export async function aplicarRemotos(mudancas, conta = nomeBanco) {
         const req = loja.get(m.id);
         req.onsuccess = () => {
           const local = req.result;
+          const chave = `${m.tipo}/${m.id}`;
           if (local && local.sujo && local.atualizado >= m.atualizado) return;
-          if (local && local.atualizado === m.atualizado && !local.sujo) return;
+          if (local && local.atualizado > m.atualizado && !idsCanonicos.has(chave)) return;
+          if (local && local.atualizado === m.atualizado && !local.sujo && !idsConfirmados.has(chave) && !idsCanonicos.has(chave)) return;
+          // Alterações aceitas podem voltar normalizadas pelo servidor (autoria, vínculos e timestamps).
           loja.put({ ...m.dados, id: m.id, atualizado: m.atualizado, apagado: !!m.apagado, sujo: 0 });
           quantidade++;
         };
