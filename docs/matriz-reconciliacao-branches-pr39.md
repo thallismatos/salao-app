@@ -17,7 +17,7 @@ Uma branch é considerada reconciliada quando seus deltas relevantes foram: (a) 
 | `audit/dependencies-2026-12-29` | Compare com `main` sem arquivos alterados nem commits exclusivos. | **Duplicada da base; não integrar** |
 | `auditoria/pagamento-divida-tecnica` | Compartilha praticamente todo o histórico de `integration/pr-13-14-15-16`; o delta E2E exclusivo foi portado para `tests/e2e2.mjs`. | **Reconciliada; não integrar em bloco** |
 | `ci/node-22-26-matrix` | Matriz Node 22/26 já existe no workflow da candidata. | **Já incorporada** |
-| `docs/auditoria-documentacao-meu-salao` | Portado inventário de licenças para `docs/licencas.md`; documentação de segurança/README/env já presente na base candidata. `LICENSE` não foi sobrescrito porque a branch troca o titular placeholder por nome civil, decisão de titularidade que deve ser confirmada. | **Parcial; titularidade pendente** |
+| `docs/auditoria-documentacao-meu-salao` | Portado inventário de licenças para `docs/licencas.md`; documentação de segurança/README/env já presente na base candidata. `LICENSE` foi atualizado após confirmação expressa do titular legal Thallis Matos. | **Reconciliada após confirmação de titularidade** |
 | `fix/deploy-healthcheck-node-docs` | Healthcheck/ordenação do Caddy já presentes no Compose; portados testes de publicação e melhorias no guia de backup/Node. | **Reconciliada por port seletivo** |
 | `fix/integridade-dados` | Portadas proteções de histórico na interface, reconciliação canônica e teste de formato de ID. A implementação de persistência atual foi mantida por ter validação transacional e lote mais completa que a variante histórica. | **Reconciliada por port seletivo** |
 | `fix/p1-migracoes-seguras` | Os testes e regras relevantes já estão cobertos pela implementação modular atual; a versão antiga de `server/store.js` não foi importada por bloco. | **Redundante no código; manter testes da candidata** |
@@ -45,13 +45,13 @@ Uma branch é considerada reconciliada quando seus deltas relevantes foram: (a) 
 
 ## Segurança de dependências
 
-A execução de auditoria encontrou uma vulnerabilidade moderada em `minimatch@11.0.23`, dependência transitiva de desenvolvimento de `@eslint/config-array` e ESLint. `npm audit --omit=dev` reportou zero vulnerabilidades de produção. A correção publicada começa em `minimatch@11.0.25`; o lockfile ainda precisa ser atualizado e novamente validado com `npm ci`/audit. Referência: GHSA-p9q2-3w37-w9wr / CVE-2026-162207.
+A auditoria encontrou uma vulnerabilidade moderada em `minimatch@11.0.23`, dependência transitiva de desenvolvimento. O lockfile foi corrigido para `minimatch@11.0.25` e `@isaacs/nonrecursive-glob-match@1.1.13`, com integridades e resoluções correspondentes. O job npm ci + audit completo e produção passou no HEAD corrigido; artefato de relatório foi publicado. Referência da vulnerabilidade mitigada: GHSA-p9q2-3w37-w9wr / CVE-2026-162207.
 
 ## Estado de validação
 
 - Benchmark SQLite: sucesso, 50 mil registros; artefato publicado pelo workflow.
 - Gitleaks: sucesso, nenhum segredo detectado no intervalo examinado.
-- Auditoria npm: 1 moderada no conjunto completo (dev); 0 em produção.
+- Auditoria npm após correção do lockfile: job completo e de produção passou; relatórios publicados como artefato.
 - Gitleaks: nenhum segredo encontrado em 30 commits / aproximadamente 189 KB examinados.
 - Node 22 e Node 26: `npm ci`, verificação arquitetural, testes completos com cobertura e grupos isolados aprovados.
 - Playwright: todos os fluxos E2E aprovados em Node 22 e Node 26, incluindo estorno de pacote, replay canônico e atendimento imediato.
@@ -61,11 +61,11 @@ A execução de auditoria encontrou uma vulnerabilidade moderada em `minimatch@1
 
 ## Decisões que permanecem fora da integração automática
 
-1. `LICENSE`: confirmar o nome legal do titular antes de substituir o placeholder.
-2. Dependência transitiva `minimatch`: atualizar lockfile para versão corrigida e validar instalação limpa.
+1. `LICENSE`: titular legal confirmado como Thallis Matos e placeholder removido.
+2. Dependência transitiva `minimatch`: atualização para 11.0.25 e validação de `npm ci`/audit concluídas; aguardar CI geral.
 3. Banco real: nenhum teste de restauração deve usar o banco de produção; usar cópias descartáveis.
 4. `main`: permanecer sem alterações até aprovação explícita da PR validada.
 
 ## Critério de conclusão
 
-A reconciliação funcional está portada para uma única branch candidata. A unificação funcional está consolidada e validada no HEAD `90be097cb2c76a9206892be9ddb10e9dd7f1730e`: CI Node 22/26, cobertura, Playwright, migração/recuperação e benchmark passaram. A PR permanece Draft até revisão final e decisão sobre a vulnerabilidade moderada de desenvolvimento e o titular de `LICENSE`.
+A reconciliação funcional está portada para uma única branch candidata. A unificação funcional está consolidada na branch candidata. Os checks de CI integral do HEAD atualizado ainda estão em execução; não promover para `main` até todos os jobs ficarem verdes e a revisão final do diff concluir.
