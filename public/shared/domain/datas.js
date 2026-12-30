@@ -16,7 +16,9 @@ export function dataCivilISO(valor) {
 }
 
 export function validadeCivilISO(pacote) {
-  return dataCivilISO(pacote?.validade) || dataCivilISO(pacote?.validadeEm);
+  // Um campo principal presente, mas inválido, não pode ser mascarado por um legado.
+  if (pacote?.validade != null && pacote.validade !== '') return dataCivilISO(pacote.validade);
+  return dataCivilISO(pacote?.validadeEm);
 }
 
 export function pacoteDentroValidade(pacote, hoje) {
