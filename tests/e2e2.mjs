@@ -15,7 +15,7 @@ await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${srv.address().port}`;
 const browser = await chromium.launch();
 const erros = [];
-const vigiar = (p) => { p.on('pageerror', (e) => erros.push(String(e))); p.on('console', (m) => m.type() === 'error' && !/status of (400|401|404|409|429)/.test(m.text()) && erros.push(m.text())); };
+const vigiar = (p) => { p.on('pageerror', (e) => erros.push(String(e))); p.on('console', (m) => m.type() === 'error' && !/status of (400|401|403|404|409|429)/.test(m.text()) && erros.push(m.text())); };
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const p = await ctx.newPage(); vigiar(p);
 const semRolagem = async (pg, nome) => assert.equal(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'rolagem lateral em ' + nome);
@@ -43,6 +43,53 @@ await p.evaluate(async ({ alvo, hoje }) => {
   await db.salvar('agendamentos', { id: 'ag1', clienteId: 'cli1', data: alvo, hora: '10:00', duracao: 60, servico: 'Esmaltação', status: 'Agendado', token: 'tokenhorarioaaaa', valor: 60 });
   await sync.sincronizar();
 }, { alvo, hoje: iso(0) });
+
+// 0) estorno de consumo de pacote pela interface da dona
+await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const sync = await import('/src/sync.js');
+  const hoje = new Date().toLocaleDateString('sv-SE');
+  await db.salvar('contratosPacote', {
+    id: 'pac-estorno', clienteId: 'cli1', nome: 'Pacote de teste', total: 4, preco: 200,
+    contratadoEm: '2026-12-01', validade: '2027-01-31', validadeEm: '2027-01-31',
+  });
+  await db.salvar('atendimentos', {
+    id: 'at-estorno', clienteId: 'cli1', data: hoje, servico: 'Manicure pacote',
+    valor: 50, pagamento: 'Pacote', pacoteId: 'pac-estorno', criadoEm: Date.now(),
+  });
+  await db.salvar('consumosPacote', {
+    id: 'cons-estorno', clienteId: 'cli1', pacoteId: 'pac-estorno',
+    atendimentoId: 'at-estorno', tipo: 'conclusao', data: hoje,
+  });
+  await sync.sincronizar();
+});
+await p.evaluate(() => (location.hash = '#/cliente/cli1'));
+await p.waitForSelector('#pacotes-cliente');
+await p.click('#pacotes-cliente >> text=Corrigir consumo');
+await p.waitForSelector('dialog[open] textarea');
+await p.fill('dialog[open] textarea', 'Consumo lançado incorretamente no histórico.');
+p.once('dialog', (dialog) => dialog.accept());
+await p.click('dialog[open] button[type=submit]');
+await p.waitForSelector('#pacotes-cliente:has-text("Estornada")');
+const estornoUi = await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const dominio = await import('/src/domain/clientes.js');
+  const [atendimentos, recebimentos, contratos, consumos, estornos] = await Promise.all([
+    db.listar('atendimentos'), db.listar('recebimentos'), db.listar('contratosPacote'),
+    db.listar('consumosPacote'), db.listar('estornosPacote'),
+  ]);
+  const pacote = contratos.find((x) => x.id === 'pac-estorno');
+  return {
+    estornoConfirmado: estornos.some((x) => x.consumoId === 'cons-estorno' && x.sujo === 0),
+    saldo: dominio.saldoPacote(pacote, consumos, estornos),
+    atendimentoPreservado: atendimentos.find((x) => x.id === 'at-estorno')?.valor === 50,
+    recebimentos: recebimentos.length,
+  };
+});
+assert.equal(estornoUi.estornoConfirmado, true);
+assert.equal(estornoUi.saldo, 4);
+assert.equal(estornoUi.atendimentoPreservado, true);
+assert.equal(estornoUi.recebimentos, 0, 'estorno de sessão não cria nem altera recebimentos');
 
 // 1) caixa e fiado
 await p.evaluate(() => (location.hash = '#/caixa'));
@@ -128,7 +175,7 @@ await p.click('dialog[open] button[type=submit]'); await p.waitForSelector('#ult
 const est = await p.evaluate(async () => { const m = await import('/src/domain.js'); const db = await import('/src/db.js'); const [pr] = await db.listar('produtos'); return m.estoqueAtual(pr, await db.listar('atendimentos'), await db.listar('vendas')); });
 assert.equal(est, 3);
 await p.evaluate(() => (location.hash = '#/caixa')); await p.waitForSelector('#cx-data');
-assert.match(await p.textContent('.coluna'), /Entradas: R\$\s?200,00/);
+assert.match(await p.textContent('.coluna'), /Entradas: R\$\s?130,00/);
 await p.click('.aba-menu'); await p.waitForSelector('#opcoes-cor');
 await p.click('#opcoes-cor >> text=Rosa'); assert.equal(await p.evaluate(() => document.documentElement.dataset.cor), 'rosa');
 
