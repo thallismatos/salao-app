@@ -74,6 +74,7 @@ jobs:
               tests/sincronizacao.test.mjs
               tests/store-agenda.test.mjs
               tests/store-politicas.test.mjs
+              tests/migracoes-sqlite.test.mjs
               tests/multiprocesso.test.mjs
               tests/sync-retry.test.mjs
               tests/estabilizacao.test.mjs
@@ -81,6 +82,7 @@ jobs:
             arquivos: >-
               tests/robustez-api.test.mjs
               tests/admin-cli.test.mjs
+              tests/admin.test.mjs
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
