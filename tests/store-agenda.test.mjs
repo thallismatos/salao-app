@@ -741,3 +741,25 @@ test('recebimento de sinal aceita agendamento criado no mesmo lote de sincroniza
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('servidor preserva vínculo de agenda declarado no atendimento mesmo sem linha ativa da agenda', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'agenda-orfa@exemplo.com', senha: 'hash', slug: 'agenda-orfa', salao: 'Agenda' });
+  const base = Date.now();
+  const atendimento = {
+    tipo: 'atendimentos', id: 'at-agenda-orfa', atualizado: base, apagado: false,
+    dados: { id: 'at-agenda-orfa', clienteId: 'c1', agendamentoId: 'ag-inativo', data: '2026-12-30', servico: 'Manutenção', valor: 100, pagamento: 'PIX' },
+  };
+  try {
+    banco.sincronizar(usuarioId, 0, [atendimento]);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      ...atendimento, atualizado: base + 1, apagado: true,
+    }]), /atendimento vinculado à agenda não pode ser excluído/);
+    assert.equal(banco.lista(usuarioId, 'atendimentos').length, 1);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
