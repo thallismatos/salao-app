@@ -89,7 +89,26 @@ const estornoUi = await p.evaluate(async () => {
 assert.equal(estornoUi.estornoConfirmado, true);
 assert.equal(estornoUi.saldo, 4);
 assert.equal(estornoUi.atendimentoPreservado, true);
+
 assert.equal(estornoUi.recebimentos, 0, 'estorno de sessão não cria nem altera recebimentos');
+
+// Reenvio idempotente com revisão já atualizada precisa aplicar o canônico
+// devolvido separadamente pelo servidor, mesmo quando a página de mudanças vem vazia.
+const canonicoAplicado = await p.evaluate(async () => {
+  const db = await import('/src/db.js');
+  const sync = await import('/src/sync.js');
+  const atual = (await db.listar('estornosPacote')).find((x) => x.consumoId === 'cons-estorno');
+  const atualizadoServidor = atual.atualizado;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const reenvio = await db.salvar('estornosPacote', atual);
+  await sync.sincronizar();
+  const final = (await db.listar('estornosPacote')).find((x) => x.consumoId === 'cons-estorno');
+  return { enviado: reenvio.atualizado, atualizadoServidor, atualizadoFinal: final.atualizado, sujo: final.sujo };
+});
+assert.ok(canonicoAplicado.enviado > canonicoAplicado.atualizadoServidor);
+assert.equal(canonicoAplicado.atualizadoFinal, canonicoAplicado.atualizadoServidor);
+assert.equal(canonicoAplicado.sujo, 0);
+
 
 // 1) caixa e fiado
 await p.evaluate(() => (location.hash = '#/caixa'));
