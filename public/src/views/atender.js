@@ -4,7 +4,7 @@ import * as sync from '../servicos/sincronizacao.js';
 import { st, app, hoje, stats, credito, clientePorId, porNome, statusGift, ehDona } from '../estado.js';
 import { SERVICOS, PAGAMENTOS, fmtData, fmtBRL, parseValor, novoId, lerCodigoQR, consumoDoServico, NOTAS, aceitaMensagens, linkWhatsApp, mensagemGoogle, mensagemObrigada, moduloAtivo, pacotesAtivos, valorPorSessao, pacoteRestante, servicosDoSalao, precoPadraoServico, tokenSeguro, resumoRecibo, escolherPacoteElegivel } from '../domain.js';
 import { sugerirRetorno } from './agenda.js';
-import { pacoteDentroValidade, saldoPacote, idEstorno } from '../domain.js';
+import { pacoteDentroValidade, saldoPacote } from '../domain.js';
 import { resumoPreferencias } from './ficha.js';
 
 /** Recibo pronto para o WhatsApp, só para quem autorizou mensagens. */
