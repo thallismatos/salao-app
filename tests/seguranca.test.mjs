@@ -388,12 +388,12 @@ test('recebimento de sinal vinculado ao agendamento respeita o limite e a duplic
   assert.equal((await sync(c, token, [agendamento])).dados.aceitos, 1);
   const sinal = {
     tipo: 'recebimentos', id: 'rec-sinal-1', atualizado: Date.now() + 1, apagado: false,
-    dados: { id: 'rec-sinal-1', agendamentoId: 'ag-sinal', valor: 25, metodo: 'PIX', data: '2026-12-24', origem: 'sinal' },
+    dados: { id: 'rec-sinal-1', agendamentoId: 'ag-sinal', valor: 25, metodo: 'PIX', data: '2026-12-24', origem: 'sinal-agendamento' },
   };
   assert.equal((await sync(c, token, [sinal, { ...sinal }])).dados.aceitos, 1);
   const excedente = await sync(c, token, [{
     tipo: 'recebimentos', id: 'rec-sinal-2', atualizado: Date.now() + 2, apagado: false,
-    dados: { id: 'rec-sinal-2', agendamentoId: 'ag-sinal', valor: 1, metodo: 'PIX', data: '2026-12-24', origem: 'sinal' },
+    dados: { id: 'rec-sinal-2', agendamentoId: 'ag-sinal', valor: 1, metodo: 'PIX', data: '2026-12-24', origem: 'sinal-agendamento' },
   }]);
   assert.equal(excedente.status, 400);
   assert.match(excedente.dados.erro, /sinal/);
