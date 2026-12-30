@@ -689,3 +689,29 @@ test('recebimento de saldo vinculado à agenda não é tratado como recebimento 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('servidor limita a soma de recebimentos de sinal à origem sinal-agendamento', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'sinal-limite@exemplo.com', senha: 'hash', slug: 'sinal-limite', salao: 'Sinal' });
+  const base = Date.now();
+  try {
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'agendamentos', id: 'ag-sinal-limite', atualizado: base, apagado: false,
+      dados: { id: 'ag-sinal-limite', clienteId: 'c1', data: '2026-12-30', hora: '12:00', duracao: 60, status: 'Agendado', sinal: 50 },
+    }]);
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'recebimentos', id: 'rec-sinal-1', atualizado: base + 1, apagado: false,
+      dados: { id: 'rec-sinal-1', agendamentoId: 'ag-sinal-limite', valor: 50, metodo: 'PIX', data: '2026-12-30', origem: 'sinal-agendamento' },
+    }]);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      tipo: 'recebimentos', id: 'rec-sinal-2', atualizado: base + 2, apagado: false,
+      dados: { id: 'rec-sinal-2', agendamentoId: 'ag-sinal-limite', valor: 50, metodo: 'PIX', data: '2026-12-30', origem: 'sinal-agendamento' },
+    }]), /recebimento maior que o sinal do agendamento/);
+    assert.equal(banco.lista(usuarioId, 'recebimentos').length, 1);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
