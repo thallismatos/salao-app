@@ -500,15 +500,15 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         if (!linha && !novoAtendimento) return 'atendimento do recebimento não encontrado';
         const a = linha ? ler(linha) : novoAtendimento.dados;
         const devido = Math.max(0, Math.round(((a.valor || 0) - (a.creditoUsado || 0) - (a.giftValor || (a.pagamento === 'Gift card' ? a.valor || 0 : 0)) - (a.sinalAbatido || 0)) * 100) / 100);
-        const recebido = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
-          .map((r) => ler(r))
-          .filter((r) => r.atendimentoId === d.atendimentoId)
-          .reduce((s, r) => s + r.valor, 0);
+        const recebimentosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
+          .map((r) => ({ id: r.id, ...ler(r) }));
+        const recebimentosAtendimento = recebimentosExistentes.filter((r) => r.atendimentoId === d.atendimentoId);
+        const recebido = recebimentosAtendimento.reduce((s, r) => s + r.valor, 0);
         const estornado = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
           .map((r) => ler(r))
           .filter((r) => r.atendimentoId === d.atendimentoId)
           .reduce((s, r) => s + r.valor, 0);
-        const idsNoLote = new Set();
+        const idsNoLote = new Set(recebimentosExistentes.map((r) => r.id));
         let noLote = 0;
         for (const x of mudancasDoLote) {
           if (x.tipo === 'recebimentos' && !x.apagado && x.dados?.atendimentoId === d.atendimentoId && !idsNoLote.has(x.id)) {
@@ -527,11 +527,11 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         if (d.origem === 'sinal-agendamento') {
           const ag = linha ? ler(linha) : novoAgendamento.dados;
           const devido = Math.max(0, Number(ag.sinal) || 0);
-          const recebido = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
-            .map((r) => ler(r))
-            .filter((r) => r.agendamentoId === d.agendamentoId && r.origem === 'sinal-agendamento')
-            .reduce((s, r) => s + r.valor, 0);
-          const idsNoLote = new Set();
+          const recebimentosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
+            .map((r) => ({ id: r.id, ...ler(r) }));
+          const recebimentosSinal = recebimentosExistentes.filter((r) => r.agendamentoId === d.agendamentoId && r.origem === 'sinal-agendamento');
+          const recebido = recebimentosSinal.reduce((s, r) => s + r.valor, 0);
+          const idsNoLote = new Set(recebimentosExistentes.map((r) => r.id));
           let noLote = 0;
           for (const x of mudancasDoLote) {
             if (x.tipo === 'recebimentos' && !x.apagado && x.dados?.agendamentoId === d.agendamentoId
