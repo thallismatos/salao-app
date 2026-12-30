@@ -1,48 +1,68 @@
 # Matriz de reconciliação das branches — PR #39
 
-Data da inspeção: 2026-12-30  
-Branch-alvo: `integracao/unificacao-auditoria-2026-12`  
-Head inspecionado: `9bf07d0c45e7daf3f685c219b2605c71c5e4d4ab`
+Data: 2026-12-30  
+Branch candidata: `integracao/unificacao-auditoria-2026-12`  
+Base: `main`  
+Objetivo: uma única linha de integração, sem merges cegos nem perda de comportamento.
 
-## Método e limites
+## Critério
 
-A matriz cruza o diff de cada branch contra o head da PR #39. O compare de GitHub indica divergência e arquivos tocados; **isso não prova por si só ausência funcional** (o código pode ter sido portado/adaptado por outro commit). Por isso os estados “parcial / verificar” são deliberados. Não se descartou código apenas por diferença de histórico. Cada port deve ser validado por leitura de diff e testes dirigidos.
+Uma branch é considerada reconciliada quando seus deltas relevantes foram: (a) comprovadamente herdados pela candidata; (b) portados de forma adaptada; ou (c) deliberadamente não portados com justificativa. Igualdade de nomes de arquivos ou ancestralidade não prova equivalência semântica.
 
-## Matriz
+## Matriz final de triagem
 
-| Branch | Áreas/deltas identificados | Classificação inicial | Decisão / próximo passo |
-|---|---|---|---|
-| `audit/admin-sqlite-hardening` | workflow CI, documentação SQLite, package, testes admin/domain/store/financeiro | Parcial / verificar | Comparar scripts admin, configuração de CI e testes com recuperação migrada; preservar regressões únicas. |
-| `auditoria/pagamento-divida-tecnica` | sincronização, estado/db/domain, views, store e extensa suíte de testes | Parcial / potencialmente redundante com integração histórica | Não cherry-pick em bloco; mapear casos de teste e regras por comportamento para evitar regressão/duplicação. |
-| `ci/node-22-26-matrix` | workflow CI | Incorporado em princípio | PR #39 reportada com matriz Node 22/26; confirmar conteúdo atual do workflow e execução no head novo. |
-| `docs/auditoria-documentacao-meu-salao` | README, SECURITY, LICENSE, env example e docs de segurança/políticas/conformidade/publicação | Parcial / verificar | Consolidar apenas melhorias/documentos ainda ausentes; resolver conteúdo licenciamento antes de descartar. |
-| `fix/deploy-healthcheck-node-docs` | docker-compose, guia publicação, teste publicação | Parcial / verificar | Conferir healthcheck e compatibilidade do compose; integrar se diferir funcionalmente. |
-| `fix/integridade-dados` | regras domínio/DB, views e store, testes E2E/domain/recibo | Parcial / verificar | Revisar concorrência transacional, histórico de pacotes, IDs append-only e canonicalização; testes são gate. |
-| `fix/p1-migracoes-seguras` | store + teste agenda | Parcial / verificar | Comparar migração P1 com versão atual e port somente se regra/teste exclusivo. |
-| `fix/sqlite-migration-recovery` | admin CLI, store, CI, docs e testes de recuperação | Parcial / verificar (alta prioridade) | Revisar checkpoint WAL/restore, transações e recuperação; integrar proteção que não exista e cobrir regressões. |
-| `fix/ui-audit-2026-12` | stylesheet | Delta aparentemente ausente | Avaliar visualmente/testar CSS; portar alterações não regressivas se a auditoria de UI ainda for válida. |
-| `integration/pr-13-14-15-16` | arquivos funcionais e testes em larga escala | Histórico integrado / potencialmente redundante | Não importar em bloco; identificar casos/regras que ainda não estejam presentes na PR #39. |
-| `perf/benchmark-baseline` | workflow de benchmark e script | Delta aparentemente ausente | Revisar metodologia e custo; incluir como workflow não bloqueante se baseline reproduzível e útil. |
-| `refactor/auditoria-arquitetural-fixes` | publicação, views, store, teste arquitetural | Parcial / verificar | Portar apenas correções arquiteturais pontuais que não estejam absorvidas pelo refactor da PR #39. |
-| `refactor/desacoplamento-dependencias` | domain shared, módulos, views, serviços, SW e verificador de ciclos | Majoritariamente incorporado/adaptado; delta restante por verificar | A PR #39 contém a divisão em `public/shared/domain/*` e script de ciclos; comparar imports/serviços e não duplicar módulos. |
-| `security/auditoria-integral-2026-12` | workflow de auditoria integral | Delta aparentemente ausente | Inspecionar workflow, permissions e secrets; habilitar apenas com mínimo privilégio e CI válida. |
-| `test/cobertura-risco` | CI, package e testes admin/domain/security/store/financeiro | Parcial / verificar | Identificar testes únicos e thresholds; manter os que cobrem risco sem duplicar assertions. |
-| `test/migracoes-sqlite-regressao` | CI, package e suite dedicada de migrações SQLite | Delta aparentemente ausente | Revisar suite; integrar testes úteis ao pipeline após compatibilidade com a estrutura de migrações atual. |
-| `refactor/arquitetura-incremental` | base da PR #37 | Base já ancestral da PR #39 | Não cherry-pick; a PR #39 parte do head da PR #37. |
-| `audit/dependencies-2026-12-29` | coincide com main baseline | Incorporado como ancestral/base | Nenhuma ação adicional. |
+| Branch | Resultado da reconciliação | Decisão |
+|---|---|---|
+| `audit/admin-sqlite-hardening` | Portados `tests/admin.test.mjs` e a documentação de recuperação SQLite; os cenários de CLI já existentes foram preservados em `tests/admin-cli.test.mjs`. | **Reconciliada por port seletivo** |
+| `audit/dependencies-2026-12-29` | Compare com `main` sem arquivos alterados nem commits exclusivos. | **Duplicada da base; não integrar** |
+| `auditoria/pagamento-divida-tecnica` | Compartilha praticamente todo o histórico de `integration/pr-13-14-15-16`; o delta E2E exclusivo foi portado para `tests/e2e2.mjs`. | **Reconciliada; não integrar em bloco** |
+| `ci/node-22-26-matrix` | Matriz Node 22/26 já existe no workflow da candidata. | **Já incorporada** |
+| `docs/auditoria-documentacao-meu-salao` | Portado inventário de licenças para `docs/licencas.md`; documentação de segurança/README/env já presente na base candidata. `LICENSE` não foi sobrescrito porque a branch troca o titular placeholder por nome civil, decisão de titularidade que deve ser confirmada. | **Parcial; titularidade pendente** |
+| `fix/deploy-healthcheck-node-docs` | Healthcheck/ordenação do Caddy já presentes no Compose; portados testes de publicação e melhorias no guia de backup/Node. | **Reconciliada por port seletivo** |
+| `fix/integridade-dados` | Portadas proteções de histórico na interface, reconciliação canônica e teste de formato de ID. A implementação de persistência atual foi mantida por ter validação transacional e lote mais completa que a variante histórica. | **Reconciliada por port seletivo** |
+| `fix/p1-migracoes-seguras` | Os testes e regras relevantes já estão cobertos pela implementação modular atual; a versão antiga de `server/store.js` não foi importada por bloco. | **Redundante no código; manter testes da candidata** |
+| `fix/sqlite-migration-recovery` | Portados testes de migração e documentação; checkpoint WAL, rollback e recuperação já existem na candidata. Corrigida a ordem do busy timeout/WAL. | **Reconciliada por port seletivo** |
+| `fix/ui-audit-2026-12` | Portados ajustes de foco de teclado e grids responsivos em `public/src/styles.css`. | **Incorporada** |
+| `integracao/unificacao-auditoria-2026-12` | Branch de trabalho única da PR #39; contém a base arquitetural e os ports descritos nesta matriz. | **Candidata principal** |
+| `integration/pr-13-14-15-16` | Portados: aplicação de registros canônicos no IndexedDB, estado de rejeições, descarte explícito de pendência rejeitada, histórico/estorno de consumo e bloqueio de edição destrutiva de atendimento. Não importar o restante em bloco. | **Reconciliada por port seletivo** |
+| `perf/benchmark-baseline` | Portados script e workflow de benchmark SQLite; execução da baseline concluiu com sucesso e publicou artefato. | **Incorporada** |
+| `refactor/arquitetura-incremental` | É ancestral da candidata; não há razão para cherry-pick/merge adicional. | **Já incorporada como ancestral** |
+| `refactor/auditoria-arquitetural-fixes` | Ajustes de agenda/espera e teste arquitetural já presentes na candidata ou superados pela implementação atual. | **Redundante após comparação** |
+| `refactor/desacoplamento-dependencias` | Extração de domínio compartilhado e verificações de ciclos já incorporadas/adaptadas na candidata. A variante histórica não deve ser mesclada integralmente. | **Já incorporada/adaptada** |
+| `security/auditoria-integral-2026-12` | Portado workflow de npm audit e Gitleaks com permissões de leitura. Gitleaks não encontrou segredos no intervalo examinado. | **Incorporada** |
+| `test/cobertura-risco` | Cenários exclusivos de administração foram portados; testes de risco já presentes foram preservados. | **Reconciliada por port seletivo** |
+| `test/migracoes-sqlite-regressao` | Portada suíte dedicada `tests/migracoes-sqlite.test.mjs` e incluída em `npm test`, cobertura e CI. | **Incorporada** |
 
-## O que pode ser descartado
+## Alterações funcionais e de segurança portadas
 
-- Cherry-picks completos de branches históricas/integrações quando os mesmos comportamentos e testes já estão na PR #39: **descartar a duplicação, não o requisito**.
-- Commits puramente de histórico que não acrescentam código, regra, teste ou documentação única.
-- Não descartar ainda os deltas de UI, benchmark, workflow de auditoria integral ou suite de regressão de migrações; estão marcados como pendências de revisão.
+- `server/store.js`: `busy_timeout` é configurado antes de solicitar WAL; idempotência canônica agora cobre `estornosPacote`, devolvendo o registro canônico em reenvio idêntico e recusando colisões de conteúdo.
+- `public/src/db.js`: aplicação de registros canônicos e confirmação explícita de eventos aceitos; descarte restrito a registros locais ainda sujos.
+- `public/src/sync.js`: estado de rejeições por sessão e integração da resposta canônica do servidor.
+- `public/shared/domain/clientes.js`: estorno pendente não altera o saldo confirmado do pacote.
+- `public/src/views/clientes.js`: histórico de consumo, correção com motivo, descarte de correção rejeitada e proteção de histórico de cliente/pacote.
+- `public/src/views/atender.js`: campos financeiros e de serviço protegidos quando há recebimento, consumo de pacote ou vínculo de agenda.
+- Testes adicionais: `tests/admin.test.mjs`, `tests/migracoes-sqlite.test.mjs`, `tests/e2e2.mjs`, `tests/domain.test.mjs`, `tests/recibo-total.test.mjs` e `tests/publicacao.test.mjs`.
 
-## Gate para declarar reconciliação concluída
+## Segurança de dependências
 
-1. Inspecionar os diffs completos dos deltas listados como “verificar”, com foco primeiro em integridade, SQLite recovery/admin e testes.
-2. Portar incrementalmente o conteúdo comprovadamente ausente para esta branch, sem merge/cherry-pick cego.
-3. Atualizar esta matriz para “incorporado”, “duplicado descartado” ou “descartado com justificativa” com referência a commit/teste.
-4. Rodar `npm ci`, `npm run check`, `npm test`, E2E Playwright e CI Node 22/26 no novo head. A CI verde do head anterior não cobre novos commits.
-5. Manter PR #39 Draft e `main` sem alteração até autorização explícita de merge.
+A execução de auditoria encontrou uma vulnerabilidade moderada em `minimatch@11.0.23`, dependência transitiva de desenvolvimento de `@eslint/config-array` e ESLint. `npm audit --omit=dev` reportou zero vulnerabilidades de produção. A correção publicada começa em `minimatch@11.0.25`; o lockfile ainda precisa ser atualizado e novamente validado com `npm ci`/audit. Referência: GHSA-p9q2-3w37-w9wr / CVE-2026-162207.
 
-**Estado no momento da criação:** matriz de triagem inicial. Não representa certificação de que todas as branches foram semanticamente reconciliadas.
+## Estado de validação
+
+- Benchmark SQLite: sucesso, 50 mil registros; artefato publicado pelo workflow.
+- Gitleaks: sucesso, nenhum segredo detectado no intervalo examinado.
+- Auditoria npm: 1 moderada no conjunto completo (dev); 0 em produção.
+- Sincronização/persistência Node 22 e Node 26: sucesso no workflow de validação observado.
+- A suíte de domínio e a de publicação encontraram falhas nos testes recém-portados; as expectativas foram corrigidas. **É obrigatório aguardar uma nova execução integral no HEAD final**, incluindo Playwright, Node 22/26, cobertura e migração.
+- Não declarar a PR pronta nem fazer merge enquanto os checks do HEAD final não estiverem verdes.
+
+## Decisões que permanecem fora da integração automática
+
+1. `LICENSE`: confirmar o nome legal do titular antes de substituir o placeholder.
+2. Dependência transitiva `minimatch`: atualizar lockfile para versão corrigida e validar instalação limpa.
+3. Banco real: nenhum teste de restauração deve usar o banco de produção; usar cópias descartáveis.
+4. `main`: permanecer sem alterações até aprovação explícita da PR validada.
+
+## Critério de conclusão
+
+A reconciliação funcional está portada para uma única branch candidata. A unificação só pode ser declarada concluída quando o HEAD atual passar `npm ci`, `npm run check`, `npm test`, cobertura, Playwright, testes de migração/recuperação e matriz Node 22/26, sem falha nem regressão financeira ou de dados.
