@@ -72,6 +72,12 @@ async function abrirAtendimento() {
   await p.selectOption('#gift', 'gift40');
 }
 await abrirAtendimento();
+// Uma sincronização sem mudanças não pode redesenhar a tela nem apagar o formulário em edição.
+await p.evaluate(async () => (await import('/src/sync.js')).sincronizar());
+assert.equal(await p.inputValue('#cli'), 'comaut');
+assert.equal(await p.inputValue('#valor-atendimento'), '100,00');
+assert.equal(await p.inputValue('#pag'), 'Gift card');
+assert.equal(await p.inputValue('#gift'), 'gift40');
 await p.waitForSelector('#bloco-restante', { state: 'visible' });
 ok('gift card de R$ 40 num atendimento de R$ 100 pergunta como o restante foi pago');
 await p.click('button[type=submit]');
