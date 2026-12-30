@@ -134,3 +134,9 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Executar fluxos ponta a ponta
         run: npm run e2e
+      - name: Repetir teste intermitente de consentimento (5 execuções)
+        run: |
+          for tentativa in 1 2 3 4 5; do
+            echo "consentimento-gift-navegador — tentativa ${tentativa}/5"
+            node --no-warnings tests/consentimento-gift-navegador.e2e.mjs
+          done
