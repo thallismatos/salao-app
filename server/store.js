@@ -520,11 +520,12 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       }
       if (d.agendamentoId) {
         const linha = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND id = ? AND apagado = 0").get(usuarioId, d.agendamentoId);
-        if (!linha) return 'agendamento do recebimento não encontrado';
+        const novoAgendamento = mudancasDoLote.find((x) => x.tipo === 'agendamentos' && x.id === d.agendamentoId && !x.apagado);
+        if (!linha && !novoAgendamento) return 'agendamento do recebimento não encontrado';
         // Recebimentos de saldo também podem apontar para o agendamento; só o sinal
         // usa o limite do sinal e participa da deduplicação financeira.
         if (d.origem === 'sinal-agendamento') {
-          const ag = ler(linha);
+          const ag = linha ? ler(linha) : novoAgendamento.dados;
           const devido = Math.max(0, Number(ag.sinal) || 0);
           const recebido = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
             .map((r) => ler(r))
