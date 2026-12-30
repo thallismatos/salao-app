@@ -6,6 +6,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const esperarPorta = () => new Promise((resolve, reject) => {
@@ -116,8 +118,17 @@ test('reenvio após reinício do servidor não duplica uma mudança já persisti
 
     const porta2 = await esperarPorta();
     servidor = await iniciarServidor(dadosDir, porta2);
+    const dbDiagnostico = new DatabaseSync(join(dadosDir, 'salao.db'));
+    try {
+      const sessao = dbDiagnostico.prepare('SELECT hash, expira FROM sessoes').get();
+      assert.ok(sessao, 'sessão precisa permanecer persistida após reinício');
+      assert.equal(sessao.hash, createHash('sha256').update(token).digest('hex'), 'hash da sessão persistida deve corresponder ao token original');
+      assert.ok(sessao.expira > Date.now(), 'sessão persistida não pode estar expirada');
+    } finally {
+      dbDiagnostico.close();
+    }
     const repetida = await chamar(servidor.base, 'POST', '/api/sync', pacote, token);
-    assert.equal(repetida.status, 200);
+    assert.equal(repetida.status, 200, JSON.stringify(repetida));
     assert.equal(repetida.dados.aceitos, 0, 'a mesma versão deve ser reconhecida como já persistida');
     const leitura = await chamar(servidor.base, 'POST', '/api/sync', { desde: 0, mudancas: [] }, token);
     const registros = leitura.dados.mudancas.filter((m) => m.tipo === 'agendamentos' && m.id === 'reenvio');
