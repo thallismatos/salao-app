@@ -763,3 +763,60 @@ test('servidor preserva vínculo de agenda declarado no atendimento mesmo sem li
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('reenvio de recebimento já persistido não duplica o limite do atendimento', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'idempotencia-atendimento@exemplo.com', senha: 'hash', slug: 'idempotencia-atendimento', salao: 'Idempotência' });
+  const base = Date.now();
+  const atendimento = {
+    tipo: 'atendimentos', id: 'at-idempotente', atualizado: base, apagado: false,
+    dados: { id: 'at-idempotente', clienteId: 'c1', data: '2026-12-30', servico: 'Manutenção', valor: 100, pagamento: 'Fiado' },
+  };
+  const recebido = {
+    tipo: 'recebimentos', id: 'rec-idempotente', atualizado: base + 1, apagado: false,
+    dados: { id: 'rec-idempotente', atendimentoId: 'at-idempotente', valor: 80, metodo: 'PIX', data: '2026-12-30' },
+  };
+  try {
+    banco.sincronizar(usuarioId, 0, [atendimento, recebido]);
+    const novo = {
+      tipo: 'recebimentos', id: 'rec-saldo-final', atualizado: base + 2, apagado: false,
+      dados: { id: 'rec-saldo-final', atendimentoId: 'at-idempotente', valor: 20, metodo: 'PIX', data: '2026-12-30' },
+    };
+    const resultado = banco.sincronizar(usuarioId, 0, [recebido, novo]);
+    assert.equal(resultado.aceitos, 1, 'o recebimento repetido é idempotente e o novo saldo legítimo é aceito');
+    assert.equal(banco.lista(usuarioId, 'recebimentos').length, 2);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('reenvio de sinal já persistido não duplica o limite do agendamento', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'idempotencia-sinal@exemplo.com', senha: 'hash', slug: 'idempotencia-sinal', salao: 'Sinal' });
+  const base = Date.now();
+  const agendamento = {
+    tipo: 'agendamentos', id: 'ag-idempotente', atualizado: base, apagado: false,
+    dados: { id: 'ag-idempotente', clienteId: 'c1', data: '2026-12-30', hora: '12:00', duracao: 60, status: 'Agendado', sinal: 50 },
+  };
+  const recebido = {
+    tipo: 'recebimentos', id: 'rec-sinal-idempotente', atualizado: base + 1, apagado: false,
+    dados: { id: 'rec-sinal-idempotente', agendamentoId: 'ag-idempotente', valor: 25, metodo: 'PIX', data: '2026-12-30', origem: 'sinal-agendamento' },
+  };
+  try {
+    banco.sincronizar(usuarioId, 0, [agendamento, recebido]);
+    const novo = {
+      tipo: 'recebimentos', id: 'rec-sinal-saldo', atualizado: base + 2, apagado: false,
+      dados: { id: 'rec-sinal-saldo', agendamentoId: 'ag-idempotente', valor: 25, metodo: 'PIX', data: '2026-12-30', origem: 'sinal-agendamento' },
+    };
+    const resultado = banco.sincronizar(usuarioId, 0, [recebido, novo]);
+    assert.equal(resultado.aceitos, 1);
+    assert.equal(banco.lista(usuarioId, 'recebimentos').length, 2);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
