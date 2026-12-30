@@ -29,7 +29,7 @@ export function criarHandlerSincronizacao(ctx) {
       resultado = banco.sincronizar(
         usuario.id,
         desde,
-        mudancas,
+        mudancasSeguras,
         usuario.func ? PERMISSAO_FUNCIONARIA : null,
         // Apps antigos tratam tudo o que foi enviado como aceito: para eles o lote continua sendo tudo ou nada.
         { parcial: aceitaParcial === true },
