@@ -52,6 +52,14 @@ export function abrirCliente(c) {
       app.ir(`#/cliente/${obj.id}`);
     },
     aoExcluir: edicao && ehDona() ? async () => {
+      const possuiHistoricoPacotes = (c.pacotes || []).length
+        || st.contratosPacote.some((p) => p.clienteId === c.id)
+        || st.consumosPacote.some((p) => p.clienteId === c.id)
+        || st.estornosPacote.some((p) => p.clienteId === c.id);
+      if (possuiHistoricoPacotes) {
+        aviso('Esta cliente possui histórico de pacotes. A exclusão fica bloqueada para preservar contratos, consumos e estornos.');
+        return;
+      }
       // Os dados pessoais somem do servidor. Os valores dos atendimentos ficam sem identificar a cliente, para o financeiro do salão não mudar.
       for (const a of st.atendimentos.filter((x) => x.clienteId === c.id)) await db.salvar('atendimentos', { ...a, clienteId: '', obs: '', comentario: '' });
       for (const a of st.agendamentos.filter((x) => x.clienteId === c.id)) await db.apagar('agendamentos', a.id);
@@ -263,6 +271,36 @@ function decidirPacoteVencido(pacote, tipo) {
   });
 }
 
+async function abrirEstornoConsumo(consumo, pacote) {
+  if (!ehDona()) { aviso('Só a dona pode corrigir consumo de pacote.'); return; }
+  if (st.estornosPacote.some((e) => e.consumoId === consumo.id)) { aviso('Este consumo já possui uma correção registrada ou pendente.'); return; }
+  formulario({
+    titulo: 'Corrigir consumo de pacote',
+    campos: [{ nome: 'motivo', rotulo: 'Motivo da correção', tipo: 'area', obrigatorio: true, dica: 'Explique por que esta sessão foi consumida incorretamente.' }],
+    aoSalvar: async (v) => {
+      const motivo = String(v.motivo || '').trim();
+      if (motivo.length < 3) throw new Error('Informe um motivo com pelo menos 3 caracteres.');
+      if (!confirm('Confirma devolver uma sessão ao saldo histórico deste pacote? O atendimento e o financeiro não serão alterados.')) return;
+      const novo = {
+        id: novoId(), consumoId: consumo.id, pacoteId: pacote.id, clienteId: pacote.clienteId,
+        motivo, registradoEm: new Date().toISOString(),
+        responsavel: st.conta?.nome || st.conta?.email || 'Dona',
+      };
+      await db.salvar('estornosPacote', novo);
+      await sync.sincronizar();
+      await carregar();
+      app.render();
+      const salvo = st.estornosPacote.find((e) => e.consumoId === consumo.id);
+      if (salvo?.sujo === 1) {
+        const detalhe = sync.detalheConflitoSync();
+        aviso(sync.foiRejeitado('estornosPacote', salvo.id)
+          ? `O servidor rejeitou esta correção. Ela continua pendente neste aparelho. ${detalhe}`
+          : 'Correção salva neste aparelho, mas ainda aguarda confirmação do servidor. O saldo confirmado não foi alterado.');
+      } else aviso('Sessão devolvida ao saldo do pacote. Atendimento e financeiro permaneceram intactos.');
+    },
+  });
+}
+
 function blocoPacotes(c) {
   const todosLegados = c.pacotes || [];
   const contratos = st.contratosPacote.filter((p) => p.clienteId === c.id);
@@ -273,21 +311,65 @@ function blocoPacotes(c) {
     h('ul', { class: 'lista' }, [...lista.slice().reverse().map((p) => {
       const ativo = pacoteAtivo(p, hoje());
       const rest = pacoteRestante(p);
+      const possuiHistorico = (Number(p.usadas) || 0) > 0
+        || st.consumosPacote.some((x) => x.pacoteId === p.id && x.clienteId === c.id)
+        || contratos.some((x) => x.migradoDe === p.id);
       return h('li', { class: 'item' },
         h('div', { class: 'cresce' }, h('strong', {}, p.nome), h('span', { class: 'sub' }, `${p.usadas || 0} de ${p.total} usadas · ${fmtBRL(p.preco)} (${fmtBRL(valorPorSessao(p))} por sessão)`),
           h('span', { class: 'sub' }, ativo ? `Vale até ${fmtData(p.validade)}` : rest ? `Venceu em ${fmtData(p.validade)} com ${rest} ${rest === 1 ? 'sessão' : 'sessões'} sobrando` : 'Concluído')),
-        ehDona() && h('button', { class: 'perigo pequeno', onclick: async () => { if (confirm(`Remover o pacote "${p.nome}"? Os atendimentos já feitos continuam.`)) { await db.salvar('clientes', { ...c, pacotes: todosLegados.filter((x) => x.id !== p.id) }); app.render(); } } }, 'Remover'));
+        ehDona() && (possuiHistorico
+          ? h('span', { class: 'sub' }, 'Remoção bloqueada para preservar o histórico de sessões.')
+          : h('button', { class: 'perigo pequeno', onclick: async () => { if (confirm(`Remover o pacote "${p.nome}"? Os atendimentos já feitos continuam.`)) { await db.salvar('clientes', { ...c, pacotes: todosLegados.filter((x) => x.id !== p.id) }); app.render(); } } }, 'Remover')));
     }), ...contratos.slice().reverse().map((p) => {
-      const consumidos = Math.max(0, (Number(p.usadasMigradas) || 0) + st.consumosPacote.filter((x) => x.pacoteId === p.id).length - st.estornosPacote.filter((x) => x.pacoteId === p.id).length);
+      const consumos = st.consumosPacote.filter((x) => x.pacoteId === p.id)
+        .slice().sort((a, b) => String(b.data || b.registradoEm || '').localeCompare(String(a.data || a.registradoEm || '')));
+      const estornosConfirmados = new Set(st.estornosPacote.filter((x) => x.pacoteId === p.id && x.sujo !== 1).map((x) => x.consumoId)).size;
+      const consumidos = Math.max(0, (Number(p.usadasMigradas) || 0) + consumos.length - estornosConfirmados);
       const rest = saldoPacote(p, st.consumosPacote, st.estornosPacote);
       const vencido = !pacoteDentroValidade(p, hoje());
       const validade = validadeCivilISO(p);
+      const historico = h('div', { class: 'coluna' },
+        h('strong', {}, 'Histórico de sessões'),
+        consumos.length ? h('ul', { class: 'lista' }, consumos.map((consumo) => {
+          const estorno = st.estornosPacote.find((x) => x.consumoId === consumo.id);
+          const atendimento = st.atendimentos.find((x) => x.id === consumo.atendimentoId);
+          const agendamento = st.agendamentos.find((x) => x.id === consumo.agendamentoId);
+          const data = consumo.data || consumo.registradoEm?.slice(0, 10);
+          const descricao = consumo.tipo === 'falta_decidida'
+            ? `Falta decidida pela dona${agendamento?.data ? ` · ${fmtData(agendamento.data)}` : ''}`
+            : `Atendimento · ${atendimento?.servico || 'Atendimento concluído'}`;
+          const situacao = !estorno ? 'Consumida' : estorno.sujo === 1
+            ? (sync.foiRejeitado('estornosPacote', estorno.id) ? 'Correção rejeitada — pendente de resolução' : 'Correção pendente de confirmação')
+            : 'Estornada';
+          return h('li', { class: 'item' },
+            h('div', { class: 'cresce' },
+              h('strong', {}, data ? fmtData(String(data).slice(0, 10)) : 'Data não informada'),
+              h('span', { class: 'sub' }, descricao),
+              h('span', { class: 'sub' }, situacao),
+              estorno && h('span', { class: 'sub' }, `Motivo: ${estorno.motivo || 'Não informado'}`),
+              estorno && h('span', { class: 'sub' }, `Correção: ${estorno.registradoEm ? fmtData(estorno.registradoEm.slice(0, 10)) : 'aguardando servidor'} · ${estorno.responsavel || 'Responsável autenticado pelo servidor'}`)),
+            !estorno && ehDona() && h('button', { class: 'sec pequeno', onclick: () => abrirEstornoConsumo(consumo, p) }, 'Corrigir consumo'),
+            estorno?.sujo === 1 && sync.foiRejeitado('estornosPacote', estorno.id) && ehDona() && h('button', {
+              class: 'perigo pequeno',
+              onclick: async () => {
+                if (!confirm('Descartar esta correção rejeitada somente deste aparelho? O consumo original será mantido.')) return;
+                await db.descartarPendente('estornosPacote', estorno.id);
+                await db.gravarMeta('rev', 0);
+                await sync.sincronizar();
+                await carregar();
+                app.render();
+                aviso('Correção rejeitada descartada deste aparelho. O histórico confirmado foi atualizado.');
+              },
+            }, 'Descartar correção rejeitada'));
+        })) : h('span', { class: 'sub' }, 'Nenhum consumo individual registrado.'),
+        Number(p.usadasMigradas) > 0 && h('span', { class: 'sub' }, `${p.usadasMigradas} sessão(ões) migrada(s) sem identificação individual; não podem receber estorno individual.`));
       return h('li', { class: 'item', id: `pacote-${p.id}` },
         h('div', { class: 'cresce' },
           h('strong', {}, p.nome),
           h('span', { class: 'sub' }, `${consumidos} de ${p.total} usadas · ${rest} restantes · ${fmtBRL(p.preco)}`),
           h('span', { class: 'sub' }, vencido && rest > 0 ? `Vencido com ${rest} sessões; aguardando decisão da dona` : `Vale até ${validade ? fmtData(validade) : 'sem validade'}`),
           ehDona() && h('span', { class: 'sub' }, `Renovação: ${p.estadoRenovacao || 'ainda_nao_consultada'}`)),
+        historico,
         h('div', { class: 'duplo' },
           ehDona() && h('button', { class: 'sec pequeno', onclick: () => abrirIntencaoRenovacao(p) }, 'Renovação'),
           ehDona() && vencido && rest > 0 && h('button', { class: 'sec pequeno', onclick: () => decidirPacoteVencido(p, 'estender') }, 'Estender'),
