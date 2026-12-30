@@ -208,8 +208,33 @@ export async function marcarEnviados(enviados, conta = nomeBanco) {
   }
 }
 
+/** Descarta somente uma alteração local rejeitada; nunca cria lápide nem apaga registro já confirmado. */
+export async function descartarPendente(loja, id) {
+  if (!LOJAS.includes(loja)) throw new Error('Loja inválida');
+  const banco = await abrir();
+  await new Promise((ok, erro) => {
+    const t = banco.transaction(loja, 'readwrite');
+    const store = t.objectStore(loja);
+    const req = store.get(id);
+    req.onsuccess = () => {
+      if (!req.result || req.result.sujo !== 1) {
+        t.abort();
+        erro(new Error('Só é possível descartar uma alteração local ainda pendente'));
+        return;
+      }
+      store.delete(id);
+    };
+    t.oncomplete = () => ok();
+    t.onerror = () => erro(t.error);
+    t.onabort = () => erro(t.error || new Error('Não foi possível descartar a pendência'));
+  });
+  ouvintes.forEach((f) => f());
+}
+
 /** Aplica uma página remota em uma transação por loja, sem pisar em edição local mais nova. */
-export async function aplicarRemotos(mudancas, conta = nomeBanco) {
+export async function aplicarRemotos(mudancas, conta = nomeBanco, confirmados = [], canonicos = []) {
+  const idsConfirmados = new Set(confirmados.map((m) => `${m.tipo}/${m.id}`));
+  const idsCanonicos = new Set(canonicos.map((m) => `${m.tipo}/${m.id}`));
   const banco = await abrir(conta);
   let quantidade = 0;
   for (const tipo of LOJAS) {
@@ -221,8 +246,11 @@ export async function aplicarRemotos(mudancas, conta = nomeBanco) {
         const req = loja.get(m.id);
         req.onsuccess = () => {
           const local = req.result;
+          const chave = `${m.tipo}/${m.id}`;
           if (local && local.sujo && local.atualizado >= m.atualizado) return;
-          if (local && local.atualizado === m.atualizado && !local.sujo) return;
+          if (local && local.atualizado > m.atualizado && !idsCanonicos.has(chave)) return;
+          if (local && local.atualizado === m.atualizado && !local.sujo && !idsConfirmados.has(chave) && !idsCanonicos.has(chave)) return;
+          // Alterações aceitas podem voltar normalizadas pelo servidor (autoria, vínculos e timestamps).
           loja.put({ ...m.dados, id: m.id, atualizado: m.atualizado, apagado: !!m.apagado, sujo: 0 });
           quantidade++;
         };
