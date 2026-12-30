@@ -259,11 +259,14 @@ test('estorno válido de pacote gera trilha de auditoria com motivo e vínculo',
 
     const resultado = banco.sincronizar(usuarioId, 0, [{
       tipo: 'estornosPacote', id: 'estorno-1',
-      dados: { id: 'estorno-1', clienteId: 'cliente-1', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'Correção solicitada pela cliente' },
+      dados: { id: 'estorno-1', clienteId: 'cliente-1', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'Correção solicitada pela cliente', responsavel: 'Pessoa falsa', registradoEm: '1900-01-01T00:00:00.000Z' },
       atualizado: base + 2, apagado: false,
     }]);
 
     assert.equal(resultado.aceitos, 1);
+    const estornoSalvo = banco.lista(usuarioId, 'estornosPacote')[0];
+    assert.equal(estornoSalvo.responsavel, 'dona', 'autoria é derivada pelo servidor');
+    assert.notEqual(estornoSalvo.registradoEm, '1900-01-01T00:00:00.000Z', 'timestamp do aparelho não é confiável');
     const evento = banco.auditoriaDe(usuarioId).find((x) => x.evento === 'pacote_consumo_estornado');
     assert.ok(evento, 'estorno deve gerar evento de auditoria');
     const detalhe = JSON.parse(evento.detalhe);
@@ -281,6 +284,16 @@ test('estorno válido de pacote gera trilha de auditoria com motivo e vínculo',
       dados: { id: 'estorno-pacote-errado', clienteId: 'cliente-1', pacoteId: 'outro-pacote', consumoId: 'consumo-1', motivo: 'Pacote incorreto' },
       atualizado: base + 4, apagado: false,
     }]), /não pertence ao pacote original/);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      tipo: 'estornosPacote', id: 'estorno-cliente-errado',
+      dados: { id: 'estorno-cliente-errado', clienteId: 'outra-cliente', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'Cliente incorreta' },
+      atualizado: base + 5, apagado: false,
+    }]), /não pertence à cliente do consumo/);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      tipo: 'estornosPacote', id: 'estorno.com.ponto',
+      dados: { id: 'estorno.com.ponto', clienteId: 'cliente-1', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'ID inválido' },
+      atualizado: base + 6, apagado: false,
+    }]), /id inválido/);
   } finally {
     banco.fechar();
     rmSync(dir, { recursive: true, force: true });
@@ -585,6 +598,69 @@ test('estorno de pacote é idempotente por conteúdo e rejeita colisão do mesmo
       /conflito de idempotência/,
     );
     assert.equal(banco.lista(usuarioId, 'estornosPacote')[0].motivo, 'Correção solicitada pela cliente');
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('servidor impede excluir atendimento com recebimento e reduzir valor abaixo do recebido', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'protecao@exemplo.com', senha: 'hash', slug: 'protecao', salao: 'Proteção' });
+  const base = Date.now();
+  const atendimento = {
+    tipo: 'atendimentos', id: 'at-fin-protegido', atualizado: base, apagado: false,
+    dados: { id: 'at-fin-protegido', clienteId: 'c1', data: '2026-12-30', servico: 'Manutenção', valor: 100, pagamento: 'Fiado' },
+  };
+  try {
+    banco.sincronizar(usuarioId, 0, [atendimento]);
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'recebimentos', id: 'rec-protegido', atualizado: base + 1, apagado: false,
+      dados: { id: 'rec-protegido', atendimentoId: 'at-fin-protegido', valor: 80, metodo: 'PIX', data: '2026-12-30', origem: 'caixa' },
+    }]);
+
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      ...atendimento, atualizado: base + 2, apagado: true,
+    }]), /atendimento com recebimentos ou sinal vinculado não pode ser excluído/);
+
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      ...atendimento, atualizado: base + 3,
+      dados: { ...atendimento.dados, valor: 10 },
+    }]), /valor do atendimento inferior ao total já recebido/);
+
+    const nota = banco.sincronizar(usuarioId, 0, [{
+      ...atendimento, atualizado: base + 4,
+      dados: { ...atendimento.dados, nota: 5 },
+    }]);
+    assert.equal(nota.aceitos, 1, 'edição não financeira legítima permanece disponível');
+    assert.equal(banco.lista(usuarioId, 'atendimentos')[0].nota, 5);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('servidor impede excluir atendimento vinculado à agenda mesmo sem recebimento', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'agenda-vinculo@exemplo.com', senha: 'hash', slug: 'agenda-vinculo', salao: 'Agenda' });
+  const base = Date.now();
+  const atendimento = {
+    tipo: 'atendimentos', id: 'at-agenda-vinculo', atualizado: base + 1, apagado: false,
+    dados: { id: 'at-agenda-vinculo', clienteId: 'c1', agendamentoId: 'ag-vinculado', data: '2026-12-30', servico: 'Manutenção', valor: 100, pagamento: 'PIX' },
+  };
+  try {
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'agendamentos', id: 'ag-vinculado', atualizado: base, apagado: false,
+      dados: { id: 'ag-vinculado', clienteId: 'c1', atendimentoId: 'at-agenda-vinculo', data: '2026-12-30', hora: '12:00', duracao: 60, status: 'Concluído' },
+    }]);
+    banco.sincronizar(usuarioId, 0, [atendimento]);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      ...atendimento, atualizado: base + 2, apagado: true,
+    }]), /atendimento vinculado à agenda não pode ser excluído/);
+    assert.equal(banco.lista(usuarioId, 'atendimentos').length, 1);
   } finally {
     banco.fechar();
     rmSync(dir, { recursive: true, force: true });
