@@ -4800,7 +4800,7 @@
         },
         "x-max-body-bytes": 1000000,
         "operationId": "post__api_sync",
-        "x-source": "server/sincronizacao.js:6"
+        "x-source": "server/sincronizacao.js:9"
       }
     },
     "/api/publico/cartao/{token}": {
