@@ -20,6 +20,7 @@ function conta() {
 test('pacote: todas as sessões podem ser usadas, sem passar do total nem contar repetido', () => {
   const { banco, m, enviar } = conta();
   enviar(m('contratosPacote', 'p', { clienteId: 'c', total: 4, preco: 200, contratadoEm: '2026-12-24', validade: '2099-01-01' }));
+  enviar(...Array.from({ length: 5 }, (_, i) => m('atendimentos', `a${i + 1}`, { clienteId: 'c', pacoteId: 'p' })));
   const consumo = (i) => m('consumosPacote', `k${i}`, { clienteId: 'c', pacoteId: 'p', atendimentoId: `a${i}` });
   const primeiro = consumo(1);
   assert.equal(enviar(primeiro, { ...primeiro }).aceitos, 1);

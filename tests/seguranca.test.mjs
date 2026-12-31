@@ -421,6 +421,10 @@ test('pacotes são contratos próprios, consumidos uma vez e renovação não cr
     dados: { id: 'pacote-4-1', clienteId: 'cp1', nome: 'Manutenção mensal', total: 4, preco: 200, contratadoEm: '2026-12-24T12:00:00.000Z', validade: '2027-01-23', validadeEm: '2027-01-23T12:00:00.000Z', regraValidadeDias: 30 },
   };
   assert.equal((await sync(c, token, [contrato])).dados.aceitos, 1);
+  assert.equal((await sync(c, token, [{
+    tipo: 'atendimentos', id: 'a-pacote-1', atualizado: Date.now(), apagado: false,
+    dados: { id: 'a-pacote-1', clienteId: 'cp1', pacoteId: 'pacote-4-1' },
+  }])).dados.aceitos, 1);
   const consumo = {
     tipo: 'consumosPacote', id: 'consumo-a1', atualizado: Date.now() + 1, apagado: false,
     dados: { id: 'consumo-a1', clienteId: 'cp1', pacoteId: 'pacote-4-1', atendimentoId: 'a-pacote-1', data: '2026-12-24', tipo: 'conclusao' },

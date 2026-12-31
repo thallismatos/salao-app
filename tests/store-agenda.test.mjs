@@ -252,6 +252,11 @@ test('estorno válido de pacote gera trilha de auditoria com motivo e vínculo',
       atualizado: base, apagado: false,
     }]);
     banco.sincronizar(usuarioId, 0, [{
+      tipo: 'atendimentos', id: 'atendimento-1',
+      dados: { id: 'atendimento-1', clienteId: 'cliente-1', pacoteId: 'pacote-1' },
+      atualizado: base + 1, apagado: false,
+    }]);
+    banco.sincronizar(usuarioId, 0, [{
       tipo: 'consumosPacote', id: 'consumo-1',
       dados: { id: 'consumo-1', clienteId: 'cliente-1', pacoteId: 'pacote-1', atendimentoId: 'atendimento-1', tipo: 'consumo' },
       atualizado: base + 1, apagado: false,
@@ -395,6 +400,10 @@ test('servidor respeita validade civil e desconta sessões migradas antes de ace
         id, clienteId: 'cliente-1', pacoteId: contrato.id, atendimentoId: `atendimento-${id}`, tipo: 'conclusao',
       }, atualizado, apagado: false,
     });
+    banco.sincronizar(usuarioId, 0, ['consumo-1', 'consumo-2'].map((id, i) => ({
+      tipo: 'atendimentos', id: `atendimento-${id}`, atualizado: base + i + 1, apagado: false,
+      dados: { id: `atendimento-${id}`, clienteId: 'cliente-1', pacoteId: contrato.id },
+    })));
     assert.equal(banco.sincronizar(usuarioId, 0, [consumo('consumo-1', base + 1)]).aceitos, 1);
     assert.throws(() => banco.sincronizar(usuarioId, 0, [consumo('consumo-2', base + 2)]), /pacote sem sessão disponível/);
     assert.equal(banco.lista(usuarioId, 'consumosPacote').length, 1);
@@ -583,7 +592,10 @@ test('estorno de pacote é idempotente por conteúdo e rejeita colisão do mesmo
     dados: { id: 'estorno-idem', clienteId: 'cliente-estorno-idem', pacoteId: 'pacote-estorno-idem', consumoId: 'consumo-estorno-idem', motivo },
   });
   try {
-    banco.sincronizar(usuarioId, 0, [contrato, consumo]);
+    banco.sincronizar(usuarioId, 0, [contrato, {
+      tipo: 'atendimentos', id: 'at-estorno-idem', atualizado: base, apagado: false,
+      dados: { id: 'at-estorno-idem', clienteId: 'cliente-estorno-idem', pacoteId: 'pacote-estorno-idem' },
+    }, consumo]);
     const primeira = banco.sincronizar(usuarioId, 0, [estorno('Correção solicitada pela cliente', base + 2)]);
     assert.equal(primeira.aceitos, 1);
 
@@ -858,6 +870,68 @@ function prepararConsumoParaEstorno(banco) {
   ]);
   return usuarioId;
 }
+
+test('consumo de pacote exige vínculos reais e unicidade por atendimento ou falta', () => {
+  const banco = abrirBanco(':memory:');
+  try {
+    const uid = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+    let tempo = Date.now();
+    const m = (tipo, id, dados) => ({ tipo, id, dados: { id, ...dados }, atualizado: ++tempo, apagado: false });
+    const contrato = (id, clienteId, extras = {}) => m('contratosPacote', id, {
+      clienteId, total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2099-12-31', ...extras,
+    });
+    const consumo = (id, dados) => m('consumosPacote', id, dados);
+    const enviar = (...itens) => banco.sincronizar(uid, 0, itens);
+    enviar(
+      contrato('p1', 'c1'), contrato('p2', 'c1'), contrato('p3', 'c2'),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1' }),
+      m('atendimentos', 'at2', { clienteId: 'c2', pacoteId: 'p3' }),
+      m('atendimentos', 'at3', { clienteId: 'c1' }),
+      m('agendamentos', 'ag1', { clienteId: 'c1', status: 'Faltou', pacoteFaltaPacoteId: 'p1' }),
+      m('agendamentos', 'ag2', { clienteId: 'c1', status: 'Confirmado', pacoteFaltaPacoteId: 'p1' }),
+    );
+    const conclusao = (id, clienteId, pacoteId, atendimentoId) => consumo(id, { clienteId, pacoteId, atendimentoId, tipo: 'conclusao' });
+    const falta = (id, agendamentoId, pacoteId = 'p1', clienteId = 'c1') => consumo(id, { clienteId, pacoteId, agendamentoId, tipo: 'falta_decidida' });
+    assert.throws(() => enviar(conclusao('err1', 'c2', 'p1', 'at2')), /cliente.*contrato/);
+    assert.throws(() => enviar(conclusao('err2', 'c1', 'p1', 'fantasma')), /atendimento.*não encontrado/);
+    assert.throws(() => enviar(conclusao('err3', 'c1', 'p1', 'at2')), /cliente.*vínculo/);
+    assert.throws(() => enviar(conclusao('err4', 'c1', 'p2', 'at1')), /pacote.*atendimento/);
+    assert.throws(() => enviar(falta('err5', 'fantasma')), /agendamento.*não encontrado/);
+    assert.throws(() => enviar(falta('err6', 'ag2')), /status/);
+    assert.throws(() => enviar(falta('err7', 'ag1', 'p2')), /pacote.*status/);
+    assert.throws(() => enviar(consumo('err8', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'outro' })), /tipo/);
+    const primeiro = conclusao('ok1', 'c1', 'p1', 'at1');
+    assert.equal(enviar(primeiro).aceitos, 1);
+    assert.equal(enviar(primeiro).aceitos, 0);
+    assert.throws(() => enviar(conclusao('dup1', 'c1', 'p1', 'at1')), /já consumiu/);
+    const semPacoteNoAtendimento = conclusao('ok2', 'c1', 'p1', 'at3');
+    assert.throws(() => enviar(semPacoteNoAtendimento, conclusao('dup2', 'c1', 'p2', 'at3')), /já consumiu/);
+    assert.equal(enviar(semPacoteNoAtendimento).aceitos, 1);
+    const faltaValida = falta('ok-falta', 'ag1');
+    assert.equal(enviar(faltaValida).aceitos, 1, 'falta dispensa atendimento fictício');
+    assert.equal(enviar(faltaValida).aceitos, 0);
+    assert.throws(() => enviar(falta('dup-falta', 'ag1')), /falta já consumiu/);
+    assert.equal(banco.lista(uid, 'consumosPacote').length, 3);
+  } finally { banco.fechar(); }
+});
+
+test('consumo aceita vínculos válidos no mesmo lote e contrato migrado', () => {
+  const banco = abrirBanco(':memory:');
+  try {
+    const uid = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+    let tempo = Date.now();
+    const m = (tipo, id, dados) => ({ tipo, id, dados: { id, ...dados }, atualizado: ++tempo, apagado: false });
+    const lote = [
+      m('contratosPacote', 'p1', { clienteId: 'c1', total: 4, usadasMigradas: 1, preco: 200, contratadoEm: '2026-12-01', validade: '2099-12-31', migradoDe: 'legado' }),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'legado' }),
+      m('agendamentos', 'ag1', { clienteId: 'c1', status: 'Faltou', pacoteFaltaPacoteId: 'p1' }),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }),
+      m('consumosPacote', 'cons2', { clienteId: 'c1', pacoteId: 'p1', agendamentoId: 'ag1', tipo: 'falta_decidida' }),
+    ];
+    assert.equal(banco.sincronizar(uid, 0, lote).aceitos, 5);
+    assert.equal(banco.sincronizar(uid, 0, lote).aceitos, 0);
+  } finally { banco.fechar(); }
+});
 
 test('estorno de pacote não atravessa o isolamento entre contas', () => {
   const banco = abrirBanco(':memory:');

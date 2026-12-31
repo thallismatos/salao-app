@@ -598,11 +598,40 @@ function configurarBanco(db, cifra, fusoHorario) {
     }
     if (m.tipo === 'consumosPacote') {
       const d = m.dados;
-      if (typeof d.pacoteId !== 'string' || typeof d.atendimentoId !== 'string') return 'consumo de pacote sem vínculo';
+      const tipo = d.tipo === 'consumo' ? 'conclusao' : (d.tipo || 'conclusao');
+      if (typeof d.pacoteId !== 'string' || !d.pacoteId) return 'consumo de pacote sem vínculo';
+      if (!['conclusao', 'falta_decidida'].includes(tipo)) return 'tipo de consumo inválido';
+      const campoVinculo = tipo === 'conclusao' ? 'atendimentoId' : 'agendamentoId';
+      if (typeof d[campoVinculo] !== 'string' || !d[campoVinculo]) return 'consumo de pacote sem vínculo';
       const contrato = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.pacoteId);
-      const novoContrato = mudancasDoLote.find((x) => x.tipo === 'contratosPacote' && x.id === d.pacoteId);
+      const novoContrato = mudancasDoLote.find((x) => x.tipo === 'contratosPacote' && x.id === d.pacoteId && !x.apagado);
       if (!contrato && !novoContrato) return 'pacote do consumo não encontrado';
       const p = contrato ? ler(contrato) : novoContrato.dados;
+      if (p.clienteId !== d.clienteId) return 'cliente do consumo não corresponde ao contrato';
+      const tipoVinculo = tipo === 'conclusao' ? 'atendimentos' : 'agendamentos';
+      const linhaVinculo = q('SELECT dados, atualizado, apagado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?')
+        .get(usuarioId, tipoVinculo, d[campoVinculo]);
+      const alteracaoVinculo = mudancasDoLote.filter((x) => x.tipo === tipoVinculo && x.id === d[campoVinculo])
+        .sort((a, b) => b.atualizado - a.atualizado)[0];
+      const vinculo = alteracaoVinculo && (!linhaVinculo || alteracaoVinculo.atualizado > linhaVinculo.atualizado)
+        ? (alteracaoVinculo.apagado ? null : alteracaoVinculo.dados)
+        : (linhaVinculo && !linhaVinculo.apagado ? ler(linhaVinculo) : null);
+      if (!vinculo) return tipo === 'conclusao' ? 'atendimento do consumo não encontrado' : 'agendamento da falta não encontrado';
+      if (vinculo.clienteId !== d.clienteId) return 'cliente do consumo não corresponde ao vínculo';
+      if (tipo === 'conclusao' && vinculo.pacoteId && vinculo.pacoteId !== d.pacoteId && p.migradoDe !== vinculo.pacoteId) {
+        return 'pacote do consumo não corresponde ao atendimento';
+      }
+      if (tipo === 'falta_decidida' && (vinculo.status !== 'Faltou' || vinculo.pacoteFaltaPacoteId !== d.pacoteId)) {
+        return 'falta não corresponde ao pacote ou ao status do agendamento';
+      }
+      const todosConsumos = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0")
+        .all(usuarioId).map((r) => ({ ...ler(r), id: r.id }));
+      const consumosLote = mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && !x.apagado)
+        .map((x) => ({ ...x.dados, id: x.id }));
+      const tipoIgual = (x) => (x.tipo === 'consumo' ? 'conclusao' : (x.tipo || 'conclusao')) === tipo;
+      if ([...todosConsumos, ...consumosLote].some((x) => x.id !== m.id && tipoIgual(x) && x[campoVinculo] === d[campoVinculo])) {
+        return tipo === 'conclusao' ? 'este atendimento já consumiu um pacote' : 'esta falta já consumiu um pacote';
+      }
       const validade = validadeCivilISO(p);
       if (validade && !p.validadeAnterior && validade < hojeNoFuso() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
       const gravados = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
@@ -612,8 +641,6 @@ function configurarBanco(db, cifra, fusoHorario) {
       // Cada consumo conta uma vez, mesmo repetido no lote ou já gravado. O total já inclui o que está sendo validado.
       const usados = new Set([...gravados.map((r) => r.id), ...doLote.map((x) => x.id)]).size;
       if ((Number(p.usadasMigradas) || 0) + usados - estornos.length > (Number(p.total) || 0)) return 'pacote sem sessão disponível';
-      if (new Set(doLote.filter((x) => x.dados?.atendimentoId === d.atendimentoId).map((x) => x.id)).size > 1) return 'consumo duplicado no lote';
-      if (gravados.some((r) => r.atendimentoId === d.atendimentoId && r.id !== m.id)) return 'este atendimento já consumiu o pacote';
     }
     if (m.tipo === 'estornosPacote') {
       const d = m.dados;

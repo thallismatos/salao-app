@@ -17,6 +17,9 @@ export function criarHandlerSincronizacao(ctx) {
     if (usuario.func && mudancas.some((m) => m?.tipo === 'estornosPacote')) {
       throw new ErroHttp(403, 'Somente a dona pode estornar consumo de pacote');
     }
+    if (usuario.func && mudancas.some((m) => m?.tipo === 'consumosPacote' && m.dados?.tipo === 'falta_decidida')) {
+      throw new ErroHttp(403, 'Somente a dona pode decidir o consumo de pacote por falta');
+    }
 
     // `titular` é um marcador interno para operações executadas pelo servidor.
     // Nunca aceite esse privilégio dentro de um payload HTTP autenticado.

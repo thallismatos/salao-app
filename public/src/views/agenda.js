@@ -238,16 +238,17 @@ function decidirFaltaPacote(ag) {
     ],
     aoSalvar: async (v) => {
       if (!v.motivo?.trim()) throw new Error('Informe o motivo.');
+      const itens = [];
       if (v.decisao === 'Consumir uma sessão') {
         const pacoteId = ag.pacoteFaltaPacoteId;
-        await db.salvar('consumosPacote', {
+        itens.push({ loja: 'consumosPacote', obj: {
           id: `consumo-falta-${ag.id}`, clienteId: ag.clienteId, pacoteId,
-          atendimentoId: ag.atendimentoId || ag.id, agendamentoId: ag.id,
+          agendamentoId: ag.id,
           data: hoje(), tipo: 'falta_decidida', registradoEm: new Date().toISOString(),
           motivo: v.motivo.trim(), responsavel: st.conta?.nome || st.conta?.email || 'Dona',
-        });
+        } });
       }
-      await db.salvar('agendamentos', {
+      itens.push({ loja: 'agendamentos', obj: {
         ...ag,
         pacoteFaltaEstado: v.decisao === 'Consumir uma sessão' ? 'sessao_consumida' : 'sessao_nao_consumida',
         pacoteFaltaDecisao: {
@@ -255,7 +256,8 @@ function decidirFaltaPacote(ag) {
           responsavel: st.conta?.nome || st.conta?.email || 'Dona',
           decididoEm: new Date().toISOString(),
         },
-      });
+      } });
+      await db.salvarLote(itens);
       app.render();
       aviso('Decisão registrada no agendamento.');
     },
