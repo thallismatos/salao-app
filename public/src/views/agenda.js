@@ -242,7 +242,7 @@ function decidirFaltaPacote(ag) {
         const pacoteId = ag.pacoteFaltaPacoteId;
         await db.salvar('consumosPacote', {
           id: `consumo-falta-${ag.id}`, clienteId: ag.clienteId, pacoteId,
-          ...(ag.atendimentoId ? { atendimentoId: ag.atendimentoId } : {}), agendamentoId: ag.id,
+          atendimentoId: ag.atendimentoId || ag.id, agendamentoId: ag.id,
           data: hoje(), tipo: 'falta_decidida', registradoEm: new Date().toISOString(),
           motivo: v.motivo.trim(), responsavel: st.conta?.nome || st.conta?.email || 'Dona',
         });
