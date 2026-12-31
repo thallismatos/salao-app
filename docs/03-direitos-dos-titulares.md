@@ -1,12 +1,12 @@
 # Procedimento: direitos dos titulares (LGPD, art. 18)
 
-Prazo de resposta: **15 dias** (art. 19, II). O app mostra a contagem.
+Para confirmação da existência de tratamento e acesso aos dados, forneça a resposta simplificada imediatamente ou a declaração completa em até 15 dias contados do requerimento, conforme o art. 19 da LGPD. A contagem do app é uma referência operacional. Confirme os prazos específicos dos demais pedidos com a assessoria jurídica. Consulte a [orientação da ANPD](https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados/direito-dos-titulares).
 
 | Direito | Como a cliente exerce | O que o salão faz |
 |---|---|---|
 | Confirmação e acesso | Cartão > Privacidade e meus dados > Baixar meus dados (imediato, arquivo JSON) | Nada, é automático. Se pedir por outro canal: Cliente > Exportar dados desta cliente |
 | Correção | Cartão > Pedir correção | Corrigir em Cliente > Editar e marcar como respondido |
-| Anonimização, bloqueio ou eliminação | Cartão > Pedir exclusão | Excluir em Cliente > Editar > Excluir |
+| Anonimização, bloqueio ou eliminação | Cartão > Pedir exclusão | Em Cliente > Editar > Excluir, solicite a exclusão. Se o sistema bloquear por histórico de pacotes, registre o impedimento, avalie a obrigação de retenção com a assessoria jurídica e responda à titular sobre o encaminhamento. |
 | Portabilidade | Mesmo arquivo JSON de acesso | Enviar o arquivo se pedirem por outro canal |
 | Informação sobre compartilhamento | Política de Privacidade, seção 3 | Responder por e-mail, se pedirem mais detalhes |
 | Revogar consentimento | Cartão > Parar de receber mensagens (imediato) | Nada; o app já bloqueia lembretes. O salão não consegue reativar |

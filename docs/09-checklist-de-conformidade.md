@@ -7,7 +7,7 @@ Reaudite a cada trimestre: leia as colunas "Como verificar".
 |---|---|---|---|
 | 1 | Autenticação segura | ✅ | scrypt, sessão com hash, bloqueio por conta, recuperação e **verificação em dois fatores (TOTP)** com códigos de reserva; testada contra o vetor da RFC 6238 |
 | 2 | Controle de acesso | ✅ | Isolamento entre contas e perfis dona/funcionária aplicados no servidor; 5 testes de equipe. Ações da equipe e exclusões de clientes ficam no histórico |
-| 3 | Criptografia de dados | ✅ | AES-256-GCM com `SALAO_CHAVE`. Teste "criptografados em disco". ⛔ definir a chave em produção |
+| 3 | Criptografia de dados | ✅ | AES-256-GCM para dados pessoais no servidor quando `SALAO_CHAVE` está ativa. Verifique com `node --no-warnings --test --test-name-pattern "criptografados em disco" tests/seguranca.test.mjs`. ⛔ Verificar a chave em produção. Dados locais no aparelho não são criptografados pelo app. |
 | 4 | HTTPS / TLS | 🟡 | HSTS, redirecionamento e Caddy prontos. ⛔ publicar com domínio |
 | 5 | Hashing de senhas | ✅ | `server/auth.js` |
 | 6 | SQL injection | ✅ | só consultas parametrizadas; `grep -n 'q(`' server/store.js` |
@@ -33,7 +33,7 @@ Reaudite a cada trimestre: leia as colunas "Como verificar".
 | 26 | Identificação do fornecedor | 🟡 | variáveis `EMPRESA_*` nas páginas. ⛔ preencher |
 | 27 | Publicidade transparente | — | docs/08 |
 | 28 | Depoimentos autênticos | — | docs/08; exemplos sempre rotulados |
-| 29 | Licenças de uso | ✅ | `LICENSE`; sem código de terceiros |
+| 29 | Licenças de uso | ✅ | `LICENSE` para o código do projeto. Dependências de desenvolvimento e suas licenças diretas estão em [docs/licencas.md](licencas.md). Confira também as dependências transitivas no lockfile antes de distribuir. |
 | 30 | Transparência sobre IA | ✅ | política declara que não há IA; docs/08 |
 | 31 | Backups automatizados | ✅ | rotina diária, rotação, teste "backup automático". ⛔ copiar para fora da máquina |
 | 32 | Logs seguros | ✅ | JSON sem dados pessoais, auditoria por conta |

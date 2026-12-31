@@ -20,7 +20,7 @@ Em todas as páginas de venda e nos Termos: razão social, CNPJ, endereço físi
 ## Reembolso
 - Contratação à distância: 7 dias de arrependimento com devolução integral (CDC art. 49), por meio do mesmo pagamento, em até 10 dias úteis.
 - Falha do serviço que impeça o uso: crédito proporcional ou devolução do período afetado.
-- Cobrança indevida: devolução em dobro quando houver má-fé (CDC art. 42).
+- Cobrança indevida: avaliar a restituição em dobro dos valores pagos em excesso conforme o art. 42, parágrafo único, do CDC, considerando a boa-fé objetiva e a exceção de engano justificável. A má-fé subjetiva não é requisito geral. Submeter a política à revisão jurídica antes de cobrar. Consulte o [Informativo 803 do STJ](https://scon.stj.jus.br/jurisprudencia/externo/informativo/?livre=%40CNOT%3D020568).
 
 ## Publicidade
 - Identificar anúncios como anúncios; não prometer o que o app não faz; comparações com concorrentes só com prova.

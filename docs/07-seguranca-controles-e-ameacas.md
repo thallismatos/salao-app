@@ -20,7 +20,7 @@
 | Auditoria | Eventos de segurança por conta, IP truncado, retenção 180 dias | tabela `auditoria` |
 | Logs | JSON, sem senha, sem tokens nos caminhos, IP truncado | `server/server.js` |
 | Monitoramento | `/api/saude`, `/api/metricas` (com token), alertas por webhook | idem |
-| Backups | Automáticos e rotacionados | docs/06 |
+| Backups | Automáticos e rotacionados | [guia de backup](06-backup-e-continuidade.md) |
 | Administração | Sem painel web; scripts locais no servidor | `scripts/admin.mjs` |
 | Dependências | Sem dependências de produção de terceiros declaradas; ferramentas de desenvolvimento listadas em `package.json`; requisito Node em `.nvmrc`/`engines` e imagem Docker baseada em Node | `package.json`, `Dockerfile`, `package-lock.json` |
 

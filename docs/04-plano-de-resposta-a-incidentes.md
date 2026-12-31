@@ -22,7 +22,7 @@ Acesso indevido ao servidor ou ao banco, senha de salão vazada, backup perdido 
 5. **Comunicar**
    - Salões afetados (controladores dos dados das clientes): sem demora, com o modelo abaixo.
    - ANPD e titulares, quando houver risco ou dano relevante, no prazo regulamentado. O controlador é quem comunica; a operadora deve avisar o controlador imediatamente.
-6. **Recuperar** (restaurar de backup, se preciso: `scripts/admin.mjs restaurar`), conferir integridade e reativar.
+6. **Recuperar** Se necessário, pare o servidor e execute `node --no-warnings scripts/admin.mjs restaurar <arquivo-de-backup>`. Siga o [guia de backup](06-backup-e-continuidade.md) para conferir a integridade antes de reativar o servidor.
 7. **Aprender:** relatório em até 15 dias com causa raiz, linha do tempo e ações; atualizar testes e este plano.
 
 ## Modelo de comunicação ao salão

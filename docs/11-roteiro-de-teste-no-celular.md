@@ -1,6 +1,6 @@
 # Roteiro de teste no celular (30 minutos)
 
-Faça com o app já publicado em HTTPS (ou na mesma rede Wi-Fi, usando o endereço do computador), de preferência no seu celular e no de outra pessoa. Marque cada item. Se algo falhar, anote o passo e o que apareceu na tela.
+Faça com o app em HTTPS, de preferência no seu celular e no de outra pessoa. Para testar instalação, funcionamento offline e câmera, use um endereço HTTPS com certificado confiável no aparelho. Na rede Wi-Fi, o endereço HTTP do computador pode servir para testes básicos, com limitações nesses recursos. Consulte a [definição de contexto seguro](https://www.w3.org/TR/secure-contexts/). Marque cada item. Se algo falhar, anote o passo e o que apareceu na tela.
 
 ## 1. Instalar e abrir
 - [ ] Abrir o endereço no Chrome (Android) ou Safari (iPhone) e "Adicionar à tela inicial".

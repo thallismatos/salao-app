@@ -19,7 +19,7 @@ Atenção: os aparelhos **não** reenviam o que já tinham sincronizado depois d
 - Gerar: `node scripts/admin.mjs gerar-chave` (64 caracteres hexadecimais).
 - Guarde **em dois lugares separados do servidor** (gerenciador de senhas e cofre da hospedagem). **Sem a chave, os dados das clientes não podem ser recuperados**, nem dos backups.
 - Ligar em banco existente: defina a variável e inicie; os dados em texto puro são criptografados na abertura (ou rode `scripts/admin.mjs criptografar`). Faça backup antes.
-- Trocar a chave: exporte as contas (`exportar`), crie banco novo com a chave nova e importe; procedimento de rotação automática ainda não existe.
+- Troca de chave: o CLI não oferece importação de contas nem rotação automática. Preserve a chave anterior e um backup validado em local seguro. Planeje e teste a migração em ambiente isolado antes de trocar a chave em produção.
 
 ## Continuidade
-Meta de recuperação: voltar em até 4 horas, perdendo no máximo 24 horas de dados do servidor (as clientes e atendimentos mais recentes também estão nos aparelhos e voltam ao sincronizar).
+Meta operacional a validar em simulação: recuperar em até 4 horas e limitar a perda a 24 horas. Alterações já sincronizadas após o backup não são reenviadas automaticamente. Preserve uma exportação atualizada antes da restauração.

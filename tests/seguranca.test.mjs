@@ -252,6 +252,9 @@ test('páginas legais, métricas protegidas e saúde', async () => {
   }
   const pag = await (await fetch(c.base + '/privacidade')).text();
   assert.match(pag, /Studio Ltda/);
+  assert.match(pag, /resposta simplificada/);
+  assert.match(pag, /declaração completa é fornecida em até 15 dias contados do pedido/);
+  assert.match(pag, /Os demais pedidos seguem os prazos aplicáveis/);
   assert.match(pag, /não foi revisado/);
   assert.equal((await c.chamar('GET', '/api/metricas')).status, 404);
   assert.equal((await c.chamar('GET', '/api/metricas', null, null, { 'x-metricas-token': 'segredo-de-metricas' })).status, 200);
