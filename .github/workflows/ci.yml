@@ -31,6 +31,7 @@ jobs:
       - run: node scripts/verificar-dependencias.mjs
       - run: npm run check
       - run: npm run test:openapi
+      - run: node --no-warnings --test tests/backup-operacional.test.mjs
       - name: Medir baseline da persistência SQLite
         run: npm run benchmark:store
       - name: Gerar grafo de dependências
