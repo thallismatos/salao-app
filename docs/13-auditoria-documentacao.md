@@ -163,11 +163,13 @@ Habilitar o reporte privado do GitHub e indicar o formulário em `SECURITY.md`. 
 
 ### P15 — Referência ao arquivo de licença em checklist é imprecisa
 
-**Baixo · informação desatualizada · `docs/09-checklist-de-conformidade.md:36`**. A expressão sem código de terceiros ignora ferramentas de desenvolvimento declaradas.
+**Baixo · informação desatualizada · `docs/09-checklist-de-conformidade.md:36`**. A expressão anterior sem código de terceiros ignorava ferramentas de desenvolvimento declaradas.
 
 Substituir a evidência por `LICENSE para o código do projeto. Dependências de desenvolvimento e licenças inventariadas em docs/licencas.md.`
 
 **Aceitação** comparar com `package.json` e `docs/licencas.md`. A frase deve distinguir o código do projeto das dependências.
+
+**Corrigido e conferido** o checklist referencia a licença do projeto e o inventário das dependências.
 
 ### P16 — Referência abreviada a documento de backup
 
@@ -179,4 +181,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09, P10, P11, P12 e P13 foram corrigidos e verificados. Em P14, o canal foi habilitado e documentado. O teste de recebimento permanece pendente. P15 e P16 permanecem propostas. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09, P10, P11, P12, P13 e P15 foram corrigidos e verificados. Em P14, o canal foi habilitado e documentado. O teste de recebimento permanece pendente. P16 permanece como proposta. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.

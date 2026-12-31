@@ -33,7 +33,7 @@ Reaudite a cada trimestre: leia as colunas "Como verificar".
 | 26 | Identificação do fornecedor | 🟡 | variáveis `EMPRESA_*` nas páginas. ⛔ preencher |
 | 27 | Publicidade transparente | — | docs/08 |
 | 28 | Depoimentos autênticos | — | docs/08; exemplos sempre rotulados |
-| 29 | Licenças de uso | ✅ | `LICENSE`; sem código de terceiros |
+| 29 | Licenças de uso | ✅ | `LICENSE` para o código do projeto. Dependências de desenvolvimento e suas licenças diretas estão em [docs/licencas.md](licencas.md). Confira também as dependências transitivas no lockfile antes de distribuir. |
 | 30 | Transparência sobre IA | ✅ | política declara que não há IA; docs/08 |
 | 31 | Backups automatizados | ✅ | rotina diária, rotação, teste "backup automático". ⛔ copiar para fora da máquina |
 | 32 | Logs seguros | ✅ | JSON sem dados pessoais, auditoria por conta |
