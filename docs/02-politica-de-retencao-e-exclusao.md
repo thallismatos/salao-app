@@ -20,6 +20,6 @@ Registros financeiros e fiscais (em geral 5 anos), defesa em processos e cumprim
 
 ## Pedido de exclusão de uma cliente
 1. A cliente pede pelo cartão, ou o salão recebe por outro meio.
-2. Aparece em Mais > Privacidade com prazo de 15 dias.
+2. Aparece em Mais > Privacidade. Consulte os prazos aplicáveis em [Direitos dos titulares](03-direitos-dos-titulares.md).
 3. O salão abre o cadastro e clica em Excluir; marca o pedido como respondido (ou ele some junto com o cadastro).
 4. A cópia salva no celular do salão some na próxima sincronização.

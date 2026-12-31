@@ -42,7 +42,7 @@ const PAGINAS = {
 </ul>
 
 <h2>5. Seus direitos (LGPD, art. 18)</h2>
-<p>Você pode pedir: confirmação de que tratamos seus dados, acesso, correção, anonimização ou exclusão, portabilidade, informação sobre compartilhamento e a revogação do consentimento. <strong>Clientes</strong> podem revogar o consentimento para mensagens pelo cartão fidelidade e solicitar acesso, correção ou exclusão por meio de um pedido ao salão. Para proteger os dados, a cópia é fornecida após confirmação da titularidade. O salão recebe o pedido dentro do app e deve responder em até 15 dias. Se preferir, escreva para ${e.email}. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+<p>Você pode pedir: confirmação de que tratamos seus dados, acesso, correção, anonimização ou exclusão, portabilidade, informação sobre compartilhamento e a revogação do consentimento. <strong>Clientes</strong> podem revogar o consentimento para mensagens pelo cartão fidelidade e solicitar acesso, correção ou exclusão por meio de um pedido ao salão. Para proteger os dados, a cópia é fornecida após confirmação da titularidade. O salão recebe o pedido dentro do app. Para confirmação e acesso, a resposta simplificada é imediata ou a declaração completa é fornecida em até 15 dias contados do pedido, conforme o art. 19 da LGPD. Os demais pedidos seguem os prazos aplicáveis. Se preferir, escreva para ${e.email}. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
 <p><strong>Salões</strong> podem exportar tudo (Mais &gt; Conta e backup), trocar a senha, ver a atividade da conta e <strong>excluir a conta e todos os dados</strong> (Mais &gt; Privacidade).</p>
 
 <h2>6. Como protegemos</h2>

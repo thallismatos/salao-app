@@ -83,11 +83,13 @@ Na linha 7, substituir o conteúdo da última célula por `Mais > Privacidade > 
 
 ### P07 — Prazo de resposta generalizado
 
-**Médio · informação desatualizada · `docs/03-direitos-dos-titulares.md:3`**. A redação aplica o prazo de 15 dias a todos os direitos. A ANPD distingue confirmação/acesso simplificado e declaração completa.
+**Médio · informação desatualizada · `docs/03-direitos-dos-titulares.md:3`**. A redação anterior aplicava o prazo de 15 dias a todos os direitos. A ANPD distingue confirmação/acesso simplificado e declaração completa.
 
 Substituir por `Para confirmação e acesso, disponibilize o formato simplificado imediatamente ou a declaração completa em até 15 dias, conforme o art. 19 da LGPD. O contador do app é uma referência operacional. Confirme os prazos específicos dos demais pedidos com a assessoria jurídica.`
 
 **Aceitação** confrontar o texto com a seção de confirmação e acesso da [ANPD](https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados/direito-dos-titulares). Solicitar revisão jurídica antes de uso oficial.
+
+**Corrigido e conferido** o procedimento distingue as duas formas de resposta e remete à ANPD. A página pública em `server/legal.js` também distingue os prazos. A redação jurídica ainda deve passar por revisão profissional antes da publicação.
 
 ### P08 — Condição de reembolso em dobro restrita à má-fé
 
@@ -163,4 +165,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05 e P06 foram corrigidas e verificadas. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06 e P07 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
