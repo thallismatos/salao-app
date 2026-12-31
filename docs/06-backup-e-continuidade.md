@@ -1,5 +1,7 @@
 # Backup, restauração e chaves
 
+Em caso de falha, siga o [procedimento de falha de backup](15-procedimento-falha-backup.md).
+
 ## Backup automático
 O servidor faz uma cópia consistente do banco (SQLite `VACUUM INTO`) a cada `BACKUP_EVERY_HOURS` (padrão 24) em `BACKUP_DIR` e guarda as últimas `BACKUP_KEEP` (padrão 14). Defina `BACKUP_DIR` para um volume **diferente** do disco dos dados, e copie periodicamente para fora da máquina (snapshot da hospedagem, `rclone`, `rsync`).
 
