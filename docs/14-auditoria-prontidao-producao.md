@@ -89,3 +89,56 @@ O [ensaio no commit 2255c20](https://github.com/thallismatos/salao-app/actions/r
 2. Demonstrar a recuperação externa de R04 e o alerta de R06.
 3. Concluir R07 e registrar as evidências de R03.
 4. Autorizar a publicação somente após revisar as evidências e os riscos restantes.
+
+## Arquitetura das alterações do PR #43
+
+O [PR #43](https://github.com/thallismatos/salao-app/pull/43) adicionou verificações de prontidão, um ensaio de recuperação e um teste do Compose. A alteração reforça a preparação para publicação. A execução no domínio e no armazenamento definitivos continua pendente, conforme R01 a R06. As referências abaixo apontam para o código deste checkout.
+
+### Componentes e responsabilidades
+
+- `server/config.js:3-25` interpreta chave, HTTPS e confiança no proxy. `server/config.js:28-39` rejeita configuração inválida e exige chave em produção com banco em disco.
+- `scripts/admin.mjs:81-120` reutiliza essa leitura e verifica os requisitos de publicação. A saída é 1 para pendência obrigatória e 0 quando os requisitos passam. O acesso ao diretório é consultado sem gravar um arquivo. `--cadastro-publico` muda a expectativa do verificador, não a configuração do servidor.
+- `scripts/verificar-publicacao.mjs:13-41` confere arquivos locais, exclusões do Docker e referências à versão do Node. A aprovação é estática e não comprova serviços externos.
+- `Dockerfile:2-13` define a imagem, o usuário e a checagem de saúde. `docker-compose.yml:3-28` liga app e Caddy aos volumes e publica as portas do Caddy.
+- `server/server.js:255-270` agenda a rotina de backup e retenção. `server/store.js:920` usa `VACUUM INTO` para criar a cópia. `scripts/admin.mjs:20-25` oferece o backup manual.
+- `scripts/admin.mjs:26-78` valida a cópia antes de substituir o banco, preserva o anterior quando existe e ajusta revisões na restauração. `server/cripto.js:7-28` implementa a cifra e a leitura autenticada dos valores cifrados.
+- `.github/workflows/compose-smoke.yml:3-17` define o job de push e PR. As etapas em `.github/workflows/compose-smoke.yml:18-75` criam configuração fictícia, validam arquivos, iniciam o app, verificam respostas e backup e removem os recursos do runner.
+- `tests/admin-cli.test.mjs:44-82` exercita a recuperação de dados cifrados com cópia externa simulada. `tests/etapa20.test.mjs:170-195` cobre a aprovação e a reprovação da configuração.
+
+### Fluxos verificados
+
+1. O operador executa `verificar-config`. O comando lê o ambiente com `lerConfiguracao` em `scripts/admin.mjs:81-85` e `server/config.js:3-25`. Confere acesso ao diretório e demais requisitos em `scripts/admin.mjs:86-112`, imprime os resultados e encerra com o código correspondente em `scripts/admin.mjs:113-120`.
+2. No servidor, a inicialização exige a chave em produção com banco em disco, conforme `server/config.js:36-39`, e abre o banco em `server/server.js:44-46`. Uma requisição HTTP sem HTTPS reconhecido recebe redirecionamento quando a opção está ativa, exceto a rota de saúde, conforme `server/server.js:92` e `server/server.js:239-245`. A saúde consulta o SQLite e retorna 200 ou erro 503 em `server/server.js:176-180`.
+3. A rotina agendada inicia após cinco segundos e se repete conforme a configuração em `server/server.js:255-270`. Com diretório configurado e banco em disco, chama `copiarPara`, remove cópias antigas acima da retenção e registra `backup_ok`. O método executa `VACUUM INTO` em `server/store.js:920`. A cópia para armazenamento externo é uma operação separada descrita em `docs/10-guia-de-publicacao.md:27-39`.
+4. Na restauração, o comando copia o arquivo para um nome temporário e verifica integridade e tabelas em `scripts/admin.mjs:26-42`. Se já houver banco, tenta preservar uma cópia consistente e suas revisões em `scripts/admin.mjs:44-68`. Remove os arquivos auxiliares antigos e instala o novo banco em `scripts/admin.mjs:70-78`. O teste lê o cliente com a chave correta e verifica rejeição de outra chave em `tests/admin-cli.test.mjs:71-80`.
+5. No CI, o job valida Compose e Caddy, sobe apenas o app e testa saúde, redirecionamento, HSTS e cadastro fechado em `.github/workflows/compose-smoke.yml:33-56`. Depois cria um backup no volume e verifica sua integridade em `.github/workflows/compose-smoke.yml:57-69`. O cabeçalho de proxy é simulado. O job não comprova TLS público ou cópia fora do servidor.
+
+### Decisões e custos
+
+O código evidencia as escolhas abaixo. O PR não registra uma discussão histórica de todas as alternativas, portanto os motivos são uma avaliação técnica das opções.
+
+- A leitura compartilhada em `server/config.js:3-25` evita divergência entre CLI e servidor. Uma segunda implementação independente foi descartada pelo risco de regras diferentes.
+- A opção explícita de cadastro público em `scripts/admin.mjs:84-85` e `scripts/admin.mjs:106-107` permite avaliar instalações privadas e públicas. Exigir sempre cadastro fechado impediria validar uma instalação pública deliberada.
+- A consulta de acesso em `scripts/admin.mjs:86-92` evita efeitos no diretório. Apenas conferir se a variável existe perderia erros de permissão. Uma gravação real detectaria mais falhas, mas exige uma etapa separada no destino.
+- O ensaio em diretório separado em `tests/admin-cli.test.mjs:62-80` verifica leitura e chave sem tocar em produção. Verificar apenas a integridade estrutural deixaria a falha de decifragem passar.
+- O job em `.github/workflows/compose-smoke.yml:33-69` acrescenta execução real do app às verificações estáticas. Um teste público completo de TLS dependeria de domínio e infraestrutura externos, ausentes neste job.
+
+### Falhas e detecção
+
+| Componente | Efeito e detecção disponível | Lacuna de monitoramento |
+|---|---|---|
+| Configuração e CLI | Valores inválidos impedem inicialização ou retornam código 1 em `server/config.js:28-39` e `scripts/admin.mjs:113-120`. | A CLI precisa ser executada no destino. Não há agendamento dessa verificação nesses trechos. |
+| Verificação estática | Arquivos fora dos requisitos produzem pendências e saída 1 em `scripts/verificar-publicacao.mjs:40-42`. | A execução é manual pelo comando indicado em `scripts/verificar-publicacao.mjs:1-2`. Ela não observa o ambiente de destino. |
+| App e proxy | Banco indisponível retorna 503 em `server/server.js:176-180`. O healthcheck em `Dockerfile:13` consulta a rota. O CI testa o redirecionamento em `.github/workflows/compose-smoke.yml:45-55`. | DNS, certificado e disponibilidade pública precisam de monitor externo. O healthcheck não verifica TLS. |
+| Backup e retenção | Falha gera alerta no servidor e sucesso gera `backup_ok` em `server/server.js:260-266`. O webhook opcional é enviado sem confirmação de entrega em `server/server.js:50-57`. | Não há comprovação automática de cópia externa recente ou de entrega do webhook nesses trechos. Conferir logs e testar recuperação externa. |
+| Cifra e restauração | Chave ausente ou incorreta impede decifrar em `server/cripto.js:22-28`. A CLI recusa cópia inválida em `scripts/admin.mjs:34-42`. O teste de recuperação está em `tests/admin-cli.test.mjs:71-80`. | A integridade SQLite sozinha não confirma acesso à chave. Repetir o ensaio com cópia e chave do destino em ambiente isolado. |
+| Compose e CI | Falhas de comando ou assertivas reprovam o job. Logs são exibidos na falha em `.github/workflows/compose-smoke.yml:70-75`. | O Caddy é validado sintaticamente, sem teste de certificado público. Não há evidência de execução no VPS neste job. |
+
+### Reprodução local
+
+- `node --no-warnings --test --test-name-pattern="backup criptografado|verificar-config" tests/admin-cli.test.mjs tests/etapa20.test.mjs` deve aprovar os dois testes de configuração e recuperação simulada. Nesta revisão, ambos passaram.
+- `npm run conferir-publicacao` deve terminar com código 0 quando não houver pendências estáticas. Nesta revisão, terminou com código 0. Execute em um checkout sem `.env` ou dados locais na raiz, conforme `scripts/verificar-publicacao.mjs:23-27`.
+
+### Quando isso mudar
+
+Revisar este registro se mudarem `server/config.js`, os requisitos da CLI, a política de cadastro, a topologia de proxy, a rota de saúde, a cifra ou o formato do banco, a rotina e o armazenamento de backup, a imagem Docker ou as etapas do workflow. Revalidar as referências de linha e executar os testes correspondentes. A publicação no VPS exige registrar separadamente os resultados de TLS, recuperação externa e recebimento de alertas.
