@@ -73,11 +73,13 @@ Na linha 14, substituir o prazo por `Até BACKUP_KEEP cópias locais (padrão 14
 
 ### P06 — Exclusão de conta sem confirmação explícita
 
-**Médio · procedimento incorreto · `docs/02-politica-de-retencao-e-exclusao.md:7`**. O CLI exige confirmação e a operação apaga dados. A instrução abreviada causa falha no procedimento e omite o efeito da confirmação.
+**Médio · procedimento incorreto · `docs/02-politica-de-retencao-e-exclusao.md:7`**. O CLI exige confirmação e a operação apaga dados. A instrução anterior abreviada causava falha no procedimento e omitia o efeito da confirmação.
 
 Na linha 7, substituir o conteúdo da última célula por `Mais > Privacidade > Excluir conta` ou `node --no-warnings scripts/admin.mjs excluir-conta <email> --confirmo`, após conferir a conta e preservar a exportação necessária. A exclusão é irreversível.
 
 **Aceitação** conferir a exigência de `--confirmo` em `scripts/admin.mjs:136`. Não executar a exclusão em conta real para validar a documentação.
+
+**Corrigido e verificado** a linha informa o e-mail, a confirmação e o efeito irreversível. A exigência foi conferida no código do CLI.
 
 ### P07 — Prazo de resposta generalizado
 
@@ -161,4 +163,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04 e P05 foram corrigidas e verificadas. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05 e P06 foram corrigidas e verificadas. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.

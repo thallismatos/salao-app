@@ -4,7 +4,7 @@
 
 | Dado | Prazo | O que acontece no fim | Como é feito |
 |---|---|---|---|
-| Conta do salão | Enquanto ativa | Exclusão total | Mais > Privacidade > Excluir conta (ou `admin.mjs excluir-conta`) |
+| Conta do salão | Enquanto ativa | Exclusão da conta no servidor. A expiração dos backups segue a política abaixo. | Mais > Privacidade > Excluir conta ou `node --no-warnings scripts/admin.mjs excluir-conta <email> --confirmo`. Antes de executar, confira a conta e preserve a exportação necessária. A exclusão é irreversível. |
 | Cliente excluída pelo salão | Imediato | Nome, WhatsApp, observações e token somem do servidor; fica uma lápide vazia (id + data) | Botão Excluir no cadastro |
 | Lápide de registro excluído | 90 dias | Removida do banco (dá tempo de todos os aparelhos sincronizarem a exclusão) | Rotina automática diária |
 | Atendimentos de cliente excluída | Mantidos | Perdem o vínculo com a cliente; ficam só valores e serviços para o financeiro | Automático na exclusão |
