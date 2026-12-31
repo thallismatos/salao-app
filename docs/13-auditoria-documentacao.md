@@ -119,6 +119,8 @@ Após o comando local, acrescentar `Para carregar um arquivo .env local com Node
 
 **Aceitação** verificar a opção com `node --help` e testar apenas com um arquivo de ambiente e diretório temporários. Confirmar que a chave não é versionada.
 
+**Corrigido e conferido** o README explica o carregamento local e a configuração da hospedagem. A opção `--env-file` foi testada com um arquivo temporário sem segredos.
+
 ### P11 — Backup manual no Compose usa destino padrão diferente
 
 **Médio · procedimento incorreto · `docs/10-guia-de-publicacao.md:47`**. O CLI usa `DATA_DIR/backups` por padrão, enquanto o guia orienta copiar o volume de `BACKUP_DIR`. Uma cópia manual pode ficar fora do destino monitorado.
@@ -169,4 +171,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08 e P09 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09 e P10 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.

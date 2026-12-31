@@ -6,6 +6,8 @@ App completo para salão de manicure: clientes, agenda, atendimentos, gastos, re
 Precisa de Node 22.13 ou mais novo. O servidor não declara dependências de produção de terceiros. Para executar as ferramentas de desenvolvimento e os testes, instale as dependências com `npm ci`. Antes de publicar, rode `npm run conferir-publicacao`.
 
     node --no-warnings server/server.js
+
+O comando usa as variáveis do ambiente do processo. Para carregar um arquivo `.env` local com Node 22.13+, use `node --env-file=.env --no-warnings server/server.js`. Se copiar `.env.example`, ajuste `DATA_DIR` e `BACKUP_DIR` para caminhos graváveis no seu sistema. Não versione o arquivo `.env`.
     # abre http://localhost:8080
 
 Todas as variáveis estão em `.env.example`. As principais: `SALAO_CHAVE` (criptografia dos dados pessoais, gere com `node scripts/admin.mjs gerar-chave`), `TRUST_PROXY=1` (atrás de proxy HTTPS), `FORCE_HTTPS`, `ALLOW_SIGNUP=false` (depois de criar as contas), `EMPRESA_*` (páginas legais), `BACKUP_DIR`, `METRICS_TOKEN`, `ALERT_WEBHOOK_URL`.
@@ -92,7 +94,7 @@ Mais > Equipe: a dona cria o acesso de cada funcionária (e-mail + senha inicial
 Veja `docs/`: tratamento e bases legais (01), retenção (02), direitos dos titulares (03), incidentes (04), contrato de operador (05), backup e chaves (06), controles e ameaças (07), políticas comerciais (08) e o **checklist de conformidade (09)**. Páginas servidas pelo app: `/privacidade`, `/termos`, `/cookies`. Ferramentas de administração: `node --no-warnings scripts/admin.mjs`.
 
 ## Publicar
-Guia completo: `docs/10-guia-de-publicacao.md`. Com Docker: copie `.env.example` para `.env`, ajuste o `Caddyfile` com seu domínio e rode `docker compose up -d` (HTTPS automático). Sem Docker: `node --no-warnings server/server.js` atrás de um proxy HTTPS.
+Guia completo: `docs/10-guia-de-publicacao.md`. Com Docker: copie `.env.example` para `.env`, ajuste o `Caddyfile` com seu domínio e rode `docker compose up -d` (HTTPS automático). Sem Docker, configure as variáveis no gerenciador de segredos da hospedagem e execute `node --no-warnings server/server.js` atrás de um proxy HTTPS. Configure `DATA_DIR` em disco persistente.
 
 Qualquer hospedagem que rode Node com disco persistente (Fly.io, Railway, Render com disco, VPS). Precisa de HTTPS para instalar como app e para a câmera do QR. Faça backup da pasta `DATA_DIR`.
 
