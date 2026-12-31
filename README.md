@@ -3,7 +3,7 @@
 App completo para salão de manicure: clientes, agenda, atendimentos, gastos, resumo do mês, cartão fidelidade com QR, gift card, indicação, cashback e lembrete de retorno. Login na nuvem, funciona offline e sincroniza entre aparelhos.
 
 ## Rodar
-Precisa de Node 22.13 ou mais novo. O servidor não declara dependências de produção de terceiros. Para executar as ferramentas de desenvolvimento e os testes, instale as dependências com `npm ci`. Antes de publicar, rode `npm run conferir-publicacao`.
+Precisa de Node 22.13 ou mais novo. O servidor não declara dependências de produção de terceiros. Para executar as ferramentas de desenvolvimento e os testes, instale as dependências com `npm ci`. Para conferir os arquivos de distribuição, rode `npm run conferir-publicacao`. A validação da configuração no destino usa `node scripts/admin.mjs verificar-config`, conforme o guia de publicação.
 
     node --no-warnings server/server.js
     # abre http://localhost:8080

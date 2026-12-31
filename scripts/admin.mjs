@@ -2,7 +2,7 @@
 // Ferramentas de administração, executadas no servidor (não existe painel web de administrador de propósito).
 // Uso: node --no-warnings scripts/admin.mjs <comando> [argumentos]
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, writeFileSync, copyFileSync, existsSync, mkdtempSync, rmSync, renameSync, statSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, writeFileSync, copyFileSync, existsSync, mkdtempSync, rmSync, renameSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -81,25 +81,41 @@ const comandos = {
   'verificar-config'() {
     const e = process.env;
     const cfg = lerConfiguracao(e); // mesma leitura que o servidor usa
+    const cadastroPublico = args.includes('--cadastro-publico');
+    if (args.some((arg) => arg !== '--cadastro-publico')) falhar('Uso: verificar-config [--cadastro-publico]');
+    let backupGravavel = false;
+    try {
+      if (e.BACKUP_DIR && statSync(e.BACKUP_DIR).isDirectory()) {
+        accessSync(e.BACKUP_DIR, constants.W_OK | constants.X_OK);
+        backupGravavel = true;
+      }
+    } catch { /* diretório ausente ou sem acesso */ }
+    const inteiroPositivo = (valor, padrao, maximo = Number.MAX_SAFE_INTEGER) => {
+      const n = Number(valor || padrao);
+      return Number.isSafeInteger(n) && n >= 1 && n <= maximo;
+    };
     const checks = [
       ...cfg.erros.map((erro) => [false, `Valor inválido: ${erro}`, true]),
       [!!cfg.chave, 'SALAO_CHAVE definida e válida (criptografia dos dados no servidor)', true],
       [cfg.forcarHttps, 'FORCE_HTTPS=true (só HTTPS)', true],
       [cfg.confiarProxy > 0, 'TRUST_PROXY com o número de proxies na frente do app, como 1 (Caddy/provedor)', true],
-      [!!e.EMPRESA_NOME && !!e.CONTATO_EMAIL, 'EMPRESA_NOME e CONTATO_EMAIL preenchidos (páginas legais)', true],
+      [!!e.EMPRESA_NOME?.trim() && !!e.CONTATO_EMAIL?.trim(), 'EMPRESA_NOME e CONTATO_EMAIL preenchidos (páginas legais)', true],
       [!!e.EMPRESA_CNPJ, 'EMPRESA_CNPJ preenchido (ou deixe como MEI/CPF no texto legal)', false],
       [!!e.ENCARREGADO, 'ENCARREGADO (contato de privacidade) preenchido', false],
-      [e.LEGAL_REVISADO === 'true', 'LEGAL_REVISADO=true (advogado(a) revisou os textos)', false],
-      [e.ALLOW_SIGNUP === 'false', 'ALLOW_SIGNUP=false (cadastro fechado depois de criar suas contas)', false],
+      [e.LEGAL_REVISADO === 'true', 'LEGAL_REVISADO=true após revisão dos textos', true],
+      [cadastroPublico ? e.ALLOW_SIGNUP === 'true' : e.ALLOW_SIGNUP === 'false',
+        cadastroPublico ? 'ALLOW_SIGNUP=true com cadastro público autorizado' : 'ALLOW_SIGNUP=false para instalação privada', true],
       [!!e.ALERT_WEBHOOK_URL, 'ALERT_WEBHOOK_URL (aviso no Slack/Discord quando algo falhar)', false],
-      [!!e.BACKUP_DIR, 'BACKUP_DIR definido (cópias diárias)', true],
+      [backupGravavel, 'BACKUP_DIR existe, é diretório e permite escrita ao processo', true],
+      [inteiroPositivo(e.BACKUP_KEEP, 14), 'BACKUP_KEEP deve ser inteiro positivo', true],
+      [inteiroPositivo(e.BACKUP_EVERY_HOURS, 24, Math.floor(2 ** 31 / 3_600_000)), 'BACKUP_EVERY_HOURS deve ser inteiro entre 1 e 596', true],
     ];
     let faltaCritico = false;
     for (const [ok, texto, critico] of checks) {
       console.log(`${ok ? '[ok]    ' : critico ? '[FALTA] ' : '[aviso] '} ${texto}`);
       if (!ok && critico) faltaCritico = true;
     }
-    console.log(faltaCritico ? '\nExistem itens obrigatórios pendentes.' : '\nItens obrigatórios ok. Veja os avisos antes de divulgar para clientes.');
+    console.log(faltaCritico ? '\nExistem itens obrigatórios pendentes.' : '\nConfiguração mínima aprovada. Valide também HTTPS, backup externo, restauração e monitoramento no destino.');
     process.exit(faltaCritico ? 1 : 0);
   },
   /** Faz um backup e prova que ele abre, passa na verificação de integridade e tem os dados. Não altera o banco real. */
@@ -149,7 +165,7 @@ const comandos = {
 };
 
 if (!comandos[cmd]) {
-  console.log(`Comandos: ${Object.keys(comandos).join(', ')}\nExemplos:\n  node --no-warnings scripts/admin.mjs backup\n  node --no-warnings scripts/admin.mjs exportar bia@exemplo.com\n  node --no-warnings scripts/admin.mjs revogar-sessoes   (todas, em caso de incidente)`);
+  console.log(`Comandos: ${Object.keys(comandos).join(', ')}\nExemplos:\n  node --no-warnings scripts/admin.mjs backup\n  node --no-warnings scripts/admin.mjs exportar bia@exemplo.com\n  node --no-warnings scripts/admin.mjs verificar-config [--cadastro-publico]\n  node --no-warnings scripts/admin.mjs revogar-sessoes   (todas, em caso de incidente)`);
   process.exit(cmd ? 1 : 0);
 }
 comandos[cmd]();

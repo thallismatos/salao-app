@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, readFileSync, copyFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { abrirBanco } from '../server/store.js';
+import { criarCifra } from '../server/cripto.js';
 
 const admin = fileURLToPath(new URL('../scripts/admin.mjs', import.meta.url));
 
@@ -38,6 +40,47 @@ function criarConta(caminho) {
   banco.fechar();
   return id;
 }
+
+test('backup criptografado restaura dados de uma cópia externa simulada', () => {
+  const env = ambiente();
+  const chave = randomBytes(32).toString('hex');
+  const executar = (dados, ...args) => spawnSync(process.execPath, ['--no-warnings', admin, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, NODE_ENV: 'test', DATA_DIR: dados, SALAO_CHAVE: chave },
+  });
+  try {
+    const banco = abrirBanco(env.banco, { chave });
+    let id;
+    try {
+      id = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+      banco.sincronizar(id, 0, [{
+        tipo: 'clientes', id: 'cliente-1', atualizado: 1, apagado: false,
+        dados: { id: 'cliente-1', nome: 'Cliente fictícia de recuperação' },
+      }]);
+    } finally { banco.fechar(); }
+
+    const backup = join(env.raiz, 'backup.db');
+    const copia = executar(env.dados, 'backup', backup);
+    assert.equal(copia.status, 0, copia.stderr + copia.stdout);
+    const remoto = join(env.raiz, 'remoto-simulado');
+    mkdirSync(remoto);
+    const externo = join(remoto, 'backup.db');
+    copyFileSync(backup, externo);
+    assert.equal(readFileSync(externo).includes(Buffer.from('Cliente fictícia de recuperação')), false);
+
+    const destino = join(env.raiz, 'restaurado');
+    const restauracao = executar(destino, 'restaurar', externo);
+    assert.equal(restauracao.status, 0, restauracao.stderr + restauracao.stdout);
+    const restaurado = abrirBanco(join(destino, 'salao.db'), { chave });
+    try {
+      assert.equal(restaurado.db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+      assert.equal(restaurado.lista(id, 'clientes')[0].nome, 'Cliente fictícia de recuperação');
+      const cifrado = restaurado.db.prepare("SELECT dados FROM registros WHERE tipo = 'clientes'").get().dados;
+      assert.match(cifrado, /^v1:/);
+      assert.throws(() => criarCifra(randomBytes(32).toString('hex')).decifrar(cifrado));
+    } finally { restaurado.fechar(); }
+  } finally { env.limpar(); }
+});
 
 test('backup e restauração preservam a revisão monotônica e restauram os dados do snapshot', () => {
   const env = ambiente();

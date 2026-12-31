@@ -1,0 +1,75 @@
+name: Teste do Compose
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: salao-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Criar configuração fictícia para o runner
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import secrets
+          Path('.env').write_text(
+              'PORT=8080\nDATA_DIR=/dados\nBACKUP_DIR=/backups\n'
+              'BACKUP_KEEP=2\nBACKUP_EVERY_HOURS=24\n'
+              f'SALAO_CHAVE={secrets.token_hex(32)}\n'
+              'TRUST_PROXY=1\nFORCE_HTTPS=true\nALLOW_SIGNUP=false\n'
+              'EMPRESA_NOME=Teste CI\nCONTATO_EMAIL=teste@example.invalid\n'
+              'LEGAL_REVISADO=true\n',
+              encoding='utf-8',
+          )
+          PY
+      - name: Conferir configuração e sintaxe do Caddy
+        run: |
+          docker compose config --quiet
+          docker compose run --rm --no-deps --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Construir e aguardar app saudável
+        run: docker compose up -d --build --wait --wait-timeout 120 app
+      - name: Conferir configuração e respostas HTTP
+        run: |
+          docker compose exec -T app node --no-warnings scripts/admin.mjs verificar-config
+          docker compose exec -T app node --no-warnings --input-type=module -e '
+            import assert from "node:assert/strict";
+            const base = "http://127.0.0.1:8080";
+            const saude = await fetch(base + "/api/saude");
+            assert.equal(saude.status, 200);
+            assert.deepEqual(await saude.json(), { ok: true });
+            const redirect = await fetch(base + "/privacidade", { redirect: "manual" });
+            assert.equal(redirect.status, 308);
+            const headers = { "x-forwarded-proto": "https" };
+            const pagina = await fetch(base + "/privacidade", { headers });
+            assert.equal(pagina.status, 200);
+            assert.ok(pagina.headers.get("strict-transport-security"));
+            const cadastro = await fetch(base + "/api/cadastro", { method: "POST", headers });
+            assert.equal(cadastro.status, 403);
+          '
+      - name: Criar e verificar backup no volume
+        run: |
+          docker compose exec -T app node --no-warnings scripts/admin.mjs backup /backups/ci-smoke.db
+          docker compose exec -T app node --no-warnings --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { DatabaseSync } from "node:sqlite";
+            const db = new DatabaseSync("/backups/ci-smoke.db", { readOnly: true });
+            try {
+              assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+            } finally {
+              db.close();
+            }
+          '
+      - name: Mostrar logs em caso de falha
+        if: failure()
+        run: docker compose logs --no-color || true
+      - name: Remover recursos isolados do runner
+        if: always()
+        run: docker compose down --volumes --remove-orphans || true

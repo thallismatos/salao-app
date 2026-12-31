@@ -168,8 +168,8 @@ test('o servidor não inicia com configuração inválida', () => {
   }
 });
 test('verificar-config reprova valores inválidos (código 1) e aprova configuração correta (código 0)', () => {
-  const rodar = (env) => spawnSync(process.execPath, ['--no-warnings', 'scripts/admin.mjs', 'verificar-config'], { env: { PATH: process.env.PATH, DATA_DIR: mkdtempSync(join(tmpdir(), 'salao-')), ...env }, encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) });
-  const base = { EMPRESA_NOME: 'Studio', CONTATO_EMAIL: 'a@b.co', BACKUP_DIR: tmpdir() };
+  const rodar = (env, ...args) => spawnSync(process.execPath, ['--no-warnings', 'scripts/admin.mjs', 'verificar-config', ...args], { env: { PATH: process.env.PATH, DATA_DIR: tmpdir(), ...env }, encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) });
+  const base = { EMPRESA_NOME: 'Studio', CONTATO_EMAIL: 'a@b.co', BACKUP_DIR: tmpdir(), LEGAL_REVISADO: 'true', ALLOW_SIGNUP: 'false' };
   const ruim = rodar({ ...base, SALAO_CHAVE: 'z'.repeat(40), FORCE_HTTPS: 'sim', TRUST_PROXY: 'banana' });
   assert.equal(ruim.status, 1, ruim.stdout);
   assert.match(ruim.stdout, /Valor inválido.*SALAO_CHAVE/);
@@ -177,6 +177,23 @@ test('verificar-config reprova valores inválidos (código 1) e aprova configura
   assert.match(ruim.stdout, /Valor inválido.*TRUST_PROXY/);
   const bom = rodar({ ...base, SALAO_CHAVE: 'ab'.repeat(32), FORCE_HTTPS: 'true', TRUST_PROXY: '1' });
   assert.equal(bom.status, 0, bom.stdout);
+  const pronta = { ...base, SALAO_CHAVE: 'ab'.repeat(32), FORCE_HTTPS: 'true', TRUST_PROXY: '1' };
+  for (const alteracao of [
+    { LEGAL_REVISADO: 'false' },
+    { ALLOW_SIGNUP: 'true' },
+    { BACKUP_DIR: join(tmpdir(), 'salao-diretorio-inexistente-' + process.pid) },
+    { BACKUP_KEEP: '0' },
+    { BACKUP_EVERY_HOURS: '99999' },
+    { EMPRESA_NOME: '   ' },
+  ]) {
+    const resultado = rodar({ ...pronta, ...alteracao });
+    assert.equal(resultado.status, 1, JSON.stringify(alteracao) + resultado.stdout);
+    assert.match(resultado.stdout, /\[FALTA\]/);
+  }
+  const publica = { ...pronta, ALLOW_SIGNUP: 'true' };
+  assert.equal(rodar(publica, '--cadastro-publico').status, 0);
+  assert.equal(rodar(pronta, '--cadastro-publico').status, 1);
+  assert.equal(rodar(pronta, '--opcao-invalida').status, 1);
 });
 
 /* ---------- teto de memória do controle de requisições ---------- */
