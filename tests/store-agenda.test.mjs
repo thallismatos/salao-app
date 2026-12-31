@@ -820,3 +820,101 @@ test('reenvio de sinal já persistido não duplica o limite do agendamento', () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('reenvio de estorno persistido não duplica o limite do recebimento', () => {
+  const banco = abrirBanco(':memory:');
+  const usuarioId = banco.criarUsuario({ email: 'estorno@exemplo.com', senha: 'hash', slug: 'estorno', salao: 'Estorno' });
+  const base = Date.now();
+  const m = (tipo, id, dados, n) => ({ tipo, id, atualizado: base + n, apagado: false, dados: { id, ...dados } });
+  const atendimento = m('atendimentos', 'at1', { clienteId: 'c1', data: '2026-12-30', servico: 'Teste', valor: 100, pagamento: 'Fiado' }, 0);
+  const recebimento = m('recebimentos', 'rec1', { atendimentoId: 'at1', valor: 100, metodo: 'PIX', data: '2026-12-30' }, 1);
+  const estorno = m('estornos', 'est1', { recebimentoId: 'rec1', atendimentoId: 'at1', valor: 40, data: '2026-12-30', motivo: 'Correção' }, 2);
+  const restante = m('estornos', 'est2', { recebimentoId: 'rec1', atendimentoId: 'at1', valor: 60, data: '2026-12-30', motivo: 'Correção final' }, 3);
+  try {
+    banco.sincronizar(usuarioId, 0, [atendimento, recebimento, estorno]);
+    const resultado = banco.sincronizar(usuarioId, 0, [estorno, restante]);
+    assert.equal(resultado.aceitos, 1);
+    assert.equal(banco.lista(usuarioId, 'estornos').length, 2);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [
+      m('estornos', 'est3', { recebimentoId: 'rec1', atendimentoId: 'at1', valor: 1, data: '2026-12-30', motivo: 'Excesso' }, 4),
+    ]), /estorno maior que o recebimento original/);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [
+      { ...estorno, dados: { ...estorno.dados, valor: 41 } },
+    ]), /conflito de idempotência/);
+  } finally {
+    banco.fechar();
+  }
+});
+
+function prepararConsumoParaEstorno(banco) {
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const base = Date.now();
+  const m = (tipo, id, dados, n) => ({ tipo, id, atualizado: base + n, apagado: false, dados: { id, ...dados } });
+  banco.sincronizar(usuarioId, 0, [
+    m('clientes', 'c1', { nome: 'Ana' }, 0),
+    m('contratosPacote', 'p1', { clienteId: 'c1', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-12-31' }, 1),
+    m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-20', valor: 50 }, 2),
+    m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 3),
+  ]);
+  return usuarioId;
+}
+
+test('estorno de pacote não atravessa o isolamento entre contas', () => {
+  const banco = abrirBanco(':memory:');
+  try {
+    const dona = prepararConsumoParaEstorno(banco);
+    const outra = banco.criarUsuario({ email: 'outra@exemplo.com', senha: 'hash', slug: 'outra', salao: 'Outro' });
+    assert.throws(() => banco.sincronizar(outra, 0, [{
+      tipo: 'estornosPacote', id: 'est-outra', atualizado: Date.now(), apagado: false,
+      dados: { id: 'est-outra', clienteId: 'c1', pacoteId: 'p1', consumoId: 'cons1', motivo: 'Correção indevida' },
+    }]), /consumo original não encontrado/);
+    assert.equal(banco.lista(outra, 'estornosPacote').length, 0);
+    assert.equal(banco.lista(dona, 'consumosPacote').length, 1);
+    assert.equal(banco.lista(dona, 'estornosPacote').length, 0);
+  } finally {
+    banco.fechar();
+  }
+});
+
+test('processos concorrentes não estornam duas vezes o mesmo consumo', { timeout: 25000 }, async () => {
+  const dir = pastaTemporaria();
+  const caminho = join(dir, 'salao.db');
+  let banco;
+  try {
+    banco = abrirBanco(caminho);
+    const usuarioId = prepararConsumoParaEstorno(banco);
+    banco.fechar();
+    banco = null;
+    const codigo = `
+      import { abrirBanco } from './server/store.js';
+      const [arquivo, usuario, id] = process.argv.slice(1);
+      const banco = abrirBanco(arquivo);
+      try {
+        banco.sincronizar(Number(usuario), 0, [{
+          tipo: 'estornosPacote', id, atualizado: Date.now(), apagado: false,
+          dados: { id, clienteId: 'c1', pacoteId: 'p1', consumoId: 'cons1', motivo: 'Correção concorrente' },
+        }]);
+        process.stdout.write('aceito');
+      } catch (erro) {
+        process.stderr.write(String(erro.message || erro));
+        process.exitCode = 1;
+      } finally { banco.fechar(); }
+    `;
+    const executar = (id) => new Promise((resolve, reject) => {
+      const filho = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', codigo, caminho, String(usuarioId), id], { cwd: process.cwd() });
+      let stdout = '', stderr = '';
+      filho.stdout.on('data', (x) => { stdout += x; });
+      filho.stderr.on('data', (x) => { stderr += x; });
+      filho.on('error', reject);
+      filho.on('close', (code) => resolve({ code, stdout, stderr }));
+    });
+    const resultados = await Promise.all([executar('est-a'), executar('est-b')]);
+    assert.equal(resultados.filter((x) => x.code === 0).length, 1, JSON.stringify(resultados));
+    assert.equal(resultados.filter((x) => x.code !== 0 && /já (?:foi )?estornado/.test(x.stderr)).length, 1, JSON.stringify(resultados));
+    banco = abrirBanco(caminho);
+    assert.equal(banco.lista(usuarioId, 'estornosPacote').length, 1);
+  } finally {
+    banco?.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
