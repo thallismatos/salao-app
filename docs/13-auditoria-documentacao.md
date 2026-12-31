@@ -123,11 +123,13 @@ Após o comando local, acrescentar `Para carregar um arquivo .env local com Node
 
 ### P11 — Backup manual no Compose usa destino padrão diferente
 
-**Médio · procedimento incorreto · `docs/10-guia-de-publicacao.md:47`**. O CLI usa `DATA_DIR/backups` por padrão, enquanto o guia orienta copiar o volume de `BACKUP_DIR`. Uma cópia manual pode ficar fora do destino monitorado.
+**Médio · procedimento incorreto · `docs/10-guia-de-publicacao.md:47`**. O CLI usa `DATA_DIR/backups` por padrão, enquanto o guia orienta copiar o volume de `BACKUP_DIR`. Uma cópia manual podia ficar fora do destino monitorado.
 
 Substituir o comando por `docker compose run --rm app node scripts/admin.mjs backup /backups/pre-atualizacao.db` e acrescentar `Confirme a cópia fora do servidor antes de atualizar.`
 
 **Aceitação** conferir que o Compose monta `backups:/backups` e que o CLI aceita o caminho como primeiro argumento. Em ambiente de teste, confirmar a existência do arquivo no volume.
+
+**Corrigido e conferido** o guia fornece o destino explícito. O caminho foi validado com banco temporário e a montagem foi conferida no Compose. A execução do volume Docker real permanece dependente do ambiente de publicação.
 
 ### P12 — Guia de teste físico sugere HTTP na rede local sem ressalva
 
@@ -171,4 +173,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09 e P10 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09, P10 e P11 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.

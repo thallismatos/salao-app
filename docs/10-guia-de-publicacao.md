@@ -44,7 +44,7 @@ Confira o log diariamente e teste a cópia com `rclone check`. A cada trimestre,
 - Opcional: `METRICS_TOKEN` e consulta a `/api/metricas` com o cabeçalho `x-metricas-token`.
 
 ## Atualizar o app depois
-Envie os arquivos novos, rode `docker compose up -d --build`. Os dados ficam nos volumes e não se perdem. Faça um backup antes (`docker compose run --rm app node scripts/admin.mjs backup`).
+Antes de atualizar, faça um backup com `docker compose run --rm app node scripts/admin.mjs backup /backups/pre-atualizacao.db`. Use um nome de arquivo ainda não existente e confirme a cópia fora do servidor. Depois envie os arquivos novos e rode `docker compose up -d --build`. Os dados ficam nos volumes do Compose.
 
 ## Em plataformas de aplicativos (Fly.io, Railway, Render etc.)
 Funciona se houver **disco persistente** montado em `DATA_DIR`, HTTPS do próprio provedor (`TRUST_PROXY=1`, `FORCE_HTTPS=true`) e Node.js 22.13 ou mais novo, conforme `package.json`. Sem disco persistente, os dados se perdem a cada reinício: não use.
