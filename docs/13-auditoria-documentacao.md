@@ -143,11 +143,13 @@ Substituir `(ou na mesma rede Wi-Fi, usando o endereço do computador)` por `(us
 
 ### P13 — Controles de segurança descritos sem a condição da chave
 
-**Médio · clareza · `docs/09-checklist-de-conformidade.md:10`**. A marca de implementação pode ser interpretada como evidência de criptografia efetiva no ambiente.
+**Médio · clareza · `docs/09-checklist-de-conformidade.md:10`**. A marca de implementação podia ser interpretada como evidência de criptografia efetiva no ambiente.
 
 Substituir a célula de evidência por `AES-256-GCM para dados pessoais no servidor quando SALAO_CHAVE está ativa. ⛔ Verificar a chave em produção e testar em banco descartável. Dados locais no aparelho não são criptografados.`
 
 **Aceitação** conferir `server/config.js` e `docs/07-seguranca-controles-e-ameacas.md:42`. A célula distingue servidor e aparelho.
+
+**Corrigido e conferido** o checklist distingue a chave no servidor dos dados locais e indica o teste automatizado.
 
 ### P14 — Contato de segurança ainda sem canal operacional
 
@@ -175,4 +177,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09, P10, P11 e P12 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09, P10, P11, P12 e P13 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
