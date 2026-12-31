@@ -29,6 +29,8 @@ A simulação usou HTTP local com cabeçalho de proxy. Ela não verifica certifi
 
 **Ensaio de CI** o workflow `compose-smoke.yml` constrói o app em um runner isolado, valida a configuração do Caddy e verifica saúde, redirecionamento, cadastro fechado e integridade de backup no volume. O ensaio usa dados fictícios e não valida DNS ou certificados públicos. Consulte o resultado do workflow no commit correspondente.
 
+O [ensaio no commit 2255c20](https://github.com/thallismatos/salao-app/actions/runs/52906352991) passou no GitHub Actions. O teste construiu o container, verificou o healthcheck e abriu o backup criado no volume.
+
 ### R02 — Segredos e cadastro
 
 **Alta · configuração.** `.env.example:10` deixa a chave vazia e a linha 15 abre o cadastro para implantação inicial. A chave é obrigatória para banco persistente em produção. A configuração real não foi verificada.
