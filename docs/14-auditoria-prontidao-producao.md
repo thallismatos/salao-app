@@ -37,11 +37,13 @@ A simulação usou HTTP local com cabeçalho de proxy. Ela não verifica certifi
 
 ### R03 — Verificador não garante prontidão operacional
 
-**Alta · lacuna de verificação.** `scripts/admin.mjs:92-95` trata revisão jurídica e cadastro fechado como avisos e só verifica se `BACKUP_DIR` tem valor. Um teste com diretório inexistente, cadastro aberto e revisão pendente retornou código 0. `scripts/verificar-publicacao.mjs` verifica arquivos locais e considera `.env` na raiz uma pendência de distribuição.
+**Alta · lacuna de verificação.** Na versão auditada, `scripts/admin.mjs` tratava revisão jurídica e cadastro fechado como avisos e só verificava se `BACKUP_DIR` tinha valor. Um teste com diretório inexistente, cadastro aberto e revisão pendente retornou código 0. `scripts/verificar-publicacao.mjs` verifica arquivos locais e considera `.env` na raiz uma pendência de distribuição.
 
-**Ação** executar o verificador de publicação em checkout limpo. No destino, conferir separadamente cada aviso e comprovar que o volume de backup está gravável. Não tratar código 0 como autorização de lançamento.
+**Ação** executar o verificador de publicação em checkout limpo. No destino, executar `verificar-config`. A revisão jurídica é obrigatória para o código 0. O padrão exige cadastro fechado. Para cadastro público aprovado, usar `verificar-config --cadastro-publico` com `ALLOW_SIGNUP=true`.
 
-**Aceitação** registrar os avisos e as evidências de R01 a R06. A política de cadastro deve corresponder ao modelo de operação aprovado.
+**Aceitação** testes automatizados devem reprovar diretório inexistente, revisão pendente, cadastro incompatível e parâmetros inválidos de backup. O verificador confere existência e acesso ao diretório sem gravar arquivos. Registrar os avisos e as evidências de R01 a R06 no destino.
+
+**Implementado localmente** o verificador de configuração aplica esses critérios. A saída da verificação estática esclarece seu escopo. A gravação e a recuperação reais ainda dependem de teste no destino.
 
 ### R04 — Recuperação fora do servidor
 

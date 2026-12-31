@@ -50,7 +50,9 @@ Antes de atualizar, faça um backup com `docker compose run --rm app node script
 Funciona se houver **disco persistente** montado em `DATA_DIR`, HTTPS do próprio provedor (`TRUST_PROXY=1`, `FORCE_HTTPS=true`) e Node.js 22.13 ou mais novo, conforme `package.json`. Sem disco persistente, os dados se perdem a cada reinício: não use.
 
 ## Conferências prontas (rode no servidor)
-- `docker compose run --rm app node scripts/admin.mjs verificar-config`: lista o que falta na configuração (chave, HTTPS, dados da empresa, cadastro fechado).
+- `docker compose exec app node scripts/admin.mjs verificar-config`: verifica a configuração mínima no destino. Exige revisão jurídica registrada, cadastro fechado e diretório de backup existente com acesso de escrita ao processo. Também valida os parâmetros de retenção e frequência. Execute após preparar o ambiente.
+- Se a operação oferecer cadastro público, configure `ALLOW_SIGNUP=true` e execute `docker compose exec app node scripts/admin.mjs verificar-config --cadastro-publico` para declarar essa escolha. Sem a opção, o verificador exige `ALLOW_SIGNUP=false`.
+- Código 0 indica aprovação da configuração mínima. Confira também certificado e domínio, restauração de backup externo e recebimento de alertas. A verificação de acesso ao diretório não substitui um backup real.
 - `docker compose run --rm app node scripts/admin.mjs testar-restauracao`: cria uma cópia do banco configurado e verifica sua integridade. Para verificar uma cópia externa, siga o procedimento de restauração em pasta isolada do [guia de backup](06-backup-e-continuidade.md).
 - O roteiro de teste no celular está em `docs/11-roteiro-de-teste-no-celular.md`.
 

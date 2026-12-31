@@ -1,4 +1,4 @@
-// Confere o que falta antes de publicar o app. Não altera nada. Saída 1 se houver pendência.
+// Confere arquivos locais de distribuição. Não altera nada. Saída 1 se houver pendência.
 // Uso: npm run conferir-publicacao
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -38,5 +38,5 @@ conferir(Number(maj) > mMaj || (Number(maj) === mMaj && Number(min) >= mMin), `D
 conferir(ler('README.md').includes(`Node ${minimo}`), `README cita o mesmo Node mínimo (${minimo})`, `README não cita Node ${minimo}`);
 
 console.log(ok.map((t) => `[ok]       ${t}`).concat(pendencias.map((t) => `[PENDENTE] ${t}`)).join('\n'));
-console.log(pendencias.length ? `\n${pendencias.length} pendência(s) antes de publicar.` : '\nTudo certo para publicar.');
+console.log(pendencias.length ? `\n${pendencias.length} pendência(s) nos arquivos de distribuição.` : '\nVerificação estática concluída. No destino, execute verificar-config e valide os serviços externos.');
 process.exit(pendencias.length ? 1 : 0);
