@@ -93,11 +93,13 @@ Substituir por `Para confirmação e acesso, disponibilize o formato simplificad
 
 ### P08 — Condição de reembolso em dobro restrita à má-fé
 
-**Médio · informação desatualizada · `docs/08-politicas-comerciais.md:23`**. A formulação pode orientar uma política futura de cobrança inadequada. O STJ descreve a boa-fé objetiva e a exceção de engano justificável.
+**Médio · informação desatualizada · `docs/08-politicas-comerciais.md:23`**. A formulação anterior podia orientar uma política futura de cobrança inadequada. O STJ descreve a boa-fé objetiva e a exceção de engano justificável.
 
 Substituir por `Cobrança indevida: avaliar a restituição em dobro conforme o art. 42, parágrafo único, do CDC, considerando a boa-fé objetiva e a exceção de engano justificável. Submeter a política à revisão jurídica antes de cobrar.`
 
 **Aceitação** comparar com o [Informativo 803 do STJ](https://scon.stj.jus.br/jurisprudencia/externo/informativo/?livre=%40CNOT%3D020568). A política não deve exigir prova de má-fé subjetiva como condição geral.
+
+**Corrigido e conferido** a cláusula distingue valores pagos em excesso, boa-fé objetiva e engano justificável. A revisão jurídica continua necessária antes de iniciar cobranças.
 
 ### P09 — Exclusão de cliente não contempla vínculos financeiros
 
@@ -165,4 +167,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06 e P07 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07 e P08 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
