@@ -161,7 +161,8 @@ test('falha durante a etapa versionada não avança user_version parcialmente', 
   const conferir = new DatabaseSync(caminho);
   try {
     assert.equal(conferir.prepare('PRAGMA user_version').get().user_version, 0);
-    assert.equal(colunas(conferir, 'usuarios').includes('codigo'), true);
+    assert.equal(colunas(conferir, 'usuarios').includes('codigo'), false);
+    assert.equal(colunas(conferir, 'usuarios').includes('totp_segredo'), false);
   } finally {
     conferir.close();
     rmSync(dir, { recursive: true, force: true });

@@ -17,6 +17,20 @@ const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', '
 export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_Paulo' } = {}) {
   const cifra = criarCifra(chave);
   const db = new DatabaseSync(caminho);
+  try {
+    return configurarBanco(db, cifra, fusoHorario);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+}
+
+function configurarBanco(db, cifra, fusoHorario) {
+  const q = (sql) => db.prepare(sql);
+  const ler = (r) => JSON.parse(cifra.decifrar(r.dados));
+  const TOKENS = ['clientes', 'presentes', 'agendamentos', 'atendimentos'];
+  /** Os tokens dos links públicos são armazenados como hash SHA-256. */
+  const hashToken = (t) => 'h1:' + createHash('sha256').update('salao-token:' + t).digest('hex');
   // Instale o busy handler antes de solicitar WAL: processos que abrem o mesmo
   // arquivo simultaneamente precisam aguardar o lock transitório de inicialização.
   db.exec('PRAGMA busy_timeout = 5000;');
@@ -74,24 +88,28 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
   `);
   // Migrações incrementais: só pula uma coluna quando ela realmente existe.
   // Qualquer outro erro de schema deve interromper a inicialização, não ser ocultado.
-  for (const [tabela, coluna, alter] of [
-    ['usuarios', 'codigo', 'ALTER TABLE usuarios ADD COLUMN codigo TEXT'],
-    ['usuarios', 'aceite_em', 'ALTER TABLE usuarios ADD COLUMN aceite_em TEXT'],
-    ['usuarios', 'aceite_versao', 'ALTER TABLE usuarios ADD COLUMN aceite_versao TEXT'],
-    ['registros', 'token', 'ALTER TABLE registros ADD COLUMN token TEXT'],
-    ['usuarios', 'totp_segredo', 'ALTER TABLE usuarios ADD COLUMN totp_segredo TEXT'],
-    ['usuarios', 'totp_ativo', 'ALTER TABLE usuarios ADD COLUMN totp_ativo INTEGER NOT NULL DEFAULT 0'],
-    ['usuarios', 'totp_reserva', 'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT'],
-    ['usuarios', 'totp_ultimo', 'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0'],
-    ['sessoes', 'funcionario_id', 'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE'],
-  ]) {
-    const existentes = db.prepare(`PRAGMA table_info(${tabela})`).all();
-    if (!existentes.some((item) => item.name === coluna)) db.exec(alter);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const [tabela, coluna, alter] of [
+      ['usuarios', 'codigo', 'ALTER TABLE usuarios ADD COLUMN codigo TEXT'],
+      ['usuarios', 'aceite_em', 'ALTER TABLE usuarios ADD COLUMN aceite_em TEXT'],
+      ['usuarios', 'aceite_versao', 'ALTER TABLE usuarios ADD COLUMN aceite_versao TEXT'],
+      ['registros', 'token', 'ALTER TABLE registros ADD COLUMN token TEXT'],
+      ['usuarios', 'totp_segredo', 'ALTER TABLE usuarios ADD COLUMN totp_segredo TEXT'],
+      ['usuarios', 'totp_ativo', 'ALTER TABLE usuarios ADD COLUMN totp_ativo INTEGER NOT NULL DEFAULT 0'],
+      ['usuarios', 'totp_reserva', 'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT'],
+      ['usuarios', 'totp_ultimo', 'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0'],
+      ['sessoes', 'funcionario_id', 'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE'],
+    ]) {
+      const existentes = db.prepare(`PRAGMA table_info(${tabela})`).all();
+      if (!existentes.some((item) => item.name === coluna)) db.exec(alter);
+    }
+    db.exec("CREATE INDEX IF NOT EXISTS idx_registros_token ON registros (tipo, token) WHERE token IS NOT NULL");
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
   }
-  db.exec("CREATE INDEX IF NOT EXISTS idx_registros_token ON registros (tipo, token) WHERE token IS NOT NULL");
-
-  const q = (sql) => db.prepare(sql);
-  const ler = (r) => JSON.parse(cifra.decifrar(r.dados));
 
   // Segredos TOTP criados antes da ativação da chave também precisam ser protegidos.
   // A migração é transacional e idempotente: só cifra valores legados sem o prefixo v1.
@@ -111,9 +129,6 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       }
     }
   }
-  const TOKENS = ['clientes', 'presentes', 'agendamentos', 'atendimentos'];
-  /** O token dos links públicos fica no banco só como hash (SHA-256): um backup vazado não revela os links. Os tokens são aleatórios e longos, então o hash simples basta. */
-  const hashToken = (t) => 'h1:' + createHash('sha256').update('salao-token:' + t).digest('hex');
 
   // Uma única vez: reenvia as regras aos aparelhos, para a equipe trocar a cópia antiga (com meta e comissão) pela filtrada.
   db.exec('BEGIN IMMEDIATE');
@@ -554,11 +569,12 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const recebido = original ? ler(original) : novoRecebimento.dados;
       if (d.atendimentoId && recebido.atendimentoId !== d.atendimentoId) return 'estorno não pertence ao atendimento';
       if (d.agendamentoId && recebido.agendamentoId !== d.agendamentoId) return 'estorno não pertence ao agendamento';
-      const estornado = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
-        .map((r) => ler(r))
+      const estornosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
+        .map((r) => ({ ...ler(r), id: r.id }));
+      const estornado = estornosExistentes
         .filter((r) => r.recebimentoId === d.recebimentoId)
         .reduce((s, r) => s + r.valor, 0);
-      const idsNoLote = new Set();
+      const idsNoLote = new Set(estornosExistentes.map((r) => r.id));
       let noLote = 0;
       for (const x of mudancasDoLote) {
         if (x.tipo === 'estornos' && !x.apagado && x.dados?.recebimentoId === d.recebimentoId && !idsNoLote.has(x.id)) {
