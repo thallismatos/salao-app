@@ -153,11 +153,13 @@ Substituir a célula de evidência por `AES-256-GCM para dados pessoais no servi
 
 ### P14 — Contato de segurança ainda sem canal operacional
 
-**Médio · documentação ausente · `SECURITY.md:5-7`**. O relato privado depende de um contato real, ainda não definido. A lacuna impede encaminhar relatos pelo canal dedicado.
+**Médio · documentação ausente · `SECURITY.md:5-7`**. O relato privado dependia de um canal ainda não definido. A lacuna impedia encaminhar relatos pelo canal dedicado.
 
-Após o mantenedor configurar e testar o canal, substituir o parágrafo por `Envie relatos de segurança para <contato-monitorado>. Inclua a descrição, a versão afetada e os passos de reprodução sem dados pessoais. Não publique detalhes sensíveis em issues. A confirmação será enviada em até <prazo-acordado>.`
+Habilitar o reporte privado do GitHub e indicar o formulário em `SECURITY.md`. Informar os dados necessários à reprodução e evitar prometer um prazo sem acordo com o mantenedor.
 
-**Aceitação** preencher os dois campos com valores reais e receber uma mensagem de teste. Até lá, manter o aviso atual.
+**Aceitação** confirmar que a API retorna `enabled: true`, conferir o formulário e validar o recebimento com um teste coordenado pelo mantenedor.
+
+**Canal habilitado e documentado** a API do GitHub retornou `enabled: true` após a habilitação do reporte privado. `SECURITY.md` aponta para o formulário do repositório. O recebimento de uma mensagem real e o prazo de resposta ainda precisam ser validados pelo mantenedor.
 
 ### P15 — Referência ao arquivo de licença em checklist é imprecisa
 
@@ -177,4 +179,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09, P10, P11, P12 e P13 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09, P10, P11, P12 e P13 foram corrigidos e verificados. Em P14, o canal foi habilitado e documentado. O teste de recebimento permanece pendente. P15 e P16 permanecem propostas. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
