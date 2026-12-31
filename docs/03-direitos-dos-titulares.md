@@ -6,7 +6,7 @@ Para confirmação da existência de tratamento e acesso aos dados, forneça a r
 |---|---|---|
 | Confirmação e acesso | Cartão > Privacidade e meus dados > Baixar meus dados (imediato, arquivo JSON) | Nada, é automático. Se pedir por outro canal: Cliente > Exportar dados desta cliente |
 | Correção | Cartão > Pedir correção | Corrigir em Cliente > Editar e marcar como respondido |
-| Anonimização, bloqueio ou eliminação | Cartão > Pedir exclusão | Excluir em Cliente > Editar > Excluir |
+| Anonimização, bloqueio ou eliminação | Cartão > Pedir exclusão | Em Cliente > Editar > Excluir, solicite a exclusão. Se o sistema bloquear por histórico de pacotes, registre o impedimento, avalie a obrigação de retenção com a assessoria jurídica e responda à titular sobre o encaminhamento. |
 | Portabilidade | Mesmo arquivo JSON de acesso | Enviar o arquivo se pedirem por outro canal |
 | Informação sobre compartilhamento | Política de Privacidade, seção 3 | Responder por e-mail, se pedirem mais detalhes |
 | Revogar consentimento | Cartão > Parar de receber mensagens (imediato) | Nada; o app já bloqueia lembretes. O salão não consegue reativar |

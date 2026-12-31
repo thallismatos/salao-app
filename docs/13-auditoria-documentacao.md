@@ -103,11 +103,13 @@ Substituir por `Cobrança indevida: avaliar a restituição em dobro conforme o 
 
 ### P09 — Exclusão de cliente não contempla vínculos financeiros
 
-**Médio · procedimento incorreto · `docs/03-direitos-dos-titulares.md:9`**. O servidor bloqueia exclusão de cliente com histórico de pacotes. A instrução simples pode deixar um pedido sem tratamento.
+**Médio · procedimento incorreto · `docs/03-direitos-dos-titulares.md:9`**. O servidor bloqueia exclusão de cliente com histórico de pacotes. A instrução anterior podia deixar um pedido sem tratamento.
 
 Acrescentar após a ação do salão `Se o sistema bloquear a exclusão por histórico de pacotes, registre o impedimento, avalie a obrigação de retenção e responda à titular com orientação jurídica.`
 
 **Aceitação** conferir o bloqueio em `server/store.js:224` e verificar que a orientação não promete exclusão automática.
+
+**Corrigido e conferido** o procedimento prevê registrar o impedimento e responder à titular com orientação jurídica.
 
 ### P10 — Instalação sem Docker omite carregamento do ambiente
 
@@ -167,4 +169,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07 e P08 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08 e P09 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
