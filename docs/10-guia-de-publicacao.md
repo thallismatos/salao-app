@@ -51,7 +51,7 @@ Funciona se houver **disco persistente** montado em `DATA_DIR`, HTTPS do própri
 
 ## Conferências prontas (rode no servidor)
 - `docker compose run --rm app node scripts/admin.mjs verificar-config`: lista o que falta na configuração (chave, HTTPS, dados da empresa, cadastro fechado).
-- `docker compose run --rm app node scripts/admin.mjs testar-restauracao`: faz uma cópia, abre e verifica a integridade. Rode também apontando para um backup que veio do lugar fora do servidor.
+- `docker compose run --rm app node scripts/admin.mjs testar-restauracao`: cria uma cópia do banco configurado e verifica sua integridade. Para verificar uma cópia externa, siga o procedimento de restauração em pasta isolada do [guia de backup](06-backup-e-continuidade.md).
 - O roteiro de teste no celular está em `docs/11-roteiro-de-teste-no-celular.md`.
 
 ## Antes de divulgar para clientes
