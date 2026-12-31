@@ -11,8 +11,8 @@
 | Cliente sem visita há 24 meses | Revisão | O app avisa em Mais > Privacidade; o salão decide excluir | Manual, assistida |
 | Histórico de segurança (logins etc.) | 180 dias | Apagado | Rotina automática diária |
 | Sessões de login | 90 dias | Expiram e são apagadas | Automático |
-| Backups do servidor | 14 cópias (uma por dia) | A mais antiga é apagada ao criar a nova | Rotina automática; ajuste com `BACKUP_KEEP` |
-| Dados após excluir a conta | Até 14 dias nos backups | Somem quando o último backup que os continha é rotacionado | Automático |
+| Backups do servidor | Até `BACKUP_KEEP` cópias locais (padrão 14) | As cópias mais antigas são removidas na rotação local | Rotina automática; ajuste a frequência com `BACKUP_EVERY_HOURS` (padrão 24) |
+| Dados após excluir a conta | Depende da frequência, retenção e cópias externas | Somem de cada destino quando o último backup que os continha expira | Rotação local automática. Defina e verifique a política de expiração em cada destino externo |
 | Logs do servidor | Sem dados pessoais (IP truncado, sem tokens) | Rotação pela hospedagem, sugerido 30 dias | Configurar na hospedagem |
 
 ## Obrigações que podem exigir guardar

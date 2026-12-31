@@ -63,11 +63,13 @@ Substituir a etapa 6 inteira por `6. **Recuperar** Se necessário, pare o servid
 
 ### P05 — Retenção de backups apresentada como prazo garantido
 
-**Alto · informação desatualizada · `docs/02-politica-de-retencao-e-exclusao.md:14-15`**. `BACKUP_KEEP` limita quantidade, e a frequência é configurável. Cópias externas não são apagadas pela rotação local.
+**Alto · informação desatualizada · `docs/02-politica-de-retencao-e-exclusao.md:14-15`**. A política anterior apresentava um prazo fixo. `BACKUP_KEEP` limita quantidade, e a frequência é configurável. Cópias externas não são apagadas pela rotação local.
 
 Na linha 14, substituir o prazo por `Até BACKUP_KEEP cópias locais (padrão 14)` e a descrição por `A mais antiga é removida na rotação local`. Na linha 15, substituir o prazo por `Depende da frequência, retenção e cópias externas` e a descrição por `Definir e verificar a política de expiração em cada destino externo`.
 
 **Aceitação** conferir em `server/server.js` a rotação por quantidade e em `docs/10-guia-de-publicacao.md:39` a ausência de exclusão remota pelo comando de cópia.
+
+**Corrigido e verificado** a tabela distingue quantidade local, frequência e política de expiração externa.
 
 ### P06 — Exclusão de conta sem confirmação explícita
 
@@ -159,4 +161,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02 e P04 foram corrigidas e verificadas. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04 e P05 foram corrigidas e verificadas. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
