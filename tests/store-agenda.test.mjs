@@ -466,6 +466,59 @@ test('servidor bloqueia exclusão de cliente com histórico de pacotes', () => {
 });
 
 
+test('servidor preserva pacote legado vinculado a contrato migrado', () => {
+  const banco = abrirBanco(':memory:');
+  try {
+    const uid = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+    const base = Date.now();
+    const m = (tipo, id, dados, n) => ({ tipo, id, dados: { id, ...dados }, atualizado: base + n, apagado: false });
+    const legado = { id: 'leg1', total: 4, usadas: 0, preco: 100, validade: '2099-01-31' };
+    banco.sincronizar(uid, 0, [
+      m('clientes', 'c1', { nome: 'Ana', pacotes: [legado] }, 0),
+      m('contratosPacote', 'p1', {
+        clienteId: 'c1', total: 4, usadasMigradas: 0, preco: 100,
+        contratadoEm: '2026-12-01', validade: '2099-01-31', migradoDe: 'leg1',
+      }, 1),
+    ]);
+    assert.throws(() => banco.sincronizar(uid, 0, [
+      m('clientes', 'c1', { nome: 'Ana', pacotes: [] }, 2),
+    ]), /pacote legado possui histórico ou contrato migrado/);
+    assert.deepEqual(banco.lista(uid, 'clientes')[0].pacotes, [legado]);
+  } finally { banco.fechar(); }
+});
+
+test('contrato consumido não pode ser excluído nem ter identidade ou quantidade alteradas', () => {
+  const banco = abrirBanco(':memory:');
+  try {
+    const uid = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+    const base = Date.now();
+    const m = (tipo, id, dados, n) => ({ tipo, id, dados: { id, ...dados }, atualizado: base + n, apagado: false });
+    const contrato = {
+      clienteId: 'c1', total: 4, usadasMigradas: 1, preco: 200,
+      contratadoEm: '2026-12-01', validade: '2099-01-31',
+    };
+    banco.sincronizar(uid, 0, [
+      m('clientes', 'c1', { nome: 'Ana' }, 0),
+      m('contratosPacote', 'p1', contrato, 1),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1' }, 2),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 3),
+    ]);
+    assert.throws(() => banco.sincronizar(uid, 0, [
+      { ...m('contratosPacote', 'p1', contrato, 4), apagado: true },
+    ]), /contrato de pacote não pode ser excluído/);
+    for (const alteracao of [{ clienteId: 'c2' }, { total: 6 }, { usadasMigradas: 2 }, { preco: 300 }]) {
+      assert.throws(() => banco.sincronizar(uid, 0, [
+        m('contratosPacote', 'p1', { ...contrato, ...alteracao }, 5),
+      ]), /identidade e quantidade do contrato não podem mudar/);
+    }
+    const [salvo] = banco.lista(uid, 'contratosPacote');
+    assert.equal(salvo.clienteId, 'c1');
+    assert.equal(salvo.total, 4);
+    assert.equal(salvo.usadasMigradas, 1);
+    assert.equal(salvo.preco, 200);
+  } finally { banco.fechar(); }
+});
+
 test('processos concorrentes não consomem a última sessão do mesmo pacote duas vezes', async () => {
   const dir = pastaTemporaria();
   const caminho = join(dir, 'salao.db');

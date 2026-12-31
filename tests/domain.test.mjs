@@ -620,6 +620,32 @@ test('pacotes migrados descontam sessões anteriores e não duplicam legado em K
   assert.equal(atencao.acabando.length, 1);
 });
 
+test('estorno pendente não devolve saldo confirmado nem altera indicadores de pacote', async () => {
+  const { saldoPacote, pacotesARealizar, pacotesAtencao } = await import('../public/src/domain.js');
+  const pacote = { id: 'p1', clienteId: 'c1', total: 6, usadasMigradas: 2, preco: 300, validadeEm: '2027-01-05' };
+  const consumos = [{ id: 'cons1', pacoteId: 'p1' }, { id: 'cons2', pacoteId: 'p1' }];
+  const estornos = [
+    { id: 'est1', pacoteId: 'p1', consumoId: 'cons1', sujo: 0 },
+    { id: 'est-pendente', pacoteId: 'p1', consumoId: 'cons2', sujo: 1 },
+  ];
+  assert.equal(saldoPacote(pacote, consumos, estornos), 3);
+  assert.equal(pacotesARealizar([{ id: 'c1', pacotes: [] }], '2026-12-28', [pacote], consumos, estornos), 150);
+  const atencao = pacotesAtencao([{ id: 'c1', pacotes: [] }], '2026-12-28', [pacote], consumos, estornos);
+  assert.equal(atencao.vencendo.length, 1);
+  assert.equal(atencao.vencendo[0].restante, 3);
+  assert.equal(saldoPacote(pacote, consumos, estornos.map((e) => ({ ...e, sujo: 0 }))), 4);
+});
+
+test('estorno de pacote vencido devolve saldo histórico sem reativar o contrato', async () => {
+  const { saldoPacote, escolherPacoteElegivel } = await import('../public/src/domain.js');
+  const pacote = { id: 'p-vencido', clienteId: 'c1', total: 4, usadasMigradas: 1, preco: 200, validadeEm: '2026-12-27' };
+  const consumos = [{ id: 'cons-vencido', pacoteId: pacote.id }];
+  const estornos = [{ id: 'est-vencido', pacoteId: pacote.id, consumoId: 'cons-vencido', sujo: 0 }];
+  assert.equal(saldoPacote(pacote, consumos, estornos), 3);
+  assert.equal(escolherPacoteElegivel({ id: 'c1', pacotes: [] }, '2026-12-28', [pacote], consumos, estornos), null);
+  assert.equal(pacote.validadeEm, '2026-12-27');
+});
+
 test('validade civil considera o último dia inteiro e rejeita datas inválidas', async () => {
   const { dataCivilISO, validadeCivilISO, pacoteDentroValidade } = await import('../public/src/domain.js');
   assert.equal(dataCivilISO('2026-02-30'), null);
