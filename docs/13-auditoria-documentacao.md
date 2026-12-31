@@ -25,11 +25,13 @@ Nenhum achado foi classificado como crítico. Priorizar P01–P05 antes de publi
 
 ### P01 — Recuperação com expectativa incorreta de sincronização
 
-**Alto · procedimento incorreto · `docs/06-backup-e-continuidade.md:25`**. A meta promete retorno automático de registros recentes, em conflito com a linha 16. Uma recuperação pode perder alterações já sincronizadas.
+**Alto · procedimento incorreto · `docs/06-backup-e-continuidade.md:25`**. A redação anterior prometia retorno automático de registros recentes, em conflito com a linha 16. Uma recuperação pode perder alterações já sincronizadas.
 
 Substituir a frase por `Meta operacional a validar em simulação: recuperar em até 4 horas e limitar a perda a 24 horas. Alterações já sincronizadas após o backup não são reenviadas automaticamente. Preserve uma exportação atualizada antes da restauração.`
 
 **Aceitação** conferir que a seção Continuidade menciona a ausência de reenvio automático e que a meta é identificada como meta, não garantia. Comparar com a linha 16.
+
+**Corrigido e verificado** a seção identifica a meta como sujeita a simulação e informa que alterações já sincronizadas não são reenviadas automaticamente.
 
 ### P02 — Rotação de chave sugere importação sem comando correspondente
 
@@ -153,4 +155,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01 foi corrigida e conferida contra a seção de restauração. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
