@@ -133,11 +133,13 @@ Substituir o comando por `docker compose run --rm app node scripts/admin.mjs bac
 
 ### P12 — Guia de teste físico sugere HTTP na rede local sem ressalva
 
-**Médio · clareza · `docs/11-roteiro-de-teste-no-celular.md:3`**. Acesso por IP na rede pode não fornecer contexto seguro para recursos da PWA e câmera.
+**Médio · clareza · `docs/11-roteiro-de-teste-no-celular.md:3`**. A orientação anterior permitia interpretar HTTP por IP como suficiente para recursos da PWA e câmera.
 
 Substituir `(ou na mesma rede Wi-Fi, usando o endereço do computador)` por `(use HTTPS também na rede Wi-Fi para testar instalação e câmera; HTTP por IP pode limitar esses recursos)`.
 
 **Aceitação** o roteiro deve exigir HTTPS para os testes de instalação e câmera e distinguir o teste básico por HTTP.
+
+**Corrigido e conferido** o roteiro exige certificado confiável para instalação, offline e câmera e limita HTTP a testes básicos. A referência é a [especificação de contextos seguros](https://www.w3.org/TR/secure-contexts/).
 
 ### P13 — Controles de segurança descritos sem a condição da chave
 
@@ -173,4 +175,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09, P10 e P11 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02, P04, P05, P06, P07, P08, P09, P10, P11 e P12 foram corrigidos e verificados. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
