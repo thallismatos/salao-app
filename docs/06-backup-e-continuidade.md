@@ -10,6 +10,8 @@ Com `SALAO_CHAVE` ativa, os dados pessoais das clientes dentro do backup já sae
 2. Em outra pasta: `DATA_DIR=/tmp/restaura node --no-warnings scripts/admin.mjs restaurar /tmp/teste.db` (use a mesma `SALAO_CHAVE`).
 3. Suba o servidor com `DATA_DIR=/tmp/restaura`, entre com uma conta e confira clientes e atendimentos.
 
+Para ensaiar o fluxo com dados fictícios e uma cópia em diretório separado, execute `node --no-warnings --test --test-name-pattern "backup criptografado" tests/admin-cli.test.mjs`. O teste usa uma chave temporária e verifica integridade, leitura dos dados restaurados e rejeição de uma chave incorreta. Ele não acessa armazenamento externo.
+
 ## Restaurar em produção
 Pare o servidor, rode `scripts/admin.mjs restaurar <arquivo>` e inicie o servidor. O comando recusa rodar com o banco em uso e guarda o banco anterior em `salao.db.antes-da-restauracao-<data>`.
 

@@ -47,11 +47,13 @@ A simulação usou HTTP local com cabeçalho de proxy. Ela não verifica certifi
 
 ### R04 — Recuperação fora do servidor
 
-**Alta · continuidade.** A simulação comprovou integridade de um banco vazio. Não há evidência de cópia externa ou recuperação de dados reais em ambiente isolado.
+**Alta · continuidade.** A simulação inicial comprovou integridade de um banco vazio. Um teste adicional agora restaura dados fictícios criptografados de uma cópia em diretório separado. A cópia em armazenamento externo real ainda precisa ser validada.
 
 **Ação** configurar cópia externa conforme `docs/10-guia-de-publicacao.md`. Baixar uma cópia para ambiente isolado, usar a chave correspondente e restaurar em outro `DATA_DIR` com o servidor de destino parado. Não substituir o banco de produção.
 
 **Aceitação** verificar `PRAGMA integrity_check` igual a `ok`, entrar em conta de teste e conferir clientes e atendimentos. Registrar tempo de recuperação e política de expiração externa.
+
+**Evidência local** `node --no-warnings --test --test-name-pattern "backup criptografado" tests/admin-cli.test.mjs` passou. O teste confere a integridade, a leitura dos dados com a chave correta e a rejeição de uma chave incorreta. A simulação não verifica o provedor externo nem o tempo de recuperação no destino.
 
 ### R05 — Privacidade e termos
 
