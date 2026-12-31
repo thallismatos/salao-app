@@ -252,6 +252,11 @@ test('estorno válido de pacote gera trilha de auditoria com motivo e vínculo',
       atualizado: base, apagado: false,
     }]);
     banco.sincronizar(usuarioId, 0, [{
+      tipo: 'atendimentos', id: 'atendimento-1',
+      dados: { id: 'atendimento-1', clienteId: 'cliente-1', pacoteId: 'pacote-1' },
+      atualizado: base + 1, apagado: false,
+    }]);
+    banco.sincronizar(usuarioId, 0, [{
       tipo: 'consumosPacote', id: 'consumo-1',
       dados: { id: 'consumo-1', clienteId: 'cliente-1', pacoteId: 'pacote-1', atendimentoId: 'atendimento-1', tipo: 'consumo' },
       atualizado: base + 1, apagado: false,
@@ -259,11 +264,14 @@ test('estorno válido de pacote gera trilha de auditoria com motivo e vínculo',
 
     const resultado = banco.sincronizar(usuarioId, 0, [{
       tipo: 'estornosPacote', id: 'estorno-1',
-      dados: { id: 'estorno-1', clienteId: 'cliente-1', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'Correção solicitada pela cliente' },
+      dados: { id: 'estorno-1', clienteId: 'cliente-1', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'Correção solicitada pela cliente', responsavel: 'Pessoa falsa', registradoEm: '1900-01-01T00:00:00.000Z' },
       atualizado: base + 2, apagado: false,
     }]);
 
     assert.equal(resultado.aceitos, 1);
+    const estornoSalvo = banco.lista(usuarioId, 'estornosPacote')[0];
+    assert.equal(estornoSalvo.responsavel, 'dona', 'autoria é derivada pelo servidor');
+    assert.notEqual(estornoSalvo.registradoEm, '1900-01-01T00:00:00.000Z', 'timestamp do aparelho não é confiável');
     const evento = banco.auditoriaDe(usuarioId).find((x) => x.evento === 'pacote_consumo_estornado');
     assert.ok(evento, 'estorno deve gerar evento de auditoria');
     const detalhe = JSON.parse(evento.detalhe);
@@ -281,6 +289,16 @@ test('estorno válido de pacote gera trilha de auditoria com motivo e vínculo',
       dados: { id: 'estorno-pacote-errado', clienteId: 'cliente-1', pacoteId: 'outro-pacote', consumoId: 'consumo-1', motivo: 'Pacote incorreto' },
       atualizado: base + 4, apagado: false,
     }]), /não pertence ao pacote original/);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      tipo: 'estornosPacote', id: 'estorno-cliente-errado',
+      dados: { id: 'estorno-cliente-errado', clienteId: 'outra-cliente', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'Cliente incorreta' },
+      atualizado: base + 5, apagado: false,
+    }]), /não pertence à cliente do consumo/);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      tipo: 'estornosPacote', id: 'estorno.com.ponto',
+      dados: { id: 'estorno.com.ponto', clienteId: 'cliente-1', pacoteId: 'pacote-1', consumoId: 'consumo-1', motivo: 'ID inválido' },
+      atualizado: base + 6, apagado: false,
+    }]), /id inválido/);
   } finally {
     banco.fechar();
     rmSync(dir, { recursive: true, force: true });
@@ -382,6 +400,10 @@ test('servidor respeita validade civil e desconta sessões migradas antes de ace
         id, clienteId: 'cliente-1', pacoteId: contrato.id, atendimentoId: `atendimento-${id}`, tipo: 'conclusao',
       }, atualizado, apagado: false,
     });
+    banco.sincronizar(usuarioId, 0, ['consumo-1', 'consumo-2'].map((id, i) => ({
+      tipo: 'atendimentos', id: `atendimento-${id}`, atualizado: base + i + 1, apagado: false,
+      dados: { id: `atendimento-${id}`, clienteId: 'cliente-1', pacoteId: contrato.id },
+    })));
     assert.equal(banco.sincronizar(usuarioId, 0, [consumo('consumo-1', base + 1)]).aceitos, 1);
     assert.throws(() => banco.sincronizar(usuarioId, 0, [consumo('consumo-2', base + 2)]), /pacote sem sessão disponível/);
     assert.equal(banco.lista(usuarioId, 'consumosPacote').length, 1);
@@ -443,6 +465,59 @@ test('servidor bloqueia exclusão de cliente com histórico de pacotes', () => {
   }
 });
 
+
+test('servidor preserva pacote legado vinculado a contrato migrado', () => {
+  const banco = abrirBanco(':memory:');
+  try {
+    const uid = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+    const base = Date.now();
+    const m = (tipo, id, dados, n) => ({ tipo, id, dados: { id, ...dados }, atualizado: base + n, apagado: false });
+    const legado = { id: 'leg1', total: 4, usadas: 0, preco: 100, validade: '2099-01-31' };
+    banco.sincronizar(uid, 0, [
+      m('clientes', 'c1', { nome: 'Ana', pacotes: [legado] }, 0),
+      m('contratosPacote', 'p1', {
+        clienteId: 'c1', total: 4, usadasMigradas: 0, preco: 100,
+        contratadoEm: '2026-12-01', validade: '2099-01-31', migradoDe: 'leg1',
+      }, 1),
+    ]);
+    assert.throws(() => banco.sincronizar(uid, 0, [
+      m('clientes', 'c1', { nome: 'Ana', pacotes: [] }, 2),
+    ]), /pacote legado possui histórico ou contrato migrado/);
+    assert.deepEqual(banco.lista(uid, 'clientes')[0].pacotes, [legado]);
+  } finally { banco.fechar(); }
+});
+
+test('contrato consumido não pode ser excluído nem ter identidade ou quantidade alteradas', () => {
+  const banco = abrirBanco(':memory:');
+  try {
+    const uid = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+    const base = Date.now();
+    const m = (tipo, id, dados, n) => ({ tipo, id, dados: { id, ...dados }, atualizado: base + n, apagado: false });
+    const contrato = {
+      clienteId: 'c1', total: 4, usadasMigradas: 1, preco: 200,
+      contratadoEm: '2026-12-01', validade: '2099-01-31',
+    };
+    banco.sincronizar(uid, 0, [
+      m('clientes', 'c1', { nome: 'Ana' }, 0),
+      m('contratosPacote', 'p1', contrato, 1),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1' }, 2),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 3),
+    ]);
+    assert.throws(() => banco.sincronizar(uid, 0, [
+      { ...m('contratosPacote', 'p1', contrato, 4), apagado: true },
+    ]), /contrato de pacote não pode ser excluído/);
+    for (const alteracao of [{ clienteId: 'c2' }, { total: 6 }, { usadasMigradas: 2 }, { preco: 300 }]) {
+      assert.throws(() => banco.sincronizar(uid, 0, [
+        m('contratosPacote', 'p1', { ...contrato, ...alteracao }, 5),
+      ]), /identidade e quantidade do contrato não podem mudar/);
+    }
+    const [salvo] = banco.lista(uid, 'contratosPacote');
+    assert.equal(salvo.clienteId, 'c1');
+    assert.equal(salvo.total, 4);
+    assert.equal(salvo.usadasMigradas, 1);
+    assert.equal(salvo.preco, 200);
+  } finally { banco.fechar(); }
+});
 
 test('processos concorrentes não consomem a última sessão do mesmo pacote duas vezes', async () => {
   const dir = pastaTemporaria();
@@ -570,7 +645,10 @@ test('estorno de pacote é idempotente por conteúdo e rejeita colisão do mesmo
     dados: { id: 'estorno-idem', clienteId: 'cliente-estorno-idem', pacoteId: 'pacote-estorno-idem', consumoId: 'consumo-estorno-idem', motivo },
   });
   try {
-    banco.sincronizar(usuarioId, 0, [contrato, consumo]);
+    banco.sincronizar(usuarioId, 0, [contrato, {
+      tipo: 'atendimentos', id: 'at-estorno-idem', atualizado: base, apagado: false,
+      dados: { id: 'at-estorno-idem', clienteId: 'cliente-estorno-idem', pacoteId: 'pacote-estorno-idem' },
+    }, consumo]);
     const primeira = banco.sincronizar(usuarioId, 0, [estorno('Correção solicitada pela cliente', base + 2)]);
     assert.equal(primeira.aceitos, 1);
 
@@ -587,6 +665,383 @@ test('estorno de pacote é idempotente por conteúdo e rejeita colisão do mesmo
     assert.equal(banco.lista(usuarioId, 'estornosPacote')[0].motivo, 'Correção solicitada pela cliente');
   } finally {
     banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('servidor impede excluir atendimento com recebimento e reduzir valor abaixo do recebido', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'protecao@exemplo.com', senha: 'hash', slug: 'protecao', salao: 'Proteção' });
+  const base = Date.now();
+  const atendimento = {
+    tipo: 'atendimentos', id: 'at-fin-protegido', atualizado: base, apagado: false,
+    dados: { id: 'at-fin-protegido', clienteId: 'c1', data: '2026-12-30', servico: 'Manutenção', valor: 100, pagamento: 'Fiado' },
+  };
+  try {
+    banco.sincronizar(usuarioId, 0, [atendimento]);
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'recebimentos', id: 'rec-protegido', atualizado: base + 1, apagado: false,
+      dados: { id: 'rec-protegido', atendimentoId: 'at-fin-protegido', valor: 80, metodo: 'PIX', data: '2026-12-30', origem: 'caixa' },
+    }]);
+
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      ...atendimento, atualizado: base + 2, apagado: true,
+    }]), /atendimento com recebimentos ou sinal vinculado não pode ser excluído/);
+
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      ...atendimento, atualizado: base + 3,
+      dados: { ...atendimento.dados, valor: 10 },
+    }]), /atendimento com vínculo financeiro ou de agenda não permite alterar os dados do serviço/);
+    assert.equal(banco.lista(usuarioId, 'atendimentos')[0].valor, 100, 'valor original permanece preservado');
+
+    const nota = banco.sincronizar(usuarioId, 0, [{
+      ...atendimento, atualizado: base + 4,
+      dados: { ...atendimento.dados, nota: 5 },
+    }]);
+    assert.equal(nota.aceitos, 1, 'edição não financeira legítima permanece disponível');
+    assert.equal(banco.lista(usuarioId, 'atendimentos')[0].nota, 5);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('servidor impede excluir atendimento vinculado à agenda mesmo sem recebimento', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'agenda-vinculo@exemplo.com', senha: 'hash', slug: 'agenda-vinculo', salao: 'Agenda' });
+  const base = Date.now();
+  const atendimento = {
+    tipo: 'atendimentos', id: 'at-agenda-vinculo', atualizado: base + 1, apagado: false,
+    dados: { id: 'at-agenda-vinculo', clienteId: 'c1', agendamentoId: 'ag-vinculado', data: '2026-12-30', servico: 'Manutenção', valor: 100, pagamento: 'PIX' },
+  };
+  try {
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'agendamentos', id: 'ag-vinculado', atualizado: base, apagado: false,
+      dados: { id: 'ag-vinculado', clienteId: 'c1', atendimentoId: 'at-agenda-vinculo', data: '2026-12-30', hora: '12:00', duracao: 60, status: 'Concluído' },
+    }]);
+    banco.sincronizar(usuarioId, 0, [atendimento]);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      ...atendimento, atualizado: base + 2, apagado: true,
+    }]), /atendimento vinculado à agenda não pode ser excluído/);
+    assert.equal(banco.lista(usuarioId, 'atendimentos').length, 1);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('recebimento de saldo vinculado à agenda não é tratado como recebimento do sinal', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'saldo-agenda@exemplo.com', senha: 'hash', slug: 'saldo-agenda', salao: 'Saldo' });
+  const base = Date.now();
+  try {
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'agendamentos', id: 'ag-saldo', atualizado: base, apagado: false,
+      dados: { id: 'ag-saldo', clienteId: 'c1', data: '2026-12-30', hora: '12:00', duracao: 60, status: 'Agendado', sinal: 50 },
+    }]);
+    const resultado = banco.sincronizar(usuarioId, 0, [{
+      tipo: 'recebimentos', id: 'rec-saldo-ag', atualizado: base + 1, apagado: false,
+      dados: { id: 'rec-saldo-ag', agendamentoId: 'ag-saldo', valor: 80, metodo: 'PIX', data: '2026-12-30', origem: 'saldo-agendamento' },
+    }]);
+    assert.equal(resultado.aceitos, 1, 'saldo pode superar o valor do sinal sem ser classificado como sinal');
+    assert.equal(banco.lista(usuarioId, 'recebimentos')[0].origem, 'saldo-agendamento');
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('servidor limita a soma de recebimentos de sinal à origem sinal-agendamento', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'sinal-limite@exemplo.com', senha: 'hash', slug: 'sinal-limite', salao: 'Sinal' });
+  const base = Date.now();
+  try {
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'agendamentos', id: 'ag-sinal-limite', atualizado: base, apagado: false,
+      dados: { id: 'ag-sinal-limite', clienteId: 'c1', data: '2026-12-30', hora: '12:00', duracao: 60, status: 'Agendado', sinal: 50 },
+    }]);
+    banco.sincronizar(usuarioId, 0, [{
+      tipo: 'recebimentos', id: 'rec-sinal-1', atualizado: base + 1, apagado: false,
+      dados: { id: 'rec-sinal-1', agendamentoId: 'ag-sinal-limite', valor: 50, metodo: 'PIX', data: '2026-12-30', origem: 'sinal-agendamento' },
+    }]);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      tipo: 'recebimentos', id: 'rec-sinal-2', atualizado: base + 2, apagado: false,
+      dados: { id: 'rec-sinal-2', agendamentoId: 'ag-sinal-limite', valor: 50, metodo: 'PIX', data: '2026-12-30', origem: 'sinal-agendamento' },
+    }]), /recebimento maior que o sinal do agendamento/);
+    assert.equal(banco.lista(usuarioId, 'recebimentos').length, 1);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('recebimento de sinal aceita agendamento criado no mesmo lote de sincronização', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'sinal-lote@exemplo.com', senha: 'hash', slug: 'sinal-lote', salao: 'Sinal lote' });
+  const base = Date.now();
+  try {
+    const resultado = banco.sincronizar(usuarioId, 0, [
+      {
+        tipo: 'agendamentos', id: 'ag-sinal-lote', atualizado: base, apagado: false,
+        dados: { id: 'ag-sinal-lote', clienteId: 'c1', data: '2026-12-30', hora: '12:00', duracao: 60, status: 'Agendado', sinal: 50 },
+      },
+      {
+        tipo: 'recebimentos', id: 'rec-sinal-lote', atualizado: base + 1, apagado: false,
+        dados: { id: 'rec-sinal-lote', agendamentoId: 'ag-sinal-lote', valor: 50, metodo: 'PIX', data: '2026-12-30', origem: 'sinal-agendamento' },
+      },
+    ]);
+    assert.equal(resultado.aceitos, 2);
+    assert.equal(banco.lista(usuarioId, 'recebimentos').length, 1);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('servidor preserva vínculo de agenda declarado no atendimento mesmo sem linha ativa da agenda', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'agenda-orfa@exemplo.com', senha: 'hash', slug: 'agenda-orfa', salao: 'Agenda' });
+  const base = Date.now();
+  const atendimento = {
+    tipo: 'atendimentos', id: 'at-agenda-orfa', atualizado: base, apagado: false,
+    dados: { id: 'at-agenda-orfa', clienteId: 'c1', agendamentoId: 'ag-inativo', data: '2026-12-30', servico: 'Manutenção', valor: 100, pagamento: 'PIX' },
+  };
+  try {
+    banco.sincronizar(usuarioId, 0, [atendimento]);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [{
+      ...atendimento, atualizado: base + 1, apagado: true,
+    }]), /atendimento vinculado à agenda não pode ser excluído/);
+    assert.equal(banco.lista(usuarioId, 'atendimentos').length, 1);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('reenvio de recebimento já persistido não duplica o limite do atendimento', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'idempotencia-atendimento@exemplo.com', senha: 'hash', slug: 'idempotencia-atendimento', salao: 'Idempotência' });
+  const base = Date.now();
+  const atendimento = {
+    tipo: 'atendimentos', id: 'at-idempotente', atualizado: base, apagado: false,
+    dados: { id: 'at-idempotente', clienteId: 'c1', data: '2026-12-30', servico: 'Manutenção', valor: 100, pagamento: 'Fiado' },
+  };
+  const recebido = {
+    tipo: 'recebimentos', id: 'rec-idempotente', atualizado: base + 1, apagado: false,
+    dados: { id: 'rec-idempotente', atendimentoId: 'at-idempotente', valor: 80, metodo: 'PIX', data: '2026-12-30' },
+  };
+  try {
+    banco.sincronizar(usuarioId, 0, [atendimento, recebido]);
+    const novo = {
+      tipo: 'recebimentos', id: 'rec-saldo-final', atualizado: base + 2, apagado: false,
+      dados: { id: 'rec-saldo-final', atendimentoId: 'at-idempotente', valor: 20, metodo: 'PIX', data: '2026-12-30' },
+    };
+    const resultado = banco.sincronizar(usuarioId, 0, [recebido, novo]);
+    assert.equal(resultado.aceitos, 1, 'o recebimento repetido é idempotente e o novo saldo legítimo é aceito');
+    assert.equal(banco.lista(usuarioId, 'recebimentos').length, 2);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('reenvio de sinal já persistido não duplica o limite do agendamento', () => {
+  const dir = pastaTemporaria();
+  const banco = abrirBanco(join(dir, 'salao.db'));
+  const usuarioId = banco.criarUsuario({ email: 'idempotencia-sinal@exemplo.com', senha: 'hash', slug: 'idempotencia-sinal', salao: 'Sinal' });
+  const base = Date.now();
+  const agendamento = {
+    tipo: 'agendamentos', id: 'ag-idempotente', atualizado: base, apagado: false,
+    dados: { id: 'ag-idempotente', clienteId: 'c1', data: '2026-12-30', hora: '12:00', duracao: 60, status: 'Agendado', sinal: 50 },
+  };
+  const recebido = {
+    tipo: 'recebimentos', id: 'rec-sinal-idempotente', atualizado: base + 1, apagado: false,
+    dados: { id: 'rec-sinal-idempotente', agendamentoId: 'ag-idempotente', valor: 25, metodo: 'PIX', data: '2026-12-30', origem: 'sinal-agendamento' },
+  };
+  try {
+    banco.sincronizar(usuarioId, 0, [agendamento, recebido]);
+    const novo = {
+      tipo: 'recebimentos', id: 'rec-sinal-saldo', atualizado: base + 2, apagado: false,
+      dados: { id: 'rec-sinal-saldo', agendamentoId: 'ag-idempotente', valor: 25, metodo: 'PIX', data: '2026-12-30', origem: 'sinal-agendamento' },
+    };
+    const resultado = banco.sincronizar(usuarioId, 0, [recebido, novo]);
+    assert.equal(resultado.aceitos, 1);
+    assert.equal(banco.lista(usuarioId, 'recebimentos').length, 2);
+  } finally {
+    banco.fechar();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('reenvio de estorno persistido não duplica o limite do recebimento', () => {
+  const banco = abrirBanco(':memory:');
+  const usuarioId = banco.criarUsuario({ email: 'estorno@exemplo.com', senha: 'hash', slug: 'estorno', salao: 'Estorno' });
+  const base = Date.now();
+  const m = (tipo, id, dados, n) => ({ tipo, id, atualizado: base + n, apagado: false, dados: { id, ...dados } });
+  const atendimento = m('atendimentos', 'at1', { clienteId: 'c1', data: '2026-12-30', servico: 'Teste', valor: 100, pagamento: 'Fiado' }, 0);
+  const recebimento = m('recebimentos', 'rec1', { atendimentoId: 'at1', valor: 100, metodo: 'PIX', data: '2026-12-30' }, 1);
+  const estorno = m('estornos', 'est1', { recebimentoId: 'rec1', atendimentoId: 'at1', valor: 40, data: '2026-12-30', motivo: 'Correção' }, 2);
+  const restante = m('estornos', 'est2', { recebimentoId: 'rec1', atendimentoId: 'at1', valor: 60, data: '2026-12-30', motivo: 'Correção final' }, 3);
+  try {
+    banco.sincronizar(usuarioId, 0, [atendimento, recebimento, estorno]);
+    const resultado = banco.sincronizar(usuarioId, 0, [estorno, restante]);
+    assert.equal(resultado.aceitos, 1);
+    assert.equal(banco.lista(usuarioId, 'estornos').length, 2);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [
+      m('estornos', 'est3', { recebimentoId: 'rec1', atendimentoId: 'at1', valor: 1, data: '2026-12-30', motivo: 'Excesso' }, 4),
+    ]), /estorno maior que o recebimento original/);
+    assert.throws(() => banco.sincronizar(usuarioId, 0, [
+      { ...estorno, dados: { ...estorno.dados, valor: 41 } },
+    ]), /conflito de idempotência/);
+  } finally {
+    banco.fechar();
+  }
+});
+
+function prepararConsumoParaEstorno(banco) {
+  const usuarioId = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+  const base = Date.now();
+  const m = (tipo, id, dados, n) => ({ tipo, id, atualizado: base + n, apagado: false, dados: { id, ...dados } });
+  banco.sincronizar(usuarioId, 0, [
+    m('clientes', 'c1', { nome: 'Ana' }, 0),
+    m('contratosPacote', 'p1', { clienteId: 'c1', total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2027-12-31' }, 1),
+    m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1', data: '2026-12-20', valor: 50 }, 2),
+    m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }, 3),
+  ]);
+  return usuarioId;
+}
+
+test('consumo de pacote exige vínculos reais e unicidade por atendimento ou falta', () => {
+  const banco = abrirBanco(':memory:');
+  try {
+    const uid = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+    let tempo = Date.now();
+    const m = (tipo, id, dados) => ({ tipo, id, dados: { id, ...dados }, atualizado: ++tempo, apagado: false });
+    const contrato = (id, clienteId, extras = {}) => m('contratosPacote', id, {
+      clienteId, total: 4, preco: 200, contratadoEm: '2026-12-01', validade: '2099-12-31', ...extras,
+    });
+    const consumo = (id, dados) => m('consumosPacote', id, dados);
+    const enviar = (...itens) => banco.sincronizar(uid, 0, itens);
+    enviar(
+      contrato('p1', 'c1'), contrato('p2', 'c1'), contrato('p3', 'c2'),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'p1' }),
+      m('atendimentos', 'at2', { clienteId: 'c2', pacoteId: 'p3' }),
+      m('atendimentos', 'at3', { clienteId: 'c1' }),
+      m('agendamentos', 'ag1', { clienteId: 'c1', status: 'Faltou', pacoteFaltaPacoteId: 'p1' }),
+      m('agendamentos', 'ag2', { clienteId: 'c1', status: 'Confirmado', pacoteFaltaPacoteId: 'p1' }),
+    );
+    const conclusao = (id, clienteId, pacoteId, atendimentoId) => consumo(id, { clienteId, pacoteId, atendimentoId, tipo: 'conclusao' });
+    const falta = (id, agendamentoId, pacoteId = 'p1', clienteId = 'c1') => consumo(id, { clienteId, pacoteId, agendamentoId, tipo: 'falta_decidida' });
+    assert.throws(() => enviar(conclusao('err1', 'c2', 'p1', 'at2')), /cliente.*contrato/);
+    assert.throws(() => enviar(conclusao('err2', 'c1', 'p1', 'fantasma')), /atendimento.*não encontrado/);
+    assert.throws(() => enviar(conclusao('err3', 'c1', 'p1', 'at2')), /cliente.*vínculo/);
+    assert.throws(() => enviar(conclusao('err4', 'c1', 'p2', 'at1')), /pacote.*atendimento/);
+    assert.throws(() => enviar(falta('err5', 'fantasma')), /agendamento.*não encontrado/);
+    assert.throws(() => enviar(falta('err6', 'ag2')), /status/);
+    assert.throws(() => enviar(falta('err7', 'ag1', 'p2')), /pacote.*status/);
+    assert.throws(() => enviar(consumo('err8', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'outro' })), /tipo/);
+    const primeiro = conclusao('ok1', 'c1', 'p1', 'at1');
+    assert.equal(enviar(primeiro).aceitos, 1);
+    assert.equal(enviar(primeiro).aceitos, 0);
+    assert.throws(() => enviar(conclusao('dup1', 'c1', 'p1', 'at1')), /já consumiu/);
+    const semPacoteNoAtendimento = conclusao('ok2', 'c1', 'p1', 'at3');
+    assert.throws(() => enviar(semPacoteNoAtendimento, conclusao('dup2', 'c1', 'p2', 'at3')), /já consumiu/);
+    assert.equal(enviar(semPacoteNoAtendimento).aceitos, 1);
+    const faltaValida = falta('ok-falta', 'ag1');
+    assert.equal(enviar(faltaValida).aceitos, 1, 'falta dispensa atendimento fictício');
+    assert.equal(enviar(faltaValida).aceitos, 0);
+    assert.throws(() => enviar(falta('dup-falta', 'ag1')), /falta já consumiu/);
+    assert.equal(banco.lista(uid, 'consumosPacote').length, 3);
+  } finally { banco.fechar(); }
+});
+
+test('consumo aceita vínculos válidos no mesmo lote e contrato migrado', () => {
+  const banco = abrirBanco(':memory:');
+  try {
+    const uid = banco.criarUsuario({ email: 'dona@exemplo.com', senha: 'hash', slug: 'studio', salao: 'Studio' });
+    let tempo = Date.now();
+    const m = (tipo, id, dados) => ({ tipo, id, dados: { id, ...dados }, atualizado: ++tempo, apagado: false });
+    const lote = [
+      m('contratosPacote', 'p1', { clienteId: 'c1', total: 4, usadasMigradas: 1, preco: 200, contratadoEm: '2026-12-01', validade: '2099-12-31', migradoDe: 'legado' }),
+      m('atendimentos', 'at1', { clienteId: 'c1', pacoteId: 'legado' }),
+      m('agendamentos', 'ag1', { clienteId: 'c1', status: 'Faltou', pacoteFaltaPacoteId: 'p1' }),
+      m('consumosPacote', 'cons1', { clienteId: 'c1', pacoteId: 'p1', atendimentoId: 'at1', tipo: 'conclusao' }),
+      m('consumosPacote', 'cons2', { clienteId: 'c1', pacoteId: 'p1', agendamentoId: 'ag1', tipo: 'falta_decidida' }),
+    ];
+    assert.equal(banco.sincronizar(uid, 0, lote).aceitos, 5);
+    assert.equal(banco.sincronizar(uid, 0, lote).aceitos, 0);
+  } finally { banco.fechar(); }
+});
+
+test('estorno de pacote não atravessa o isolamento entre contas', () => {
+  const banco = abrirBanco(':memory:');
+  try {
+    const dona = prepararConsumoParaEstorno(banco);
+    const outra = banco.criarUsuario({ email: 'outra@exemplo.com', senha: 'hash', slug: 'outra', salao: 'Outro' });
+    assert.throws(() => banco.sincronizar(outra, 0, [{
+      tipo: 'estornosPacote', id: 'est-outra', atualizado: Date.now(), apagado: false,
+      dados: { id: 'est-outra', clienteId: 'c1', pacoteId: 'p1', consumoId: 'cons1', motivo: 'Correção indevida' },
+    }]), /consumo original não encontrado/);
+    assert.equal(banco.lista(outra, 'estornosPacote').length, 0);
+    assert.equal(banco.lista(dona, 'consumosPacote').length, 1);
+    assert.equal(banco.lista(dona, 'estornosPacote').length, 0);
+  } finally {
+    banco.fechar();
+  }
+});
+
+test('processos concorrentes não estornam duas vezes o mesmo consumo', { timeout: 25000 }, async () => {
+  const dir = pastaTemporaria();
+  const caminho = join(dir, 'salao.db');
+  let banco;
+  try {
+    banco = abrirBanco(caminho);
+    const usuarioId = prepararConsumoParaEstorno(banco);
+    banco.fechar();
+    banco = null;
+    const codigo = `
+      import { abrirBanco } from './server/store.js';
+      const [arquivo, usuario, id] = process.argv.slice(1);
+      const banco = abrirBanco(arquivo);
+      try {
+        banco.sincronizar(Number(usuario), 0, [{
+          tipo: 'estornosPacote', id, atualizado: Date.now(), apagado: false,
+          dados: { id, clienteId: 'c1', pacoteId: 'p1', consumoId: 'cons1', motivo: 'Correção concorrente' },
+        }]);
+        process.stdout.write('aceito');
+      } catch (erro) {
+        process.stderr.write(String(erro.message || erro));
+        process.exitCode = 1;
+      } finally { banco.fechar(); }
+    `;
+    const executar = (id) => new Promise((resolve, reject) => {
+      const filho = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', codigo, caminho, String(usuarioId), id], { cwd: process.cwd() });
+      let stdout = '', stderr = '';
+      filho.stdout.on('data', (x) => { stdout += x; });
+      filho.stderr.on('data', (x) => { stderr += x; });
+      filho.on('error', reject);
+      filho.on('close', (code) => resolve({ code, stdout, stderr }));
+    });
+    const resultados = await Promise.all([executar('est-a'), executar('est-b')]);
+    assert.equal(resultados.filter((x) => x.code === 0).length, 1, JSON.stringify(resultados));
+    assert.equal(resultados.filter((x) => x.code !== 0 && /já (?:foi )?estornado/.test(x.stderr)).length, 1, JSON.stringify(resultados));
+    banco = abrirBanco(caminho);
+    assert.equal(banco.lista(usuarioId, 'estornosPacote').length, 1);
+  } finally {
+    banco?.fechar();
     rmSync(dir, { recursive: true, force: true });
   }
 });

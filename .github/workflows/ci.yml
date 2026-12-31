@@ -93,7 +93,7 @@ jobs:
       - name: Executar grupo
         run: node --no-warnings --test ${{ matrix.arquivos }}
 
-  # O teste de navegador (npm run e2e) precisa do Playwright; rode localmente antes de publicar.
+  # O job navegador-e2e instala Chromium, executa os fluxos e repete o teste intermitente.
 
   suite-completa:
     name: Suíte completa — npm test / Node ${{ matrix.node }}
@@ -113,6 +113,21 @@ jobs:
       - run: npm ci
       - name: Executar todos os testes automatizados
         run: npm run coverage
+      - name: Repetir teste de persistência da sessão após reinício (5 execuções)
+        if: always()
+        run: |
+          falhas=0
+          for tentativa in 1 2 3 4 5; do
+            echo "multiprocesso-reinicio — tentativa ${tentativa}/5"
+            if node --test --test-name-pattern="reenvio após reinício do servidor" tests/multiprocesso.test.mjs; then
+              echo "RESULTADO tentativa ${tentativa}/5: APROVADO"
+            else
+              echo "RESULTADO tentativa ${tentativa}/5: REPROVADO"
+              falhas=$((falhas + 1))
+            fi
+          done
+          echo "Falhas nas cinco repetições: ${falhas}/5"
+          test "${falhas}" -eq 0
 
   navegador-e2e:
     name: Testes reais de navegador — Playwright / Node ${{ matrix.node }}
@@ -134,3 +149,18 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Executar fluxos ponta a ponta
         run: npm run e2e
+      - name: Repetir teste intermitente de consentimento (5 execuções)
+        if: always()
+        run: |
+          falhas=0
+          for tentativa in 1 2 3 4 5; do
+            echo "consentimento-gift-navegador — tentativa ${tentativa}/5"
+            if node --no-warnings tests/consentimento-gift-navegador.e2e.mjs; then
+              echo "RESULTADO tentativa ${tentativa}/5: APROVADO"
+            else
+              echo "RESULTADO tentativa ${tentativa}/5: REPROVADO"
+              falhas=$((falhas + 1))
+            fi
+          done
+          echo "Falhas nas cinco repetições: ${falhas}/5"
+          test "${falhas}" -eq 0

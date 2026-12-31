@@ -388,12 +388,12 @@ test('recebimento de sinal vinculado ao agendamento respeita o limite e a duplic
   assert.equal((await sync(c, token, [agendamento])).dados.aceitos, 1);
   const sinal = {
     tipo: 'recebimentos', id: 'rec-sinal-1', atualizado: Date.now() + 1, apagado: false,
-    dados: { id: 'rec-sinal-1', agendamentoId: 'ag-sinal', valor: 25, metodo: 'PIX', data: '2026-12-24', origem: 'sinal' },
+    dados: { id: 'rec-sinal-1', agendamentoId: 'ag-sinal', valor: 25, metodo: 'PIX', data: '2026-12-24', origem: 'sinal-agendamento' },
   };
   assert.equal((await sync(c, token, [sinal, { ...sinal }])).dados.aceitos, 1);
   const excedente = await sync(c, token, [{
     tipo: 'recebimentos', id: 'rec-sinal-2', atualizado: Date.now() + 2, apagado: false,
-    dados: { id: 'rec-sinal-2', agendamentoId: 'ag-sinal', valor: 1, metodo: 'PIX', data: '2026-12-24', origem: 'sinal' },
+    dados: { id: 'rec-sinal-2', agendamentoId: 'ag-sinal', valor: 1, metodo: 'PIX', data: '2026-12-24', origem: 'sinal-agendamento' },
   }]);
   assert.equal(excedente.status, 400);
   assert.match(excedente.dados.erro, /sinal/);
@@ -421,6 +421,10 @@ test('pacotes são contratos próprios, consumidos uma vez e renovação não cr
     dados: { id: 'pacote-4-1', clienteId: 'cp1', nome: 'Manutenção mensal', total: 4, preco: 200, contratadoEm: '2026-12-24T12:00:00.000Z', validade: '2027-01-23', validadeEm: '2027-01-23T12:00:00.000Z', regraValidadeDias: 30 },
   };
   assert.equal((await sync(c, token, [contrato])).dados.aceitos, 1);
+  assert.equal((await sync(c, token, [{
+    tipo: 'atendimentos', id: 'a-pacote-1', atualizado: Date.now(), apagado: false,
+    dados: { id: 'a-pacote-1', clienteId: 'cp1', pacoteId: 'pacote-4-1' },
+  }])).dados.aceitos, 1);
   const consumo = {
     tipo: 'consumosPacote', id: 'consumo-a1', atualizado: Date.now() + 1, apagado: false,
     dados: { id: 'consumo-a1', clienteId: 'cp1', pacoteId: 'pacote-4-1', atendimentoId: 'a-pacote-1', data: '2026-12-24', tipo: 'conclusao' },
@@ -738,5 +742,41 @@ test('corpo grande demais devolve 413 e não derruba o servidor', async () => {
   assert.ok(!r || r.status === 413);
   await new Promise((ok) => setTimeout(ok, 200));
   assert.equal((await fetch(`${c.base}/api/saude`)).status, 200, 'servidor continua de pé');
+  await c.fechar();
+});
+
+
+test('funcionária recebe HTTP 403 ao tentar estornar consumo de pacote', async () => {
+  const { c, func } = await comEquipe();
+  try {
+    const r = await sync(c, func, [{
+      tipo: 'estornosPacote', id: 'estorno-equipe-1', atualizado: Date.now(), apagado: false,
+      dados: { id: 'estorno-equipe-1', clienteId: 'c1', pacoteId: 'p1', consumoId: 'consumo-1', motivo: 'Tentativa não autorizada' },
+    }]);
+    assert.equal(r.status, 403);
+    assert.match(r.dados.erro, /somente a dona/i);
+  } finally {
+    await c.fechar();
+  }
+});
+
+
+test('funcionária não consegue marcar recebimento do sinal nem por chamada direta à API', async () => {
+  const { c, dona, func } = await comEquipe();
+  const agora = Date.now();
+  const r = await sync(c, func, [{
+    tipo: 'agendamentos', id: 'ag-sinal-func', atualizado: agora, apagado: false,
+    dados: {
+      id: 'ag-sinal-func', clienteId: 'c1', data: '2026-12-30', hora: '14:00',
+      duracao: 60, status: 'Agendado', sinal: 50, sinalRecebidoEm: agora,
+      sinalEstado: 'retido',
+    },
+  }]);
+  assert.equal(r.status, 200);
+  const salvo = (await sync(c, dona.token, [])).dados.mudancas.find((m) => m.id === 'ag-sinal-func');
+  assert.ok(salvo);
+  assert.equal(salvo.dados.sinal, undefined);
+  assert.equal(salvo.dados.sinalRecebidoEm, undefined);
+  assert.equal(salvo.dados.sinalEstado, undefined);
   await c.fechar();
 });

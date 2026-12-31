@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - perf/benchmark-baseline
+      - fix/pos-merge-pr39
   pull_request:
     paths:
       - 'server/**'

@@ -17,6 +17,20 @@ const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', '
 export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_Paulo' } = {}) {
   const cifra = criarCifra(chave);
   const db = new DatabaseSync(caminho);
+  try {
+    return configurarBanco(db, cifra, fusoHorario);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+}
+
+function configurarBanco(db, cifra, fusoHorario) {
+  const q = (sql) => db.prepare(sql);
+  const ler = (r) => JSON.parse(cifra.decifrar(r.dados));
+  const TOKENS = ['clientes', 'presentes', 'agendamentos', 'atendimentos'];
+  /** Os tokens dos links públicos são armazenados como hash SHA-256. */
+  const hashToken = (t) => 'h1:' + createHash('sha256').update('salao-token:' + t).digest('hex');
   // Instale o busy handler antes de solicitar WAL: processos que abrem o mesmo
   // arquivo simultaneamente precisam aguardar o lock transitório de inicialização.
   db.exec('PRAGMA busy_timeout = 5000;');
@@ -74,24 +88,28 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
   `);
   // Migrações incrementais: só pula uma coluna quando ela realmente existe.
   // Qualquer outro erro de schema deve interromper a inicialização, não ser ocultado.
-  for (const [tabela, coluna, alter] of [
-    ['usuarios', 'codigo', 'ALTER TABLE usuarios ADD COLUMN codigo TEXT'],
-    ['usuarios', 'aceite_em', 'ALTER TABLE usuarios ADD COLUMN aceite_em TEXT'],
-    ['usuarios', 'aceite_versao', 'ALTER TABLE usuarios ADD COLUMN aceite_versao TEXT'],
-    ['registros', 'token', 'ALTER TABLE registros ADD COLUMN token TEXT'],
-    ['usuarios', 'totp_segredo', 'ALTER TABLE usuarios ADD COLUMN totp_segredo TEXT'],
-    ['usuarios', 'totp_ativo', 'ALTER TABLE usuarios ADD COLUMN totp_ativo INTEGER NOT NULL DEFAULT 0'],
-    ['usuarios', 'totp_reserva', 'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT'],
-    ['usuarios', 'totp_ultimo', 'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0'],
-    ['sessoes', 'funcionario_id', 'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE'],
-  ]) {
-    const existentes = db.prepare(`PRAGMA table_info(${tabela})`).all();
-    if (!existentes.some((item) => item.name === coluna)) db.exec(alter);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const [tabela, coluna, alter] of [
+      ['usuarios', 'codigo', 'ALTER TABLE usuarios ADD COLUMN codigo TEXT'],
+      ['usuarios', 'aceite_em', 'ALTER TABLE usuarios ADD COLUMN aceite_em TEXT'],
+      ['usuarios', 'aceite_versao', 'ALTER TABLE usuarios ADD COLUMN aceite_versao TEXT'],
+      ['registros', 'token', 'ALTER TABLE registros ADD COLUMN token TEXT'],
+      ['usuarios', 'totp_segredo', 'ALTER TABLE usuarios ADD COLUMN totp_segredo TEXT'],
+      ['usuarios', 'totp_ativo', 'ALTER TABLE usuarios ADD COLUMN totp_ativo INTEGER NOT NULL DEFAULT 0'],
+      ['usuarios', 'totp_reserva', 'ALTER TABLE usuarios ADD COLUMN totp_reserva TEXT'],
+      ['usuarios', 'totp_ultimo', 'ALTER TABLE usuarios ADD COLUMN totp_ultimo INTEGER NOT NULL DEFAULT 0'],
+      ['sessoes', 'funcionario_id', 'ALTER TABLE sessoes ADD COLUMN funcionario_id INTEGER REFERENCES funcionarios(id) ON DELETE CASCADE'],
+    ]) {
+      const existentes = db.prepare(`PRAGMA table_info(${tabela})`).all();
+      if (!existentes.some((item) => item.name === coluna)) db.exec(alter);
+    }
+    db.exec("CREATE INDEX IF NOT EXISTS idx_registros_token ON registros (tipo, token) WHERE token IS NOT NULL");
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
   }
-  db.exec("CREATE INDEX IF NOT EXISTS idx_registros_token ON registros (tipo, token) WHERE token IS NOT NULL");
-
-  const q = (sql) => db.prepare(sql);
-  const ler = (r) => JSON.parse(cifra.decifrar(r.dados));
 
   // Segredos TOTP criados antes da ativação da chave também precisam ser protegidos.
   // A migração é transacional e idempotente: só cifra valores legados sem o prefixo v1.
@@ -111,9 +129,6 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       }
     }
   }
-  const TOKENS = ['clientes', 'presentes', 'agendamentos', 'atendimentos'];
-  /** O token dos links públicos fica no banco só como hash (SHA-256): um backup vazado não revela os links. Os tokens são aleatórios e longos, então o hash simples basta. */
-  const hashToken = (t) => 'h1:' + createHash('sha256').update('salao-token:' + t).digest('hex');
 
   // Uma única vez: reenvia as regras aos aparelhos, para a equipe trocar a cópia antiga (com meta e comissão) pela filtrada.
   db.exec('BEGIN IMMEDIATE');
@@ -234,7 +249,48 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         }
       }
     }
-    // IDs append-only são idempotentes apenas quando o conteúdo reenviado é igual.
+        // O servidor deriva os vínculos e a autoria do estorno dentro da mesma transação.
+    // O aparelho só informa o consumo e o motivo; os demais campos nunca são confiáveis.
+    if (m.tipo === 'estornosPacote') {
+      const d = m.dados;
+      if (m.apagado || typeof d.consumoId !== 'string' || typeof d.motivo !== 'string' || d.motivo.trim().length < 3) {
+        throw new Error('estorno de pacote inválido');
+      }
+      const mesmoId = q("SELECT * FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND id = ?").get(usuarioId, m.id);
+      if (mesmoId) {
+        if (mesmoId.apagado) throw new Error('ID de estorno já utilizado por um registro encerrado');
+        const canonico = ler(mesmoId);
+        if (canonico.consumoId !== d.consumoId || canonico.motivo !== d.motivo) {
+          throw new Error('conflito de idempotência: este ID já pertence a outro conteúdo');
+        }
+        if ((d.pacoteId && d.pacoteId !== canonico.pacoteId) || (d.clienteId && d.clienteId !== canonico.clienteId)) {
+          throw new Error('estorno não corresponde aos vínculos originais');
+        }
+        return false;
+      }
+      const linhaConsumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.consumoId);
+      if (!linhaConsumo) throw new Error('consumo original não encontrado');
+      const consumo = ler(linhaConsumo);
+      if (!['consumo', 'conclusao', 'falta_decidida'].includes(consumo.tipo || 'conclusao')) throw new Error('tipo de consumo não pode ser estornado');
+      if (typeof consumo.pacoteId !== 'string' || typeof consumo.clienteId !== 'string') throw new Error('consumo sem vínculo íntegro');
+      if (d.pacoteId && d.pacoteId !== consumo.pacoteId) throw new Error('estorno não pertence ao pacote do consumo');
+      if (d.clienteId && d.clienteId !== consumo.clienteId) throw new Error('estorno não pertence à cliente do consumo');
+      const linhaPacote = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND id = ? AND apagado = 0").get(usuarioId, consumo.pacoteId);
+      if (!linhaPacote) throw new Error('contrato do consumo não encontrado');
+      const pacote = ler(linhaPacote);
+      if (pacote.clienteId !== consumo.clienteId) throw new Error('cliente do consumo não corresponde ao contrato');
+      const jaEstornado = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId)
+        .some((r) => ler(r).consumoId === d.consumoId);
+      if (jaEstornado) throw new Error('este consumo já foi estornado');
+      m = { ...m, dados: {
+        ...d,
+        pacoteId: consumo.pacoteId,
+        clienteId: consumo.clienteId,
+        registradoEm: new Date().toISOString(),
+        responsavel: porEquipe ? 'funcionaria' : 'dona',
+      } };
+    }
+// IDs append-only são idempotentes apenas quando o conteúdo reenviado é igual.
     // Reutilização com payload diferente é conflito explícito, nunca um descarte silencioso.
     if (TIPOS_ACRESCIMO.has(m.tipo)) {
       const existenteAppend = q('SELECT * FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?').get(usuarioId, m.tipo, m.id);
@@ -387,6 +443,61 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     if (!Number.isFinite(m.atualizado) || m.atualizado <= 0) return 'data de atualização inválida';
     if (!m.dados || typeof m.dados !== 'object' || Array.isArray(m.dados)) return 'dados inválidos';
     if (JSON.stringify(m.dados).length > (m.tipo === 'fotos' ? LIMITE_FOTO : LIMITE_DADOS)) return 'registro grande demais';
+    if (m.tipo === 'atendimentos') {
+      const linhaAtual = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'atendimentos' AND id = ? AND apagado = 0").get(usuarioId, m.id);
+      const atual = linhaAtual ? ler(linhaAtual) : null;
+      const recebimentosServidor = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
+        .map((r) => ({ id: r.id, ...ler(r) }));
+      const recebimentosAtendimento = recebimentosServidor.filter((r) => r.atendimentoId === m.id);
+      const recebimentosLote = mudancasDoLote.filter((x) => x.tipo === 'recebimentos' && !x.apagado && x.dados?.atendimentoId === m.id).map((x) => ({ id: x.id, ...x.dados }));
+      const todosRecebimentos = new Map([...recebimentosAtendimento, ...recebimentosLote].map((r) => [r.id, r]));
+      const agendamentoId = atual?.agendamentoId || m.dados?.agendamentoId;
+      const sinalVinculado = agendamentoId
+        ? recebimentosServidor.some((r) => r.agendamentoId === agendamentoId)
+          || mudancasDoLote.some((x) => x.tipo === 'recebimentos' && !x.apagado && x.dados?.agendamentoId === agendamentoId)
+        : false;
+
+      if (m.apagado) {
+        if (todosRecebimentos.size || sinalVinculado) return 'atendimento com recebimentos ou sinal vinculado não pode ser excluído; preserve o histórico financeiro';
+        const consumosExistentes = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id);
+        const consumoNoLote = mudancasDoLote.some((x) => x.tipo === 'consumosPacote' && !x.apagado && x.dados?.atendimentoId === m.id);
+        if (consumosExistentes || consumoNoLote) return 'atendimento com consumo de pacote não pode ser excluído; preserve o histórico do pacote';
+        const agendaVinculada = !!agendamentoId || q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id)
+          || mudancasDoLote.some((x) => x.tipo === 'agendamentos' && !x.apagado && x.dados?.atendimentoId === m.id);
+        if (agendaVinculada) return 'atendimento vinculado à agenda não pode ser excluído; preserve o histórico';
+      } else {
+        const temConsumoPacote = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
+          .some((r) => ler(r).atendimentoId === m.id)
+          || mudancasDoLote.some((x) => x.tipo === 'consumosPacote' && !x.apagado && x.dados?.atendimentoId === m.id);
+        const temAgendaVinculada = !!atual?.agendamentoId
+          || q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND apagado = 0").all(usuarioId).some((r) => ler(r).atendimentoId === m.id)
+          || mudancasDoLote.some((x) => x.tipo === 'agendamentos' && !x.apagado && x.dados?.atendimentoId === m.id);
+        if (atual && (recebimentosAtendimento.length || sinalVinculado || temConsumoPacote || temAgendaVinculada)) {
+          const imutaveis = ['clienteId', 'data', 'servico', 'itens', 'valor', 'pagamento', 'premio', 'creditoUsado', 'giftId', 'giftValor', 'pagamentoRestante', 'sinalAbatido', 'pacoteId', 'agendamentoId', 'profissionalId', 'consumo'];
+          for (const campo of imutaveis) {
+            if (JSON.stringify(atual[campo] ?? null) !== JSON.stringify(m.dados[campo] ?? null)) {
+              return 'atendimento com vínculo financeiro ou de agenda não permite alterar os dados do serviço';
+            }
+          }
+        }
+        // Recebimentos novos do lote são validados individualmente. Eles não podem fazer o
+        // atendimento pai ser recusado; apenas recebimentos já persistidos limitam uma edição.
+        const idsRecebimentos = new Set(recebimentosAtendimento.map((r) => r.id));
+        const estornosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
+          .map((r) => ({ id: r.id, ...ler(r) }));
+        const estornosLote = mudancasDoLote.filter((x) => x.tipo === 'estornos' && !x.apagado).map((x) => ({ id: x.id, ...x.dados }));
+        const todosEstornos = new Map([...estornosExistentes, ...estornosLote].map((e) => [e.id, e]));
+        const estornado = [...todosEstornos.values()]
+          .filter((e) => idsRecebimentos.has(e.recebimentoId))
+          .reduce((s, e) => s + (Number(e.valor) || 0), 0);
+        const recebido = recebimentosAtendimento.reduce((s, r) => s + (Number(r.valor) || 0), 0);
+        const d = m.dados;
+        const devido = Math.max(0, Math.round(((Number(d.valor) || 0) - (Number(d.creditoUsado) || 0) - (Number(d.giftValor) || (d.pagamento === 'Gift card' ? Number(d.valor) || 0 : 0)) - (Number(d.sinalAbatido) || 0)) * 100) / 100);
+        if (Math.round((recebido - estornado) * 100) > Math.round(devido * 100)) return 'valor do atendimento inferior ao total já recebido';
+      }
+    }
     if (m.tipo === 'recebimentos' || m.tipo === 'estornos') {
       if (m.apagado) return 'registro financeiro só de acréscimo não pode ser apagado';
       const d = m.dados;
@@ -404,15 +515,15 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
         if (!linha && !novoAtendimento) return 'atendimento do recebimento não encontrado';
         const a = linha ? ler(linha) : novoAtendimento.dados;
         const devido = Math.max(0, Math.round(((a.valor || 0) - (a.creditoUsado || 0) - (a.giftValor || (a.pagamento === 'Gift card' ? a.valor || 0 : 0)) - (a.sinalAbatido || 0)) * 100) / 100);
-        const recebido = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
-          .map((r) => ler(r))
-          .filter((r) => r.atendimentoId === d.atendimentoId)
-          .reduce((s, r) => s + r.valor, 0);
+        const recebimentosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
+          .map((r) => ({ id: r.id, ...ler(r) }));
+        const recebimentosAtendimento = recebimentosExistentes.filter((r) => r.atendimentoId === d.atendimentoId);
+        const recebido = recebimentosAtendimento.reduce((s, r) => s + r.valor, 0);
         const estornado = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
           .map((r) => ler(r))
           .filter((r) => r.atendimentoId === d.atendimentoId)
           .reduce((s, r) => s + r.valor, 0);
-        const idsNoLote = new Set();
+        const idsNoLote = new Set(recebimentosExistentes.map((r) => r.id));
         let noLote = 0;
         for (const x of mudancasDoLote) {
           if (x.tipo === 'recebimentos' && !x.apagado && x.dados?.atendimentoId === d.atendimentoId && !idsNoLote.has(x.id)) {
@@ -424,22 +535,28 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       }
       if (d.agendamentoId) {
         const linha = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'agendamentos' AND id = ? AND apagado = 0").get(usuarioId, d.agendamentoId);
-        if (!linha) return 'agendamento do recebimento não encontrado';
-        const ag = ler(linha);
-        const devido = Math.max(0, Number(ag.sinal) || 0);
-        const recebido = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
-          .map((r) => ler(r))
-          .filter((r) => r.agendamentoId === d.agendamentoId)
-          .reduce((s, r) => s + r.valor, 0);
-        const idsNoLote = new Set();
-        let noLote = 0;
-        for (const x of mudancasDoLote) {
-          if (x.tipo === 'recebimentos' && !x.apagado && x.dados?.agendamentoId === d.agendamentoId && !idsNoLote.has(x.id)) {
-            idsNoLote.add(x.id);
-            noLote += Number(x.dados?.valor) || 0;
+        const novoAgendamento = mudancasDoLote.find((x) => x.tipo === 'agendamentos' && x.id === d.agendamentoId && !x.apagado);
+        if (!linha && !novoAgendamento) return 'agendamento do recebimento não encontrado';
+        // Recebimentos de saldo também podem apontar para o agendamento; só o sinal
+        // usa o limite do sinal e participa da deduplicação financeira.
+        if (d.origem === 'sinal-agendamento') {
+          const ag = linha ? ler(linha) : novoAgendamento.dados;
+          const devido = Math.max(0, Number(ag.sinal) || 0);
+          const recebimentosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND apagado = 0").all(usuarioId)
+            .map((r) => ({ id: r.id, ...ler(r) }));
+          const recebimentosSinal = recebimentosExistentes.filter((r) => r.agendamentoId === d.agendamentoId && r.origem === 'sinal-agendamento');
+          const recebido = recebimentosSinal.reduce((s, r) => s + r.valor, 0);
+          const idsNoLote = new Set(recebimentosExistentes.map((r) => r.id));
+          let noLote = 0;
+          for (const x of mudancasDoLote) {
+            if (x.tipo === 'recebimentos' && !x.apagado && x.dados?.agendamentoId === d.agendamentoId
+              && x.dados?.origem === 'sinal-agendamento' && !idsNoLote.has(x.id)) {
+              idsNoLote.add(x.id);
+              noLote += Number(x.dados?.valor) || 0;
+            }
           }
+          if (Math.round((recebido + noLote) * 100) > Math.round(devido * 100)) return 'recebimento maior que o sinal do agendamento';
         }
-        if (Math.round((recebido + noLote) * 100) > Math.round(devido * 100)) return 'recebimento maior que o sinal do agendamento';
       }
     }
     if (m.tipo === 'estornos') {
@@ -452,11 +569,12 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const recebido = original ? ler(original) : novoRecebimento.dados;
       if (d.atendimentoId && recebido.atendimentoId !== d.atendimentoId) return 'estorno não pertence ao atendimento';
       if (d.agendamentoId && recebido.agendamentoId !== d.agendamentoId) return 'estorno não pertence ao agendamento';
-      const estornado = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
-        .map((r) => ler(r))
+      const estornosExistentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'estornos' AND apagado = 0").all(usuarioId)
+        .map((r) => ({ ...ler(r), id: r.id }));
+      const estornado = estornosExistentes
         .filter((r) => r.recebimentoId === d.recebimentoId)
         .reduce((s, r) => s + r.valor, 0);
-      const idsNoLote = new Set();
+      const idsNoLote = new Set(estornosExistentes.map((r) => r.id));
       let noLote = 0;
       for (const x of mudancasDoLote) {
         if (x.tipo === 'estornos' && !x.apagado && x.dados?.recebimentoId === d.recebimentoId && !idsNoLote.has(x.id)) {
@@ -480,11 +598,40 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
     }
     if (m.tipo === 'consumosPacote') {
       const d = m.dados;
-      if (typeof d.pacoteId !== 'string' || typeof d.atendimentoId !== 'string') return 'consumo de pacote sem vínculo';
+      const tipo = d.tipo === 'consumo' ? 'conclusao' : (d.tipo || 'conclusao');
+      if (typeof d.pacoteId !== 'string' || !d.pacoteId) return 'consumo de pacote sem vínculo';
+      if (!['conclusao', 'falta_decidida'].includes(tipo)) return 'tipo de consumo inválido';
+      const campoVinculo = tipo === 'conclusao' ? 'atendimentoId' : 'agendamentoId';
+      if (typeof d[campoVinculo] !== 'string' || !d[campoVinculo]) return 'consumo de pacote sem vínculo';
       const contrato = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'contratosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.pacoteId);
-      const novoContrato = mudancasDoLote.find((x) => x.tipo === 'contratosPacote' && x.id === d.pacoteId);
+      const novoContrato = mudancasDoLote.find((x) => x.tipo === 'contratosPacote' && x.id === d.pacoteId && !x.apagado);
       if (!contrato && !novoContrato) return 'pacote do consumo não encontrado';
       const p = contrato ? ler(contrato) : novoContrato.dados;
+      if (p.clienteId !== d.clienteId) return 'cliente do consumo não corresponde ao contrato';
+      const tipoVinculo = tipo === 'conclusao' ? 'atendimentos' : 'agendamentos';
+      const linhaVinculo = q('SELECT dados, atualizado, apagado FROM registros WHERE usuario_id = ? AND tipo = ? AND id = ?')
+        .get(usuarioId, tipoVinculo, d[campoVinculo]);
+      const alteracaoVinculo = mudancasDoLote.filter((x) => x.tipo === tipoVinculo && x.id === d[campoVinculo])
+        .sort((a, b) => b.atualizado - a.atualizado)[0];
+      const vinculo = alteracaoVinculo && (!linhaVinculo || alteracaoVinculo.atualizado > linhaVinculo.atualizado)
+        ? (alteracaoVinculo.apagado ? null : alteracaoVinculo.dados)
+        : (linhaVinculo && !linhaVinculo.apagado ? ler(linhaVinculo) : null);
+      if (!vinculo) return tipo === 'conclusao' ? 'atendimento do consumo não encontrado' : 'agendamento da falta não encontrado';
+      if (vinculo.clienteId !== d.clienteId) return 'cliente do consumo não corresponde ao vínculo';
+      if (tipo === 'conclusao' && vinculo.pacoteId && vinculo.pacoteId !== d.pacoteId && p.migradoDe !== vinculo.pacoteId) {
+        return 'pacote do consumo não corresponde ao atendimento';
+      }
+      if (tipo === 'falta_decidida' && (vinculo.status !== 'Faltou' || vinculo.pacoteFaltaPacoteId !== d.pacoteId)) {
+        return 'falta não corresponde ao pacote ou ao status do agendamento';
+      }
+      const todosConsumos = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0")
+        .all(usuarioId).map((r) => ({ ...ler(r), id: r.id }));
+      const consumosLote = mudancasDoLote.filter((x) => x.tipo === 'consumosPacote' && !x.apagado)
+        .map((x) => ({ ...x.dados, id: x.id }));
+      const tipoIgual = (x) => (x.tipo === 'consumo' ? 'conclusao' : (x.tipo || 'conclusao')) === tipo;
+      if ([...todosConsumos, ...consumosLote].some((x) => x.id !== m.id && tipoIgual(x) && x[campoVinculo] === d[campoVinculo])) {
+        return tipo === 'conclusao' ? 'este atendimento já consumiu um pacote' : 'esta falta já consumiu um pacote';
+      }
       const validade = validadeCivilISO(p);
       if (validade && !p.validadeAnterior && validade < hojeNoFuso() && p.estadoVencimento !== 'estendido') return 'pacote vencido aguarda decisão da dona';
       const gravados = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND apagado = 0").all(usuarioId)
@@ -494,8 +641,6 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       // Cada consumo conta uma vez, mesmo repetido no lote ou já gravado. O total já inclui o que está sendo validado.
       const usados = new Set([...gravados.map((r) => r.id), ...doLote.map((x) => x.id)]).size;
       if ((Number(p.usadasMigradas) || 0) + usados - estornos.length > (Number(p.total) || 0)) return 'pacote sem sessão disponível';
-      if (new Set(doLote.filter((x) => x.dados?.atendimentoId === d.atendimentoId).map((x) => x.id)).size > 1) return 'consumo duplicado no lote';
-      if (gravados.some((r) => r.atendimentoId === d.atendimentoId && r.id !== m.id)) return 'este atendimento já consumiu o pacote';
     }
     if (m.tipo === 'estornosPacote') {
       const d = m.dados;
@@ -503,7 +648,8 @@ export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_P
       const consumo = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'consumosPacote' AND id = ? AND apagado = 0").get(usuarioId, d.consumoId);
       if (!consumo) return 'consumo original não encontrado';
       const original = ler(consumo);
-      if (typeof d.pacoteId !== 'string' || d.pacoteId !== original.pacoteId || (d.clienteId && d.clienteId !== original.clienteId)) return 'estorno não pertence ao pacote original';
+      if (typeof d.pacoteId !== 'string' || d.pacoteId !== original.pacoteId) return 'estorno não pertence ao pacote original';
+      if (d.clienteId && d.clienteId !== original.clienteId) return 'estorno não pertence à cliente do consumo';
       const existentes = q("SELECT id, dados FROM registros WHERE usuario_id = ? AND tipo = 'estornosPacote' AND apagado = 0").all(usuarioId)
         .map((r) => ({ id: r.id, ...ler(r) }));
       const duplicadoNoLote = mudancasDoLote.some((x) => x.tipo === 'estornosPacote' && x.dados?.consumoId === d.consumoId && x.id !== m.id);

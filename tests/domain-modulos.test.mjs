@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hojeISO, diasEntre, somarDias, fmtData, diaSemana, rotuloMes, mesesAtras } from '../public/src/domain/datas.js';
+import { dataCivilISO, validadeCivilISO } from '../public/shared/domain/datas.js';
 import { fmtBRL, parseValor, primeiroNome, slugify } from '../public/src/domain/formatacao.js';
 import { tokenSeguro, novoId, codigoQR, lerCodigoQR } from '../public/src/domain/identificadores.js';
 
@@ -149,4 +150,32 @@ test('módulo financeiro calcula fiado, caixa diário e exportação CSV segura'
   const csv = csvContador('2026-12', { atendimentos: [{ data: '2026-12-18', servico: '=1+1', valor: 10, pagamento: 'PIX' }], gastos: [] });
   assert.ok(csv.receitas.includes("'=1+1"));
   assert.ok(csv.receitas.startsWith('\uFEFF'));
+});
+
+
+test('datas civis e validade de pacote rejeitam datas impossíveis sem mascaramento legado', () => {
+  assert.equal(dataCivilISO('2026-02-30'), null);
+  assert.equal(dataCivilISO('2026-04-31'), null);
+  assert.equal(dataCivilISO('2025-02-29'), null);
+  assert.equal(dataCivilISO('2024-02-29'), '2024-02-29');
+  assert.equal(dataCivilISO('2026-12-31'), '2026-12-31');
+  assert.equal(validadeCivilISO({ validade: '2026-02-30', validadeEm: '2027-01-31' }), null);
+  assert.equal(validadeCivilISO({ validade: '2026-04-31', validadeEm: '2027-01-31' }), null);
+  assert.equal(validadeCivilISO({ validade: '2025-02-29', validadeEm: '2027-01-31' }), null);
+  assert.equal(validadeCivilISO({ validade: '2024-02-29' }), '2024-02-29');
+  assert.equal(validadeCivilISO({ validadeEm: '2026-12-31' }), '2026-12-31');
+});
+
+
+test('caixa contabiliza sinais devolvidos, legados e recebimentos sem duplicidade', () => {
+  const data = '2026-12-30';
+  const recebidoEm = new Date('2026-12-30T12:00:00Z').getTime();
+  const ag = { id: 'ag-sinal', sinal: 50, sinalRecebidoEm: recebidoEm };
+  const caixa = (agendamentos, recebimentos = [], estornos = []) => caixaDoDia(data, [], [], agendamentos, [], [], recebimentos, estornos);
+
+  assert.equal(caixa([{ ...ag, sinalEstado: 'devolvido' }]).total, 0, 'sinal devolvido não entra no caixa');
+  assert.equal(caixa([ag]).total, 50, 'sinal legado sem recebimento próprio continua contabilizado');
+  assert.equal(caixa([ag], [{ id: 'r-sinal', agendamentoId: ag.id, origem: 'sinal-agendamento', valor: 50, metodo: 'PIX', data }]).total, 50, 'recebimento de sinal substitui o lançamento legado');
+  assert.equal(caixa([ag], [{ id: 'r-sinal', agendamentoId: ag.id, origem: 'sinal-agendamento', valor: 50, metodo: 'PIX', data }], [{ id: 'e-sinal', recebimentoId: 'r-sinal', valor: 50, metodo: 'PIX', data }]).total, 0, 'devolução estorna a entrada');
+  assert.equal(caixa([ag], [{ id: 'r-saldo', agendamentoId: ag.id, origem: 'saldo-agendamento', valor: 20, metodo: 'PIX', data }]).total, 70, 'recebimento de saldo com agendamentoId não deduplica o sinal');
 });

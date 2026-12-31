@@ -76,3 +76,19 @@ test('controller devolve HTTP 409 para conflito de agenda na sincronização', a
     (falha) => falha.status === 409 && falha.message === 'Conflito de agenda' && falha.extra?.conflito?.id === 'ag-1',
   );
 });
+
+test('controller reserva a decisão de consumo por falta à dona', async () => {
+  const corpoJson = async () => ({
+    desde: 0, mudancas: [{ tipo: 'consumosPacote', dados: { tipo: 'falta_decidida' } }],
+  });
+  const { tratar, chamadas } = montar({ usuarioLogado: () => ({ id: 'conta-1', func: { nome: 'Ana' } }), corpoJson });
+  await assert.rejects(
+    tratar(requisicao(), resposta(), new URL('http://local/api/sync'), '127.0.0.1'),
+    (erro) => erro.status === 403,
+  );
+  assert.equal(chamadas.some((c) => c[0] === 'sincronizar'), false);
+  const dona = montar({ corpoJson });
+  const res = resposta();
+  await dona.tratar(requisicao(), res, new URL('http://local/api/sync'), '127.0.0.1');
+  assert.equal(res.status, 200);
+});
