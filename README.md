@@ -98,6 +98,10 @@ Guia completo: `docs/10-guia-de-publicacao.md`. Com Docker: copie `.env.example`
 
 Qualquer hospedagem que rode Node com disco persistente (Fly.io, Railway, Render com disco, VPS). Precisa de HTTPS para instalar como app e para a câmera do QR. Faça backup da pasta `DATA_DIR`.
 
+## API
+
+Consulte o [contrato OpenAPI](docs/openapi.json) e o [guia da API](docs/api.md).
+
 ## Como funciona
 - `public/`: o app (PWA, JS puro). Dados no aparelho (IndexedDB) e sincronizados com o servidor; em conflito vale a última alteração.
 - `server/`: API, SQLite, senha com scrypt, sessões de 90 dias, limite de tentativas.
