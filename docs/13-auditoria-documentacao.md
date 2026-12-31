@@ -53,11 +53,13 @@ Substituir por `Troca de chave: o CLI não oferece importação de contas nem ro
 
 ### P04 — Restauração de incidente sem arquivo de entrada
 
-**Alto · procedimento incorreto · `docs/04-plano-de-resposta-a-incidentes.md:25`**. O comando sem argumento falha e não explica a parada necessária do servidor.
+**Alto · procedimento incorreto · `docs/04-plano-de-resposta-a-incidentes.md:25`**. O comando anterior sem argumento falhava e não explicava a parada necessária do servidor.
 
 Substituir a etapa 6 inteira por `6. **Recuperar** Se necessário, pare o servidor e execute` seguido do comando `node --no-warnings scripts/admin.mjs restaurar <arquivo-de-backup>` e da frase `Siga o procedimento de validação do guia de backup e reative o servidor.`
 
 **Aceitação** conferir no CLI que `restaurar` exige um arquivo e executar o fluxo em diretório temporário conforme P03.
+
+**Corrigido e verificado** sem arquivo, o CLI recusou a operação. Com backup de teste em diretório temporário, a restauração retornou código 0. O link para o guia resolve.
 
 ### P05 — Retenção de backups apresentada como prazo garantido
 
@@ -157,4 +159,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01 e P02 foram corrigidas e verificadas. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01, P02 e P04 foram corrigidas e verificadas. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
