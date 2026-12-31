@@ -35,11 +35,13 @@ Substituir a frase por `Meta operacional a validar em simulação: recuperar em 
 
 ### P02 — Rotação de chave sugere importação sem comando correspondente
 
-**Alto · procedimento incorreto · `docs/06-backup-e-continuidade.md:22`**. O CLI oferece exportação, mas não oferece importação de contas. A instrução pode deixar o operador sem caminho de recuperação.
+**Alto · procedimento incorreto · `docs/06-backup-e-continuidade.md:22`**. O CLI oferece exportação, mas não oferece importação de contas. A instrução anterior podia deixar o operador sem caminho de recuperação.
 
 Substituir por `Troca de chave: o CLI não oferece importação de contas nem rotação automática. Preserve a chave anterior e um backup validado. Planeje e teste a migração em ambiente isolado antes de trocar a chave em produção.`
 
 **Aceitação** executar `node scripts/admin.mjs` e conferir que a lista não contém importação ou rotação. A nova seção deve exigir teste prévio.
+
+**Corrigido e verificado** a lista de comandos não contém importação ou rotação. A seção agora orienta preservar a chave e testar a migração em ambiente isolado.
 
 ### P03 — Teste de backup externo ignora a indicação de arquivo
 
@@ -155,4 +157,4 @@ Substituir `docs/06` por `[guia de backup](06-backup-e-continuidade.md)`.
 
 ## Resultado da verificação
 
-Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01 foi corrigida e conferida contra a seção de restauração. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
+Não foram encontrados links Markdown relativos com destino inexistente na varredura inicial. Referências em texto simples foram avaliadas separadamente. P03 foi aplicada e verificada com banco temporário vazio. P01 e P02 foram corrigidas e verificadas. As demais correções são propostas e permanecem pendentes de implementação e validação. Não foram executados testes em produção, revisão jurídica profissional, teste em celular físico ou publicação Docker.
