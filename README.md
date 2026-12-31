@@ -6,9 +6,9 @@ App completo para salão de manicure: clientes, agenda, atendimentos, gastos, re
 Precisa de Node 22.13 ou mais novo. O servidor não declara dependências de produção de terceiros. Para executar as ferramentas de desenvolvimento e os testes, instale as dependências com `npm ci`. Antes de publicar, rode `npm run conferir-publicacao`.
 
     node --no-warnings server/server.js
+    # abre http://localhost:8080
 
 O comando usa as variáveis do ambiente do processo. Para carregar um arquivo `.env` local com Node 22.13+, use `node --env-file=.env --no-warnings server/server.js`. Se copiar `.env.example`, ajuste `DATA_DIR` e `BACKUP_DIR` para caminhos graváveis no seu sistema. Não versione o arquivo `.env`.
-    # abre http://localhost:8080
 
 Todas as variáveis estão em `.env.example`. As principais: `SALAO_CHAVE` (criptografia dos dados pessoais, gere com `node scripts/admin.mjs gerar-chave`), `TRUST_PROXY=1` (atrás de proxy HTTPS), `FORCE_HTTPS`, `ALLOW_SIGNUP=false` (depois de criar as contas), `EMPRESA_*` (páginas legais), `BACKUP_DIR`, `METRICS_TOKEN`, `ALERT_WEBHOOK_URL`.
 
