@@ -191,7 +191,7 @@ export function caixaDoDia(data, atendimentos, gastos = [], agendamentos = [], v
   for (const e of estornos) if (e.data === data) soma(e.metodo || 'PIX', -Math.abs(Number(e.valor) || 0));
   for (const ag of agendamentos) {
     const temRecebimentoDoSinal = recebimentos.some((r) => r.agendamentoId === ag.id && r.origem === 'sinal-agendamento');
-    const valorSinal = Number(ag.sinalDecisao?.valorDepois ?? ag.sinal) || 0;
+    const valorSinal = Number(ag.sinalDecisao?.valorRetido ?? ag.sinal) || 0;
     if (valorSinal > 0 && ag.sinalRecebidoEm && ag.sinalEstado !== 'devolvido' && !temRecebimentoDoSinal
       && new Date(ag.sinalRecebidoEm).toLocaleDateString('sv-SE') === data) soma('PIX', valorSinal);
   }
