@@ -23,6 +23,10 @@ const comandos = {
     const b = abrir(); b.copiarPara(destino); b.fechar();
     console.log('Backup gravado em', destino);
   },
+  /**
+   * Execute com o servidor parado. A cópia é validada antes da troca e o banco anterior é preservado
+   * quando possível. A revisão máxima evita recuar o cursor, mas não reenvia os registros restaurados.
+   */
   restaurar() {
     const origem = args[0];
     if (!origem || !existsSync(origem)) falhar('Informe o arquivo de backup');
@@ -48,7 +52,7 @@ const comandos = {
       let atual;
       try {
         atual = new DatabaseSync(alvo);
-        // Só consegue o modo exclusivo se nenhum outro processo (o servidor) estiver com o banco aberto.
+        // O bloqueio e o checkpoint precisam terminar antes de substituir os arquivos.
         atual.exec('PRAGMA locking_mode = EXCLUSIVE');
         atual.exec('BEGIN EXCLUSIVE'); atual.exec('COMMIT');
         // Antes de substituir o arquivo principal, incorpora todo o WAL ao banco.
@@ -63,14 +67,14 @@ const comandos = {
       } catch (e) {
         try { atual?.close(); } catch { /* já fechado */ }
         if (/locked|busy/i.test(e.message)) { rmSync(novo, { force: true }); falhar('O banco está em uso. Pare o servidor e tente de novo.'); }
-        // Banco atual ilegível: guarda os arquivos como estão.
+        // Se a cópia consistente falhar por outro motivo, tenta preservar os arquivos brutos.
         for (const sufixo of ['', '-wal', '-shm']) if (existsSync(alvo + sufixo)) copyFileSync(alvo + sufixo, anterior + sufixo);
       }
     }
     // Um WAL antigo seria reaplicado por cima do backup e anularia a restauração.
     for (const sufixo of ['-wal', '-shm']) rmSync(alvo + sufixo, { force: true });
     renameSync(novo, alvo);
-    // A revisão nunca volta atrás: senão os aparelhos deixariam de receber as mudanças novas.
+    // Preserva a revisão anterior por conta quando ela pôde ser lida, para não recuar o cursor.
     const restaurado = new DatabaseSync(alvo);
     const ajustar = restaurado.prepare('UPDATE usuarios SET rev = MAX(rev, ?) WHERE id = ?');
     for (const u of revisoes) ajustar.run(u.rev, u.id);

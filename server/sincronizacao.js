@@ -1,4 +1,7 @@
-/** Controller HTTP da sincronização autenticada entre dispositivos. */
+/**
+ * O handler criado devolve false para rotas alheias e true após responder ao sync. Erros de validação viram 400,
+ * conflitos de agenda viram 409 com os dados do choque. Falhas de autenticação são propagadas.
+ */
 export function criarHandlerSincronizacao(ctx) {
   const { banco, usuarioLogado, limitar, corpoJson, ErroHttp, expirarPedidos, PERMISSAO_FUNCIONARIA, ipMascarado, json } = ctx;
 

@@ -14,6 +14,10 @@ export const MAX_MUDANCAS = 500;
 const PAGINA = 2000;
 const METODOS_RECEBIMENTO = new Set(['PIX', 'Dinheiro', 'Débito', 'Crédito', 'Transferência', 'Outro']);
 
+/**
+ * A abertura também aplica migrações e pode gravar no banco. O chamador deve usar `fechar()`
+ * ao terminar. Em caso de falha na configuração, a conexão é fechada antes de propagar o erro.
+ */
 export function abrirBanco(caminho, { chave = null, fusoHorario = 'America/Sao_Paulo' } = {}) {
   const cifra = criarCifra(chave);
   const db = new DatabaseSync(caminho);
@@ -695,7 +699,6 @@ function configurarBanco(db, cifra, fusoHorario) {
     },
     tocarSessao(hash) { q('UPDATE sessoes SET ultimo_uso = ? WHERE hash = ? AND (ultimo_uso IS NULL OR ultimo_uso < ?)').run(Date.now(), hash, Date.now() - 600_000); },
     /** Dona ou funcionária: os dados são sempre os da conta (usuario_id); `func` identifica a funcionária, se for o caso. */
-    /** Dona ou funcionária: os dados são sempre os da conta (usuario_id); `func` identifica a funcionária, se for o caso. */
     usuarioDaSessao(hash) {
       const r = q('SELECT u.*, s.funcionario_id AS func_id FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id WHERE s.hash = ? AND s.expira > ?').get(hash, Date.now());
       if (!r) return null;
@@ -734,7 +737,11 @@ function configurarBanco(db, cifra, fusoHorario) {
     trocarSenha: (usuarioId, senha) => q('UPDATE usuarios SET senha = ? WHERE id = ?').run(senha, usuarioId),
     guardarCodigo: (usuarioId, codigo) => q('UPDATE usuarios SET codigo = ? WHERE id = ?').run(codigo, usuarioId),
 
-    /** Recebe mudanças do aparelho e devolve tudo que mudou desde a revisão `desde`. */
+    /**
+     * `rev` é o cursor da página devolvida. Enquanto `mais` for true, repita a leitura a partir dele.
+     * Por padrão, um erro reverte o lote. Com `parcial`, a tentativa é refeita sem o item inválido
+     * e os itens ligados a registros ainda inexistentes. `recusados` conta mudanças filtradas pela permissão da equipe.
+     */
     sincronizar(usuarioId, desde, mudancas, permissao = null, { parcial = false } = {}) {
       if (mudancas.length > MAX_MUDANCAS) throw new Error('mudanças demais de uma vez');
       // Funcionária: só lê/escreve os tipos permitidos e não apaga cliente nem atendimento (as mudanças proibidas são ignoradas).
