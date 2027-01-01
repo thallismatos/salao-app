@@ -30,7 +30,7 @@ const conta = async (c, email = 'a@exemplo.com') => {
   return { token: r.dados.token, slug: r.dados.usuario.slug, id: r.dados.usuario.slug };
 };
 const cliente = (id, extra = {}) => ({ tipo: 'clientes', id, atualizado: Date.now(), apagado: false, dados: { id, nome: 'Maria Souza', telefone: '+5511987654321', token: 'tokenmaria2345', origem: 'Instagram', ...extra } });
-const sync = (c, token, mudancas, desde = 0) => c.chamar('POST', '/api/sync', { desde, mudancas }, token);
+const sync = (c, token, mudancas, desde = 0, aceitaParcial = false) => c.chamar('POST', '/api/sync', { desde, mudancas, ...(aceitaParcial ? { aceitaParcial: true } : {}) }, token);
 
 test('cadastro exige aceite dos termos e registra a versão', async () => {
   const c = await subir();
@@ -273,6 +273,43 @@ test('empresa com caracteres especiais não vira HTML nas páginas legais', asyn
 const gasto = (id) => ({ tipo: 'gastos', id, atualizado: Date.now(), apagado: false, dados: { id, descricao: 'Aluguel', valor: 600, data: '2026-12-01', categoria: 'Aluguel' } });
 const atend = (id) => ({ tipo: 'atendimentos', id, atualizado: Date.now(), apagado: false, dados: { id, clienteId: 'c1', servico: 'Esmaltação', valor: 50, data: '2026-12-10', pagamento: 'PIX' } });
 
+test('sincronização valida gastos e vendas antes de gravar', async () => {
+  const c = await subir();
+  const { token } = await conta(c);
+
+  const validoGasto = gasto('g-valido');
+  const invalidoGasto = gasto('g-invalido');
+  invalidoGasto.dados.valor = 'abc';
+  const invalidaVenda = {
+    tipo: 'vendas',
+    id: 'v-invalida',
+    atualizado: Date.now(),
+    apagado: false,
+    dados: { id: 'v-invalida', produtoId: 'p1', qtd: 0, valor: 30, data: '2026-12-01', pagamento: 'PIX' },
+  };
+  const validaVenda = {
+    tipo: 'vendas',
+    id: 'v-valida',
+    atualizado: Date.now(),
+    apagado: false,
+    dados: { id: 'v-valida', produtoId: 'p1', qtd: 2, valor: 30, data: '2026-12-01', pagamento: 'PIX' },
+  };
+
+  const r = await sync(c, token, [validoGasto, invalidoGasto, validaVenda, invalidaVenda], 0, true);
+  assert.equal(r.status, 200);
+  assert.equal(r.dados.aceitos, 2);
+  assert.equal(r.dados.rejeitados.length, 2);
+  assert.ok(r.dados.rejeitados.some((x) => x.id === 'g-invalido'));
+  assert.ok(r.dados.rejeitados.some((x) => x.id === 'v-invalida'));
+
+  const pull = await sync(c, token, []);
+  assert.ok(pull.dados.mudancas.some((x) => x.id === 'g-valido'));
+  assert.ok(pull.dados.mudancas.some((x) => x.id === 'v-valida'));
+  assert.ok(!pull.dados.mudancas.some((x) => x.id === 'g-invalido'));
+  assert.ok(!pull.dados.mudancas.some((x) => x.id === 'v-invalida'));
+  await c.fechar();
+});
+
 async function comEquipe({ trocarSenha = true } = {}) {
   const c = await subir();
   const dona = await conta(c);
@@ -378,6 +415,39 @@ test('pagamentos append-only impedem duplicidade, excedente e estorno acima do r
   const audit = await c.chamar('GET', '/api/auditoria', null, token);
   assert.ok(audit.dados.eventos.some((e) => e.evento === 'recebimento_registrado'));
   assert.ok(audit.dados.eventos.some((e) => e.evento === 'estorno_registrado'));
+  await c.fechar();
+});
+
+test('trilha de recebimentos separa atendimentos que não têm agendamento', async () => {
+  const c = await subir();
+  const { token } = await conta(c);
+  await sync(c, token, [atend('at-audit-1'), atend('at-audit-2')]);
+
+  await sync(c, token, [{
+    tipo: 'recebimentos',
+    id: 'rec-audit-1',
+    atualizado: Date.now(),
+    apagado: false,
+    dados: { id: 'rec-audit-1', atendimentoId: 'at-audit-1', valor: 10, metodo: 'PIX', data: '2026-12-24', origem: 'caixa' },
+  }]);
+  await sync(c, token, [{
+    tipo: 'recebimentos',
+    id: 'rec-audit-2',
+    atualizado: Date.now() + 1,
+    apagado: false,
+    dados: { id: 'rec-audit-2', atendimentoId: 'at-audit-2', valor: 10, metodo: 'PIX', data: '2026-12-24', origem: 'caixa' },
+  }]);
+
+  const audit = await c.chamar('GET', '/api/auditoria', null, token);
+  const eventos = audit.dados.eventos
+    .filter((e) => e.evento === 'recebimento_registrado')
+    .map((e) => JSON.parse(e.detalhe));
+  const primeiro = eventos.find((e) => e.id === 'rec-audit-1');
+  const segundo = eventos.find((e) => e.id === 'rec-audit-2');
+  assert.equal(primeiro.valorAntes, 0);
+  assert.equal(primeiro.valorDepois, 10);
+  assert.equal(segundo.valorAntes, 0);
+  assert.equal(segundo.valorDepois, 10);
   await c.fechar();
 });
 

@@ -372,9 +372,11 @@ function configurarBanco(db, cifra, fusoHorario) {
       }
     }
     if (m.tipo === 'recebimentos') {
+      const atendimentoId = typeof m.dados.atendimentoId === 'string' ? m.dados.atendimentoId : null;
+      const agendamentoId = typeof m.dados.agendamentoId === 'string' ? m.dados.agendamentoId : null;
       const antes = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'recebimentos' AND id != ? AND apagado = 0").all(usuarioId, m.id)
         .map((r) => ler(r))
-        .filter((r) => r.atendimentoId === m.dados.atendimentoId || r.agendamentoId === m.dados.agendamentoId)
+        .filter((r) => atendimentoId ? r.atendimentoId === atendimentoId : agendamentoId ? r.agendamentoId === agendamentoId : false)
         .reduce((s, r) => s + (Number(r.valor) || 0), 0);
       const depois = antes + (Number(m.dados.valor) || 0);
       q("INSERT INTO auditoria (usuario_id, em, evento, detalhe) VALUES (?, ?, 'recebimento_registrado', ?)")
@@ -447,6 +449,20 @@ function configurarBanco(db, cifra, fusoHorario) {
     if (!Number.isFinite(m.atualizado) || m.atualizado <= 0) return 'data de atualização inválida';
     if (!m.dados || typeof m.dados !== 'object' || Array.isArray(m.dados)) return 'dados inválidos';
     if (JSON.stringify(m.dados).length > (m.tipo === 'fotos' ? LIMITE_FOTO : LIMITE_DADOS)) return 'registro grande demais';
+    if (!m.apagado && m.tipo === 'gastos') {
+      const d = m.dados;
+      if (!Number.isFinite(d.valor) || d.valor <= 0 || d.valor > 1_000_000) return 'valor de gasto inválido';
+      if (typeof d.data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.data)) return 'data de gasto inválida';
+      if (d.situacao != null && !['Pago', 'A pagar'].includes(d.situacao)) return 'situação de gasto inválida';
+      if (d.tipo != null && !['Variável', 'Fixo'].includes(d.tipo)) return 'tipo de gasto inválido';
+    }
+    if (!m.apagado && m.tipo === 'vendas') {
+      const d = m.dados;
+      if (!Number.isFinite(d.valor) || d.valor <= 0 || d.valor > 1_000_000) return 'valor de venda inválido';
+      if (typeof d.data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.data)) return 'data de venda inválida';
+      if (d.qtd != null && (!Number.isFinite(d.qtd) || d.qtd <= 0 || d.qtd > 1_000_000)) return 'quantidade de venda inválida';
+      if (d.produtoId != null && (typeof d.produtoId !== 'string' || !d.produtoId)) return 'produto da venda inválido';
+    }
     if (m.tipo === 'atendimentos') {
       const linhaAtual = q("SELECT dados FROM registros WHERE usuario_id = ? AND tipo = 'atendimentos' AND id = ? AND apagado = 0").get(usuarioId, m.id);
       const atual = linhaAtual ? ler(linhaAtual) : null;
